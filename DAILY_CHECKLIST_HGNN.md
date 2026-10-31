@@ -1,0 +1,172 @@
+# DAILY CHECKLIST — HGNN Personalized Learning Recommendation System
+
+> **Cách dùng:** File tự chứa, mang sang bất kỳ hội thoại nào để quản lý. Mỗi ngày mở ra, tick việc, ghi log. Cập nhật phần "TRẠNG THÁI HIỆN TẠI" ở đầu file sau mỗi ngày — đó là thứ duy nhất cần đọc để biết đang ở đâu.
+>
+> **Ký hiệu:** `[ ]` chưa làm · `[x]` xong · `[~]` đang làm · `[!]` tắc/cần quyết định
+
+---
+
+## TRẠNG THÁI HIỆN TẠI (cập nhật mỗi ngày)
+
+- **Ngày bắt đầu:** _(điền)_
+- **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu)
+- **Tầng tham vọng đang ở:** L1 (Nền)
+- **Việc đang làm dở:** _(điền)_
+- **Đang tắc ở:** _(điền, hoặc "không")_
+- **Quyết định đang chờ:** _(điền)_
+- **Cổng go/no-go sắp tới:** cuối W03 — phải có HeteroData Vòng 1 + split sạch
+
+---
+
+## QUY TẮC VÀNG (đọc mỗi sáng, 20 giây)
+
+1. Luôn có MỘT thứ chạy được end-to-end (từ W04).
+2. Mỗi lần chỉ đổi MỘT biến, rồi mới chạy lại.
+3. Cuối ngày phải có MỘT artifact nhìn thấy được (bảng số / commit / dòng log).
+4. Số đẹp bất thường = nghi leakage trước, mừng sau.
+5. Tham vọng cộng dồn, không thay thế: chưa khóa L1 thì không nhảy L3.
+
+---
+
+## NGHI THỨC HẰNG NGÀY (áp dụng mọi ngày kỹ thuật)
+
+### Đầu ngày (5 phút)
+- [ ] Đọc "TRẠNG THÁI HIỆN TẠI" + Quy tắc vàng
+- [ ] Chọn 1–3 việc của hôm nay từ checklist tuần (đừng tham)
+- [ ] Nêu rõ: hôm nay mình kiểm định/hoàn thành điều gì?
+
+### Trong ngày (mỗi lần chạy experiment)
+- [ ] Ghi rõ vì sao chạy run này (giả thuyết gì)
+- [ ] Chỉ đổi 1 biến so với run trước
+- [ ] Chạy qua ĐÚNG khung đánh giá cố định (không sửa metric giữa chừng)
+- [ ] Ghi 1 dòng vào experiment log: ngày · config · seed · số · nhận xét
+- [ ] Số đổi bất ngờ → dừng, truy nguyên trước khi đi tiếp
+
+### Cuối ngày (10 phút)
+- [ ] Commit Git (message rõ nghĩa)
+- [ ] Cập nhật "TRẠNG THÁI HIỆN TẠI" ở đầu file
+- [ ] Ghi: artifact hôm nay là gì? / còn tắc gì?
+- [ ] Cập nhật Jira nếu task đổi trạng thái (dựa trên evidence thật)
+
+---
+
+## CHECKLIST THEO TUẦN
+
+### PHA 0 — Thiết lập kỷ luật (làm NGAY, trước/đầu W02)
+- [ ] Khởi tạo repo theo cây thư mục, Git + tag theo tuần
+- [ ] `requirements.txt` pin version (TRÙNG với Kaggle)
+- [ ] `.gitignore` (để `data/` không bị commit)
+- [ ] Viết khung đánh giá TRƯỚC khi có model: `metrics.py` (Recall@K, NDCG@K, HitRate@K)
+- [ ] `test_split_leakage.py` (khung, chưa cần data)
+- [ ] Tạo file `experiment_log.md` (template: ngày·config·seed·số·nhận xét)
+
+### W02 — Dữ liệu là cửa tử (phần 1)
+- [ ] Tải MỘT mẩu nhỏ MOOCCubeX (vài nghìn dòng mỗi loại), KHÔNG tải toàn bộ
+- [ ] Soi bằng mắt: user behavior, course, concept, prerequisite
+- [ ] **Xác minh có timestamp trong log video/question không** (sống còn)
+- [ ] Kiểm tra ID match giữa các file (student/video/question)
+- [ ] Kiểm log làm bài có trường đúng/sai không
+- [ ] Kiểm mẫu 50–100 cặp concept–video bằng tay → ước lượng nhiễu
+- [ ] Tách prerequisite: nhãn thủ công vs nhãn máy dự đoán
+- [ ] Viết `data_dictionary.md` thật (số node/edge, timestamps, độ phủ, chất lượng)
+- [ ] Dựng ETL streaming (DuckDB → Parquet), chạy được trên 8 GB RAM
+- [ ] Đo peak RAM bằng `/usr/bin/time -v`
+
+### W03 — Dữ liệu là cửa tử (phần 2) + Graph
+- [ ] Build nodes + edges Vòng 1 (student, video, question, concept)
+- [ ] Tạo `id_maps.json` (ID gốc ↔ index graph)
+- [ ] Build `HeteroData` → lưu `.pt`
+- [ ] Temporal split (train/val/test)
+- [ ] **Chạy `test_split_leakage.py` cho PASS** (bắt buộc)
+- [ ] Tách message-passing edges vs supervision edges
+- [ ] **[CỔNG GO/NO-GO cuối W03]** Có HeteroData Vòng 1 + split sạch?
+  - [ ] CÓ → tiếp W04
+  - [ ] KHÔNG → kích hoạt phương án lùi dataset (XES3G5M/EdNet) NGAY
+
+### W04 — Dựng xương chạy được (Pha 2)
+- [ ] Popularity baseline qua khung đánh giá
+- [ ] Course-order baseline (quan trọng — rất có thể khó đánh bại)
+- [ ] R-GCN prototype (đưa lên Kaggle lần đầu)
+- [ ] Đo thời gian/epoch, peak RAM/VRAM trên Kaggle
+- [ ] Mục tiêu: chuỗi end-to-end CHẠY (số chưa cần đẹp)
+- [ ] **[CỔNG GO/NO-GO cuối W04]** Pipeline ra số trên validation?
+  - [ ] CÓ → giữ nguyên kế hoạch
+  - [ ] KHÔNG → cắt web ngay (Streamlit thay Next.js, SQLite thay Postgres)
+
+### W05 — Hoàn thiện L1
+- [ ] Content-based baseline
+- [ ] LightGCN baseline
+- [ ] **Đối chứng homogeneous** (GCN trên cùng graph coi là đồng nhất) — tách lợi ích heterogeneity
+- [ ] Tuning R-GCN
+- [ ] Khóa bảng số L1 (mean±std, ≥3 seeds)
+- [ ] Trả lời sơ bộ RQ1–RQ3
+
+### W06 — Chiều sâu L2: Explainability
+- [ ] Path explanation (correctness: đường có thật trong train graph)
+- [ ] Fidelity test (xóa cạnh → điểm tụt bao nhiêu)
+- [ ] Mỗi gợi ý có path + điểm fidelity
+- [ ] Tự hỏi: L1+L2 đã vững chưa? → nếu có + còn ≥1.5 tuần, đặt gạch L3
+
+### W07–W08 — Demo và khép kín (Pha 4)
+- [ ] FastAPI: `/recommend`, `/profile` (nạp model tĩnh, CPU)
+- [ ] Frontend tối giản (Top-5 + giải thích) — KÌM, không làm hơn mức demo
+- [ ] `test_api.py`
+- [ ] E2E test (dữ liệu → graph → model → API → UI)
+
+### W09 — Chiều sâu khoa học (Pha 5) — phần chấm điểm cao nhất
+- [ ] Ablation: bỏ concept edges
+- [ ] Ablation: bỏ prerequisite / bỏ course
+- [ ] So sánh prerequisite thủ công vs dự đoán
+- [ ] Error analysis + cold-start analysis
+- [ ] Kiểm định thống kê (≥5 seeds, paired test / bootstrap CI)
+- [ ] (Nếu đạt) trình bày L3 như "hướng mở rộng đã thử nghiệm"
+
+### W10 — Kể chuyện (Pha 6)
+- [ ] Báo cáo: RQ → bằng chứng → kết luận mạch lạc
+- [ ] Nêu rõ phần NGOÀI phạm vi + "để ra thị trường cần gì"
+- [ ] Slide bảo vệ
+- [ ] Tập trả lời câu hỏi hiểm (xem checklist chống vibe-code dưới)
+
+---
+
+## CHECKLIST CHỐNG "VIBE CODE" (tự kiểm ở mỗi mốc)
+
+Phải TỰ trả lời được, không để AI quyết thay:
+- [ ] Tôi chứng minh split không leakage bằng cách nào?
+- [ ] Mọi model có dùng CÙNG candidate pool + ground truth + filtering không?
+- [ ] Cạnh dùng làm nhãn train có bị lọt vào graph message-passing không?
+- [ ] Vì sao R-GCN hơn/thua baseline? Tôi giải thích được cơ chế không?
+- [ ] Số này tái lập được không (seed, config, checkpoint đã lưu)?
+- [ ] Giải thích (explanation) có faithful không, hay chỉ là path đẹp?
+
+---
+
+## LẰN RANH KHÔNG BAO GIỜ VƯỢT
+
+- KHÔNG cắt: khung đánh giá sạch · baseline lõi · đối chứng homogeneous · explainability
+- KHÔNG đưa số không tái lập được vào báo cáo
+- KHÔNG tin con số chưa chạy ≥3 seeds
+- Khi trễ, cắt theo đúng thứ tự: **L3 → HAN/HGT → web phức tạp → Postgres**. Giữ lõi bằng mọi giá.
+
+---
+
+## PHẠM VI ĐÃ CHỐT (nhắc nhanh — tránh scope creep)
+
+- **Target:** Top-K gợi ý VIDEO học tiếp theo (question/concept chỉ là tín hiệu trong graph, không phải target)
+- **Positive:** lần đầu xem video (bỏ qua xem lại cho MVP)
+- **Candidate pool:** video thuộc khóa đã đăng ký + khóa liên quan (pool hẹp — ghi rõ)
+- **Graph Vòng 1:** student, video, question, concept + watched, attempted, covers-concept, tests-concept
+- **Graph Vòng 2 (nếu dữ liệu cho phép):** + course, enrolled_in, contains, prerequisite
+- **Model lõi:** Popularity · Content-based · Course-order · LightGCN · R-GCN · đối chứng homogeneous
+- **RQ1:** heterogeneity có cải thiện Recall/NDCG không?
+- **RQ2:** R-GCN (per-relation) có hơn GCN (homogeneous) trên cùng dữ liệu không?
+- **RQ3:** R-GCN có vượt Course-order không, và ở nhóm sinh viên nào?
+
+---
+
+## PHẦN CỨNG (nhắc nhanh)
+
+- Dell Vostro 5510 · i5-11320H · **RAM 8 GB** · Iris Xe (KHÔNG CUDA) · **Ubuntu**
+- ETL streaming ở local (DuckDB/Polars → Parquet), bật swap làm phao
+- Train GNN đẩy lên **Kaggle** (local không GPU); pin version trùng local
+- Baseline + FastAPI + demo chạy local tốt

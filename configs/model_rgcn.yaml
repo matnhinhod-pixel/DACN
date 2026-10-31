@@ -1,0 +1,32 @@
+# Cấu hình mô hình R-GCN (mô hình chính) + tham số đánh giá dùng chung.
+# Mọi thí nghiệm/ablation chỉ cần đổi file YAML này, KHÔNG sửa code.
+
+processed_dir: data/processed
+artifacts_dir: artifacts
+run_name: rgcn_v1
+
+model:
+  name: rgcn
+  hidden_dim: 64
+  num_layers: 2
+  dropout: 0.3
+  num_bases: null        # đặt số nhỏ (vd 8) nếu nhiều relation → chống overfit
+  student_repr: aggregate # 'aggregate' (từ lịch sử) thay vì 'id_embedding'
+  #              ^ aggregate = inductive, phục vụ được sinh viên mới (xem lý do trong docs)
+
+train:
+  epochs: 50
+  lr: 0.005
+  weight_decay: 0.0001
+  loss: bpr              # bpr | bce
+  num_neg_samples: 1     # số negative mỗi positive
+  early_stop_patience: 10
+  batch_size: 2048
+
+eval:
+  k_values: [5, 10, 20]  # báo cáo @5 (chính), thêm @10/@20
+  candidate_scope: enrolled_courses  # enrolled_courses | global (ghi rõ trong báo cáo)
+  full_ranking: true     # KHÔNG dùng sampled metrics (tránh đảo thứ hạng)
+
+seed: 42
+seeds_for_report: [42, 1, 2]   # ≥3 seeds → mean±std (W05); nâng lên 5 ở W09

@@ -1,0 +1,39 @@
+# ===== Dữ liệu (KHÔNG commit — quá lớn, GPL dataset của bên thứ ba) =====
+data/raw/
+data/interim/
+data/processed/
+*.parquet
+*.pt
+*.pth
+*.ckpt
+
+# ===== Artifacts train (tải từ Kaggle về, không commit) =====
+artifacts/*/model.pt
+artifacts/*/embeddings.pt
+# giữ lại metrics.json để đối chiếu nếu muốn (bỏ dấu # dòng dưới nếu muốn commit)
+# artifacts/
+
+# ===== Python =====
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+
+# ===== Môi trường / bí mật =====
+.env
+
+# ===== Frontend =====
+frontend/node_modules/
+frontend/.next/
+frontend/dist/
+
+# ===== Hệ điều hành / editor =====
+.DS_Store
+*.swp
+
+.claude
+.codex

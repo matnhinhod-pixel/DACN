@@ -1,0 +1,26 @@
+# Cấu hình graph — định nghĩa Vòng 1 (MVP) và Vòng 2 (nếu dữ liệu cho phép).
+# schema.py đọc file này để biết node/edge nào được bật.
+
+interim_dir: data/interim
+processed_dir: data/processed
+
+# --- Vòng 1: BẮT BUỘC, chắc chắn có trong dataset ---
+round1:
+  node_types: [student, video, question, concept]
+  edge_types:
+    - [student, watched, video]
+    - [student, attempted, question]
+    - [video, covers, concept]
+    - [question, tests, concept]
+
+# --- Vòng 2: chỉ bật sau khi W02 xác minh chất lượng dữ liệu ---
+round2:
+  enabled: false        # đổi thành true khi sẵn sàng
+  node_types: [course]
+  edge_types:
+    - [student, enrolled_in, course]
+    - [course, contains, video]
+    - [concept, prerequisite_of, concept]   # dùng NHÃN THỦ CÔNG, lọc nhãn máy
+
+# Thêm cạnh ngược cho message passing hai chiều (PyG cần để lan truyền 2 phía)
+add_reverse_edges: true

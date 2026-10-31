@@ -1,0 +1,18 @@
+# Cấu hình temporal split — CHỐNG LEAKAGE là mục tiêu số 1.
+# Chia theo THỜI GIAN, không chia ngẫu nhiên: train = quá khứ, test = tương lai.
+
+processed_dir: data/processed
+splits_dir: data/processed/splits
+
+# Cách chia theo mốc thời gian (percentile của timestamp toàn bộ tương tác)
+# train: sớm nhất -> t_train | val: t_train -> t_val | test: t_val -> muộn nhất
+train_ratio: 0.70
+val_ratio:   0.15
+test_ratio:  0.15      # train + val + test = 1.0
+
+# QUAN TRỌNG — tách message-passing edges vs supervision edges:
+# cạnh dùng làm NHÃN (supervision) trong train KHÔNG được nằm trong graph
+# message-passing, nếu không model sẽ "nhìn thấy đáp án".
+disjoint_train_ratio: 0.3   # 30% cạnh train làm nhãn, 70% làm message-passing
+
+seed: 42

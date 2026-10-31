@@ -1,0 +1,24 @@
+# Cấu hình ETL — lọc Computer Science subset từ dữ liệu thô MOOCCubeX.
+# Mọi đường dẫn tương đối so với gốc repo.
+
+raw_dir: data/raw
+interim_dir: data/interim
+
+# File thô cần cho đồ án (tải từ https://lfs.aminer.cn/misc/moocdata/data/mooccube2/)
+raw_files:
+  course_field: data/raw/course-field.json        # 62K  — lọc field = CS từ đây
+  course:       data/raw/course.json               # 43M
+  concept_video: data/raw/concept-video.txt        # 39M
+  concept_course: data/raw/concept-course.txt      # 19M
+  concept_problem: data/raw/concept-problem.txt    # 1.3M
+  prereq_cs:    data/raw/cs.json                    # 133M — prerequisite CS
+  user_video:   data/raw/user-video.json           # 3.0G — STREAM, không nạp hết
+  user_problem: data/raw/user-problem.json          # 21G  — STREAM, nguy hiểm nhất
+
+# Tiêu chí lọc subset
+field_filter: "计算机"   # TODO W02: xác nhận nhãn CS thật trong course-field.json
+#             ^ nhãn field có thể là tiếng Trung; kiểm tra giá trị thật rồi sửa
+
+# Giới hạn an toàn cho 8 GB RAM
+min_interactions_per_user: 5    # bỏ user quá ít tương tác (cold-start cực đoan)
+chunk_size: 100000              # đọc file lớn theo lô dòng, không nạp hết

@@ -1,0 +1,114 @@
+# CLAUDE.md — Hướng dẫn cho Claude Code làm việc trong repo này
+
+> Đọc file này trước khi sửa bất cứ thứ gì. Trả lời bằng **tiếng Việt**, giữ thuật ngữ tiếng Anh cần thiết.
+
+## 1. Dự án là gì
+
+**Đồ án chuyên ngành (1 sinh viên năm 4).** Hệ gợi ý video học tiếp theo trên MOOC
+bằng **Heterogeneous Graph Neural Network (R-GCN)**, có giải thích kiểm chứng được.
+
+- **Bài toán:** Top-K next-resource recommendation — xếp hạng video/tài nguyên học tiếp
+  theo cho một sinh viên, dựa trên lịch sử tương tác + heterogeneous graph.
+- **Giá trị:** đây là **research prototype**, không phải sản phẩm thị trường. Điểm cốt lõi
+  là *phương pháp và bằng chứng* (R-GCN có thật sự vượt baseline không, trong điều kiện nào).
+- **Dataset:** MOOCCubeX (bundle mooccube2), **Computer Science subset**. License GPL-3.0.
+- **Ngôn ngữ/stack:** Python 3, PyTorch + PyTorch Geometric, DuckDB/Polars (ETL), FastAPI (serving).
+
+## 2. Ràng buộc phần cứng — QUYẾT ĐỊNH MỌI THỨ
+
+- Máy: Dell Vostro 5510, i5-11320H, **8 GB RAM, KHÔNG GPU CUDA** (Intel Iris Xe), Ubuntu.
+- Hệ quả bắt buộc:
+  - **ETL phải streaming/chunk** (DuckDB → Parquet). KHÔNG `pd.read_json` cả file thô vào RAM.
+  - **Train GNN đẩy lên Kaggle** (GPU free). Local chỉ chạy baseline/model rất nhỏ để smoke-test.
+  - **PIN version** trong `requirements.txt` phải TRÙNG môi trường Kaggle, nếu không kết quả lệch.
+- Khi đề xuất code: luôn cân nhắc peak RAM. `make etl` đã kẹp `/usr/bin/time -v` để đo.
+
+## 3. Nguyên tắc cốt lõi — CHỐNG VIBE-CODE (đọc kỹ)
+
+Sinh viên **cố tình** để trống các logic quan trọng về phương pháp để tự hiểu và tự viết.
+Các file sau là **STUB có chủ đích** (raise `NotImplementedError` + docstring hướng dẫn).
+**KHÔNG tự điền logic hoàn chỉnh cho chúng trừ khi người dùng yêu cầu rõ ràng.**
+Nếu người dùng nhờ, hãy *giải thích phương pháp trước*, viết cùng họ, không đổ code một lần.
+
+Stub có chủ đích:
+- `src/graph/split.py` — temporal split + tách message-passing/supervision edges (điểm chống leakage).
+- `src/graph/sampling.py` — negative sampling + candidate pool.
+- `src/eval/evaluate.py` — vòng full-ranking dùng chung cho mọi model.
+- `src/eval/explain.py` — đường giải thích + fidelity (deletion test).
+- `src/models/{course_order,content_based,lightgcn,rgcn}.py` — fit()/score().
+- `src/etl/{filter_cs,build_nodes,build_edges,build_graph}.py` — ETL streaming.
+- `src/train/{trainer,run}.py` — vòng train + entrypoint.
+- `src/serving/{recommender,db}.py` — nạp model + truy vấn.
+
+ĐÃ viết chạy được thật (có thể dựa vào, sửa cẩn thận):
+- `src/eval/metrics.py` — Recall@K, NDCG@K, HitRate@K (pure numpy).
+- `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
+- `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
+- `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
+- `tests/test_metrics.py`, `tests/test_split_leakage.py` — **7 pass, 2 skip** (2 skip chờ split thật ở W03).
+
+## 4. Quy ước làm việc
+
+- **Config tách khỏi code.** Mọi tham số nằm trong `configs/*.yaml` (data, graph, split, model_rgcn).
+  Đổi thí nghiệm = sửa YAML, KHÔNG hardcode trong `.py`.
+- **Một model = một class kế thừa `BaseRecommender`** (fit + score). Đăng ký trong `MODEL_REGISTRY` ở `src/train/run.py`.
+- **Đánh giá dùng CHUNG một khung** (`src/eval/`) cho mọi model: cùng candidate pool, ground truth, filtering.
+  Dùng **full ranking**, KHÔNG sampled metrics (Krichene & Rendle 2020).
+- **Leakage là kẻ thù số 1.** Số liệu đẹp bất thường → nghi leakage trước tiên.
+  `tests/test_split_leakage.py` phải LUÔN pass; không được nới lỏng để cho qua.
+- Phân biệt trạng thái rõ ràng khi báo cáo: **Proposed → Designed → Implemented → Tested → Validated.**
+  Không gọi thứ chưa đo là "đã hoạt động". Không bịa số node/edge, paper, hay kết quả.
+
+## 5. Lệnh hay dùng
+
+Makefile tên là **`tasks.mk`** (tên "Makefile" bị công cụ chặn). Chạy kèm `-f tasks.mk`,
+hoặc đổi tên một lần: `mv tasks.mk Makefile` rồi dùng `make <target>` như README.
+
+```bash
+make -f tasks.mk setup      # tạo .venv + torch CPU + requirements
+make -f tasks.mk test       # pytest -v  (leakage BẮT BUỘC pass)
+make -f tasks.mk etl        # lọc CS subset -> Parquet, đo peak RAM   (W02+)
+make -f tasks.mk graph      # build HeteroData + temporal split        (W03)
+make -f tasks.mk baseline   # Popularity + Course-order qua khung eval (W04)
+make -f tasks.mk api        # FastAPI dev tại 127.0.0.1:8000           (W07-08)
+```
+
+## 6. Cấu trúc thư mục
+
+```
+configs/      tham số YAML (data, graph, split, model_rgcn)
+src/etl/      lọc dữ liệu + build graph (streaming, an toàn 8GB)
+src/graph/    schema + temporal split (chống leakage) + sampling
+src/models/   base.py (interface) + baselines + rgcn.py
+src/eval/     metrics (DONE) + evaluate + explain
+src/train/    trainer + run.py (MODEL_REGISTRY, entrypoint)
+src/serving/  api.py (FastAPI) + recommender + db
+tests/        test_metrics, test_split_leakage (BẮT BUỘC pass), test_api
+docs/         methodology.md (RQ1-3), architecture.md
+data/         (gitignored) raw + data_dictionary.md (điền tay ở W02)
+notebooks/    eda.ipynb, kaggle_train.ipynb
+artifacts/    output train tải từ Kaggle (model.pt gitignored, giữ metrics.json)
+```
+
+## 7. Research Questions (xem docs/methodology.md)
+
+- **RQ1:** Heterogeneity có ích không? (R-GCN heterogeneous vs GCN homogeneous — kiểm soát).
+- **RQ2:** Message passing theo từng quan hệ (R-GCN) vs gộp chung (homogeneous GCN).
+- **RQ3:** R-GCN vs Course-order (baseline tuần tự MẠNH), chia theo nhóm sinh viên.
+
+Baselines bắt buộc: Popularity, Content-based, **Course-order (mạnh, đừng coi thường)**,
+LightGCN, + GCN homogeneous làm đối chứng.
+
+## 8. Trạng thái & việc tiếp theo
+
+- **Đã xong:** khung thư mục, khung đánh giá (metrics + tests pass), configs, docs, interface.
+- **Chưa làm (việc thật của sinh viên):** từ W02 trở đi — tải dữ liệu CS subset, EDA, điền
+  `data/data_dictionary.md`, viết ETL streaming, build graph, temporal split, baselines, R-GCN.
+- **Câu hỏi sống còn ở W02:** tương tác user–video có **timestamp** không? (quyết định được temporal split).
+  Và tỷ lệ match ID giữa các file. Phải kiểm bằng file thật, không suy đoán.
+
+## 9. Tài liệu nền sâu hơn
+
+Ngữ cảnh đầy đủ (vai trò mentor, graph schema đề xuất 6 loại node, dataset dự phòng, Jira,
+roadmap 10 tuần, rủi ro) nằm ở project doc **`PROJECT_CONTEXT_HGNN.md`** (trong Project DACN_NHAT).
+Checklist hằng ngày: `DAILY_CHECKLIST_HGNN.md` ở gốc repo.
