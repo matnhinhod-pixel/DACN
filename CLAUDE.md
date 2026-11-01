@@ -45,7 +45,7 @@ Stub có chủ đích:
 - `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
-- `tests/test_metrics.py`, `tests/test_split_leakage.py` — **7 pass, 2 skip** (2 skip chờ split thật ở W03).
+- `tests/test_metrics.py`, `tests/test_split_leakage.py` — **8 pass, 2 skip** (2 skip chờ split thật ở W03).
 
 ## 4. Quy ước làm việc
 

@@ -1,36 +1,41 @@
 # =============================================================================
 # requirements.txt — HGNN Learning Recommendation System
-# QUAN TRỌNG: pin version phải TRÙNG với môi trường Kaggle để kết quả không lệch.
-# Kiểm tra version trên Kaggle bằng: !pip list | grep -E "torch|torch-geometric"
-# rồi sửa các số dưới cho khớp TRƯỚC khi train nghiêm túc.
-# Cài local (Ubuntu, CPU):
+# QUAN TRỌNG: nhóm "DÙNG CHUNG" phải TRÙNG môi trường Kaggle để kết quả không lệch.
+# Đã đối chiếu Kaggle ngày 2026-10-31: Python 3.13.15, CUDA 13.0, Tesla T4 x2,
+#   environment "Pin to original environment". (Local: Python 3.12 — chấp nhận lệch.)
+# Kiểm lại trên Kaggle: !pip list | grep -iE "^(torch|numpy|pandas|pyarrow|scikit-learn) "
+#
+# Cài local (Ubuntu, CPU) — hoặc dùng: make -f tasks.mk setup
 #   python3 -m venv .venv && source .venv/bin/activate
-#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
 #   pip install -r requirements.txt
+#
+# Trên Kaggle: KHÔNG chạy pip install -r file này (sẽ đè torch CUDA của Kaggle).
+#   Chỉ cài gói Kaggle thiếu: !pip install -q torch-geometric==2.8.1
 # =============================================================================
 
-# ---- ETL / dữ liệu (chạy local trên 8 GB, streaming) ----
+# ---- DÙNG CHUNG local + Kaggle (pin theo Kaggle) ----
+# torch cài riêng bằng lệnh trên (local: bản CPU; Kaggle: có sẵn 2.11.0+cu128)
+# torch==2.11.0
+torch-geometric==2.8.1     # Kaggle không có sẵn → phải pip install
+numpy==2.1.3
+pandas==2.3.3
+pyarrow==23.0.1
+scikit-learn==1.6.1
+pyyaml==6.0.3
+tqdm==4.67.3
+
+# ---- CHỈ LOCAL: ETL (8 GB, streaming) ----
 duckdb==1.1.3
 polars==1.17.1
-pyarrow==18.1.0
-pandas==2.2.3
-numpy==2.1.3
 
-# ---- ML / Graph ----
-# torch cài riêng bằng lệnh trên (bản CPU). Ghi lại version đã cài vào đây:
-# torch==2.5.1
-torch-geometric==2.6.1
-scikit-learn==1.5.2
-
-# ---- Backend ----
+# ---- CHỈ LOCAL: Backend ----
 fastapi==0.115.5
 uvicorn[standard]==0.32.1
 pydantic==2.10.3
 
-# ---- Tiện ích ----
-pyyaml==6.0.2
-tqdm==4.67.1
-
-# ---- Dev / test ----
+# ---- CHỈ LOCAL: Tiện ích / Dev / test ----
+kaggle==2.2.5          # CLI: đẩy dataset, tải output notebook (token ở ~/.kaggle/access_token)
 pytest==8.3.4
+httpx==0.28.1          # fastapi.testclient cần (tests/test_api.py)
 ruff==0.8.4

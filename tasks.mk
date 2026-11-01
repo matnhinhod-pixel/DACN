@@ -8,7 +8,7 @@ help:          ## Liệt kê các lệnh
 
 setup:         ## Tạo venv + cài dependencies (CPU)
 	python3 -m venv .venv
-	. .venv/bin/activate && pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+	. .venv/bin/activate && pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
 
 etl:           ## Lọc CS subset từ raw -> Parquet (đo peak RAM)
 	/usr/bin/time -v python -I src/etl/filter_cs.py --config configs/data.yaml
