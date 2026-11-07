@@ -8,12 +8,12 @@
 
 ## TRẠNG THÁI HIỆN TẠI (cập nhật mỗi ngày)
 
-- **Ngày bắt đầu:** _(điền)_
-- **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu)
+- **Ngày bắt đầu:** 2026-10-31
+- **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
-- **Việc đang làm dở:** _(điền)_
-- **Đang tắc ở:** _(điền, hoặc "không")_
-- **Quyết định đang chờ:** _(điền)_
+- **Việc đang làm dở:** viết `data_dictionary.md` (đã chốt 6 quyết định dữ liệu 2026-11-07)
+- **Đang tắc ở:** không
+- **Quyết định đang chờ:** mức tự viết ETL (A: tự viết + review · B: khung + mẫu · C: AI viết)
 - **Cổng go/no-go sắp tới:** cuối W03 — phải có HeteroData Vòng 1 + split sạch
 
 ---
@@ -53,19 +53,19 @@
 ## CHECKLIST THEO TUẦN
 
 ### PHA 0 — Thiết lập kỷ luật (làm NGAY, trước/đầu W02)
-- [ ] Khởi tạo repo theo cây thư mục, Git + tag theo tuần
-- [ ] `requirements.txt` pin version (TRÙNG với Kaggle)
-- [ ] `.gitignore` (để `data/` không bị commit)
-- [ ] Viết khung đánh giá TRƯỚC khi có model: `metrics.py` (Recall@K, NDCG@K, HitRate@K)
-- [ ] `test_split_leakage.py` (khung, chưa cần data)
-- [ ] Tạo file `experiment_log.md` (template: ngày·config·seed·số·nhận xét)
+- [x] Khởi tạo repo theo cây thư mục, Git + tag theo tuần
+- [x] `requirements.txt` pin version (TRÙNG với Kaggle)
+- [x] `.gitignore` (để `data/` không bị commit)
+- [x] Viết khung đánh giá TRƯỚC khi có model: `metrics.py` (Recall@K, NDCG@K, HitRate@K)
+- [x] `test_split_leakage.py` (khung, chưa cần data)
+- [x] Tạo file `experiment_log.md` (template: ngày·config·seed·số·nhận xét)
 
 ### W02 — Dữ liệu là cửa tử (phần 1)
-- [ ] Tải MỘT mẩu nhỏ MOOCCubeX (vài nghìn dòng mỗi loại), KHÔNG tải toàn bộ
-- [ ] Soi bằng mắt: user behavior, course, concept, prerequisite
-- [ ] **Xác minh có timestamp trong log video/question không** (sống còn)
-- [ ] Kiểm tra ID match giữa các file (student/video/question)
-- [ ] Kiểm log làm bài có trường đúng/sai không
+- [x] Tải MỘT mẩu nhỏ MOOCCubeX (vài nghìn dòng mỗi loại), KHÔNG tải toàn bộ
+- [~] Soi bằng mắt: user behavior, course, concept, prerequisite (prerequisite chưa soi — Vòng 2)
+- [x] **Xác minh có timestamp trong log video/question không** (sống còn) → CÓ
+- [x] Kiểm tra ID match giữa các file (student/video/question) → cần `video_id-ccid.txt`
+- [x] Kiểm log làm bài có trường đúng/sai không → có, nhưng question bỏ khỏi Vòng 1
 - [ ] Kiểm mẫu 50–100 cặp concept–video bằng tay → ước lượng nhiễu
 - [ ] Tách prerequisite: nhãn thủ công vs nhãn máy dự đoán
 - [ ] Viết `data_dictionary.md` thật (số node/edge, timestamps, độ phủ, chất lượng)
@@ -155,8 +155,9 @@ Phải TỰ trả lời được, không để AI quyết thay:
 - **Target:** Top-K gợi ý VIDEO học tiếp theo (question/concept chỉ là tín hiệu trong graph, không phải target)
 - **Positive:** lần đầu xem video (bỏ qua xem lại cho MVP)
 - **Candidate pool:** video thuộc khóa đã đăng ký + khóa liên quan (pool hẹp — ghi rõ)
-- **Graph Vòng 1:** student, video, question, concept + watched, attempted, covers-concept, tests-concept
-- **Graph Vòng 2 (nếu dữ liệu cho phép):** + course, enrolled_in, contains, prerequisite
+- **Graph Vòng 1 (chốt 2026-11-07):** student, video, concept, course + watched, covers, enrolled_in, contains
+- **Graph Vòng 2 (nếu dữ liệu cho phép):** + question, attempted, tests, prerequisite
+- **Dữ liệu:** CS = nhãn khóa ∪ concept CS · học kỳ xuân 2020 · user ≥5 video · chấm warm users
 - **Model lõi:** Popularity · Content-based · Course-order · LightGCN · R-GCN · đối chứng homogeneous
 - **RQ1:** heterogeneity có cải thiện Recall/NDCG không?
 - **RQ2:** R-GCN (per-relation) có hơn GCN (homogeneous) trên cùng dữ liệu không?

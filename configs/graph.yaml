@@ -1,25 +1,26 @@
-# Cấu hình graph — định nghĩa Vòng 1 (MVP) và Vòng 2 (nếu dữ liệu cho phép).
+# Cấu hình graph — Vòng 1 (MVP) và Vòng 2 (nếu dữ liệu cho phép).
 # schema.py đọc file này để biết node/edge nào được bật.
+# Chốt W02 (2026-11-07): bỏ question khỏi Vòng 1 (nối concept quá thưa), đưa course lên Vòng 1.
 
 interim_dir: data/interim
 processed_dir: data/processed
 
-# --- Vòng 1: BẮT BUỘC, chắc chắn có trong dataset ---
+# --- Vòng 1: BẮT BUỘC ---
 round1:
-  node_types: [student, video, question, concept]
+  node_types: [student, video, concept, course]
   edge_types:
-    - [student, watched, video]
-    - [student, attempted, question]
-    - [video, covers, concept]
-    - [question, tests, concept]
+    - [student, watched, video]          # cạnh đích (target)
+    - [video, covers, concept]           # concept-video.txt qua ccid
+    - [student, enrolled_in, course]     # user.json enroll_time — CHỈ lấy enroll_time < mốc train
+    - [course, contains, video]          # course.json resource
 
-# --- Vòng 2: chỉ bật sau khi W02 xác minh chất lượng dữ liệu ---
+# --- Vòng 2: chỉ bật khi Vòng 1 đã khóa ---
 round2:
   enabled: false        # đổi thành true khi sẵn sàng
-  node_types: [course]
+  node_types: [question]
   edge_types:
-    - [student, enrolled_in, course]
-    - [course, contains, video]
+    - [student, attempted, question]     # cần cách nối khác (exercise-problem → course), chưa kiểm
+    - [question, tests, concept]
     - [concept, prerequisite_of, concept]   # dùng NHÃN THỦ CÔNG, lọc nhãn máy
 
 # Thêm cạnh ngược cho message passing hai chiều (PyG cần để lan truyền 2 phía)

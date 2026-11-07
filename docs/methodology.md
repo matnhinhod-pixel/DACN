@@ -8,10 +8,26 @@ không, và cung cấp giải thích kiểm chứng được. KHÔNG phải sả
 ## Bài toán (đã chốt)
 - **Target:** Top-K gợi ý VIDEO học tiếp theo. Question/concept chỉ là tín hiệu
   trong graph, KHÔNG làm target.
-- **Positive:** lần đầu sinh viên xem một video (bỏ xem lại cho MVP).
+- **Positive:** lần đầu sinh viên xem một video (bỏ xem lại cho MVP). "Video" = `ccid`
+  (một ccid có nhiều `video_id` V_xxx theo từng lần mở lớp).
 - **Candidate pool:** video thuộc khóa đã đăng ký + liên quan (pool hẹp — ghi rõ).
+- **Phạm vi thời gian:** chỉ học kỳ xuân 2020 (01–06/2020). Split global temporal
+  70/15/15 trong cửa sổ này.
 - **Đánh giá:** full ranking, temporal split, Recall@5/10/20, NDCG, HitRate;
-  ≥3 seeds, mean±std.
+  ≥3 seeds, mean±std. **Chỉ chấm warm users** (user test có lịch sử trong train);
+  báo cáo riêng số user cold-start bị loại.
+
+## Graph Vòng 1 (chốt W02, 2026-11-07)
+```
+student ─watched→ video ─covers→ concept
+   └─enrolled_in→ course ─contains→ video      (+ cạnh ngược)
+```
+- Lọc CS = HỢP (course có nhãn `计算机科学与技术`) ∪ (video có concept đuôi `_计算机科学与技术`).
+- `question` chuyển xuống Vòng 2: `concept-problem.txt` chỉ phủ ~20K bài, log làm bài
+  nối được concept 0,04% (mẫu).
+- `course` lên Vòng 1: ánh xạ video→ccid phủ 100% video của khóa CS; cần cho baseline
+  Course-order và candidate pool theo khóa đăng ký.
+- Số liệu và lý do chi tiết: `data/data_dictionary.md`.
 
 ## Câu hỏi nghiên cứu
 - **RQ1:** Thông tin dị thể (concept, course) có cải thiện Recall/NDCG so với
@@ -29,11 +45,21 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 1. Temporal split theo mốc thời gian toàn cục.
 2. Tách message-passing edges vs supervision edges trong train.
 3. test_split_leakage.py phải PASS.
+4. Cạnh phụ có thời gian (`enrolled_in`, từ `user.json` enroll_time): chỉ giữ cạnh có
+   enroll_time < mốc train. KHÔNG suy ra đăng ký từ lượt xem ở val/test.
 
 ## Explainability (hai mức)
 - **Correctness:** đường giải thích có thật trong train graph.
 - **Fidelity:** deletion test — xóa cạnh trong đường, đo điểm tụt.
 Không tuyên bố "faithful" nếu chưa đo fidelity.
+
+## Giới hạn đã biết (nêu rõ trong báo cáo)
+- **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
+- **Một học kỳ** (xuân 2020, giai đoạn học online do COVID) → kết luận không tự động
+  tổng quát sang học kỳ khác. Học kỳ thu 2020 để dành thí nghiệm phụ (train xuân → thử thu).
+- **Chỉ warm users** → số liệu không đại diện cho sinh viên mới; cold-start user nằm ngoài
+  phạm vi đánh giá chính.
+- **Không có item cold-start** trong test (100% video test đã có trong train, theo mẫu).
 
 ## Ngoài phạm vi
 Online learning, retraining tự động, A/B test, feedback loop, LMS thật, dữ liệu

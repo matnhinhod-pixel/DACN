@@ -1,24 +1,33 @@
 # Cấu hình ETL — lọc Computer Science subset từ dữ liệu thô MOOCCubeX.
-# Mọi đường dẫn tương đối so với gốc repo.
+# Mọi đường dẫn tương đối so với gốc repo. Quyết định + số liệu: data/data_dictionary.md
 
 raw_dir: data/raw
 interim_dir: data/interim
 
-# File thô cần cho đồ án (tải từ https://lfs.aminer.cn/misc/moocdata/data/mooccube2/)
+# File thô (host: https://lfs.aminer.cn/misc/moocdata/data/mooccube2/<thư mục con>/<file>)
+# Kích thước = dung lượng thật trên server (đo 2026-11-07).
 raw_files:
-  course_field: data/raw/course-field.json        # 62K  — lọc field = CS từ đây
-  course:       data/raw/course.json               # 43M
-  concept_video: data/raw/concept-video.txt        # 39M
-  concept_course: data/raw/concept-course.txt      # 19M
-  concept_problem: data/raw/concept-problem.txt    # 1.3M
-  prereq_cs:    data/raw/cs.json                    # 133M — prerequisite CS
-  user_video:   data/raw/user-video.json           # 3.0G — STREAM, không nạp hết
-  user_problem: data/raw/user-problem.json          # 21G  — STREAM, nguy hiểm nhất
+  course_field:   data/raw/course-field.json     # relations/     62K  — nhãn ngành (chỉ 632 khóa)
+  course:         data/raw/course.json           # entities/      45M  — có field + resource (video, thứ tự chương)
+  video_ccid:     data/raw/video_id-ccid.txt     # relations/    120M  — V_xxx -> ccid (BẮT BUỘC để nối log với concept)
+  concept_video:  data/raw/concept-video.txt     # relations/     40M  — concept -> ccid (KHÔNG phải V_xxx)
+  concept_course: data/raw/concept-course.txt    # relations/     19M
+  prereq_cs:      data/raw/cs.json               # prerequisites/ 90M  — Vòng 2
+  user:           data/raw/user.json             # entities/     770M  — course_order + enroll_time (cạnh enrolled_in). CHƯA TẢI
+  user_video:     data/raw/user-video.json       # relations/    3.2G  — STREAM. Hiện chỉ có user-video.sample.json (100MB đầu)
+  # Không dùng ở Vòng 1 (concept-problem chỉ phủ ~20K bài, log nối được concept 0.04%):
+  # concept_problem: data/raw/concept-problem.txt  # relations/  1.3M
+  # user_problem:    data/raw/user-problem.json    # relations/ 22.5G
 
-# Tiêu chí lọc subset
-field_filter: "计算机"   # TODO W02: xác nhận nhãn CS thật trong course-field.json
-#             ^ nhãn field có thể là tiếng Trung; kiểm tra giá trị thật rồi sửa
+# Tiêu chí lọc CS subset = HỢP hai cách (hai cách gần trùng nhau: ~4.8K ccid mỗi cách)
+field_filter: "计算机科学与技术"          # (1) course.json field chứa nhãn này
+concept_field_suffix: "_计算机科学与技术"  # (2) video có concept với ID kết thúc bằng đuôi này
 
-# Giới hạn an toàn cho 8 GB RAM
-min_interactions_per_user: 5    # bỏ user quá ít tương tác (cold-start cực đoan)
+# Cửa sổ thời gian: chỉ học kỳ xuân 2020 (xem so sánh PA1/PA2/PA3 trong data_dictionary.md)
+time_window:
+  start: "2020-01-01"   # bỏ vài bản ghi nhiễu 2013
+  end:   "2020-07-01"   # loại trừ; học kỳ thu (08-10/2020) để dành thí nghiệm phụ
+
+# Positive = lần đầu user xem một ccid (min local_start_time), bỏ xem lại
+min_interactions_per_user: 5    # tính theo số ccid CS khác nhau; không cần ngưỡng trên (max mẫu = 114)
 chunk_size: 100000              # đọc file lớn theo lô dòng, không nạp hết

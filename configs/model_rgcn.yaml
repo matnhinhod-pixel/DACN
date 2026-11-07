@@ -27,6 +27,7 @@ eval:
   k_values: [5, 10, 20]  # báo cáo @5 (chính), thêm @10/@20
   candidate_scope: enrolled_courses  # enrolled_courses | global (ghi rõ trong báo cáo)
   full_ranking: true     # KHÔNG dùng sampled metrics (tránh đảo thứ hạng)
+  warm_users_only: true  # chỉ chấm user test có lịch sử trong train; báo cáo RIÊNG số user cold-start bị loại
 
 seed: 42
 seeds_for_report: [42, 1, 2]   # ≥3 seeds → mean±std (W05); nâng lên 5 ở W09

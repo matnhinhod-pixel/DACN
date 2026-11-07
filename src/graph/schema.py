@@ -10,31 +10,31 @@ Quy ước PyG HeteroData:
 
 from __future__ import annotations
 
-# ---- Node types Vòng 1 (MVP) ----
+# ---- Node types Vòng 1 (MVP) — chốt W02: course lên Vòng 1, question xuống Vòng 2 ----
 STUDENT = "student"
 VIDEO = "video"
-QUESTION = "question"
 CONCEPT = "concept"
+COURSE = "course"
 
 # ---- Node type Vòng 2 ----
-COURSE = "course"
+QUESTION = "question"
 
 # ---- Edge types Vòng 1 ----
 WATCHED = (STUDENT, "watched", VIDEO)
-ATTEMPTED = (STUDENT, "attempted", QUESTION)
 VIDEO_COVERS_CONCEPT = (VIDEO, "covers", CONCEPT)
-QUESTION_TESTS_CONCEPT = (QUESTION, "tests", CONCEPT)
+ENROLLED_IN = (STUDENT, "enrolled_in", COURSE)  # chỉ cạnh có enroll_time < mốc train
+COURSE_CONTAINS_VIDEO = (COURSE, "contains", VIDEO)
 
-ROUND1_NODES = [STUDENT, VIDEO, QUESTION, CONCEPT]
-ROUND1_EDGES = [WATCHED, ATTEMPTED, VIDEO_COVERS_CONCEPT, QUESTION_TESTS_CONCEPT]
+ROUND1_NODES = [STUDENT, VIDEO, CONCEPT, COURSE]
+ROUND1_EDGES = [WATCHED, VIDEO_COVERS_CONCEPT, ENROLLED_IN, COURSE_CONTAINS_VIDEO]
 
 # ---- Edge types Vòng 2 ----
-ENROLLED_IN = (STUDENT, "enrolled_in", COURSE)
-COURSE_CONTAINS_VIDEO = (COURSE, "contains", VIDEO)
+ATTEMPTED = (STUDENT, "attempted", QUESTION)
+QUESTION_TESTS_CONCEPT = (QUESTION, "tests", CONCEPT)
 CONCEPT_PREREQUISITE = (CONCEPT, "prerequisite_of", CONCEPT)
 
-ROUND2_NODES = [COURSE]
-ROUND2_EDGES = [ENROLLED_IN, COURSE_CONTAINS_VIDEO, CONCEPT_PREREQUISITE]
+ROUND2_NODES = [QUESTION]
+ROUND2_EDGES = [ATTEMPTED, QUESTION_TESTS_CONCEPT, CONCEPT_PREREQUISITE]
 
 # ---- Edge đích (target) để train/đánh giá recommendation ----
 # Đồ án gợi ý VIDEO học tiếp theo → cạnh đích là WATCHED.

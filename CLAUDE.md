@@ -102,10 +102,17 @@ LightGCN, + GCN homogeneous làm đối chứng.
 ## 8. Trạng thái & việc tiếp theo
 
 - **Đã xong:** khung thư mục, khung đánh giá (metrics + tests pass), configs, docs, interface.
-- **Chưa làm (việc thật của sinh viên):** từ W02 trở đi — tải dữ liệu CS subset, EDA, điền
-  `data/data_dictionary.md`, viết ETL streaming, build graph, temporal split, baselines, R-GCN.
-- **Câu hỏi sống còn ở W02:** tương tác user–video có **timestamp** không? (quyết định được temporal split).
-  Và tỷ lệ match ID giữa các file. Phải kiểm bằng file thật, không suy đoán.
+  Môi trường local pin theo Kaggle (torch 2.11, PyG 2.8.1); Kaggle CLI kết nối được.
+- **W02 — đã chốt dữ liệu (2026-11-07), GO có điều kiện:**
+  - user-video CÓ timestamp (`seq[].segment[].local_start_time`, Unix giây, 100%).
+  - Log dùng `video_id` V_xxx; concept dùng `ccid` → BẮT BUỘC nối qua `video_id-ccid.txt`.
+  - Graph Vòng 1 = student, video(ccid), concept, course. `question` xuống Vòng 2.
+  - Phạm vi: học kỳ xuân 2020; đánh giá chỉ warm users. Chi tiết: `docs/methodology.md`.
+  - `data/raw/` có: các file nhỏ + `video_id-ccid.txt` + 2 file `.sample.json` (100MB đầu).
+    Chưa tải: `user-video.json` đầy đủ (3.2G), `user.json` (770M, cho enrolled_in).
+- **Việc tiếp theo:** sinh viên viết `data/data_dictionary.md`; rồi ETL streaming
+  (`filter_cs.py` …) — chạy trên file mẫu trước, dùng DuckDB JOIN (dict Python cho
+  bảng ánh xạ đã tốn ~1GB RAM).
 
 ## 9. Tài liệu nền sâu hơn
 
