@@ -110,9 +110,11 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - Phạm vi: học kỳ xuân 2020; đánh giá chỉ warm users. Chi tiết: `docs/methodology.md`.
   - `data/raw/` có: các file nhỏ + `video_id-ccid.txt` + 2 file `.sample.json` (100MB đầu).
     Chưa tải: `user-video.json` đầy đủ (3.2G), `user.json` (770M, cho enrolled_in).
-- **Việc tiếp theo:** sinh viên viết `data/data_dictionary.md`; rồi ETL streaming
-  (`filter_cs.py` …) — chạy trên file mẫu trước, dùng DuckDB JOIN (dict Python cho
-  bảng ánh xạ đã tốn ~1GB RAM).
+  - `data/data_dictionary.md` đã điền (số user/cạnh là số TẠM trên mẫu).
+- **Việc tiếp theo (bước 4 — ETL):** (1) Claude giải thích phương pháp ETL; (2) sinh viên
+  chọn mức A (tự viết + review) / B (khung + mẫu) / C (AI viết); (3) `filter_cs.py` chạy trên
+  file mẫu, đối chiếu ~1.179 user / ~27.530 cạnh (học kỳ xuân, mẫu); (4) hỏi trước khi tải
+  file đầy đủ. Dùng DuckDB JOIN + `memory_limit` ~3GB (dict Python cho bảng ánh xạ ~1GB RAM).
 
 ## 9. Tài liệu nền sâu hơn
 
