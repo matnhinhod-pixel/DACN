@@ -107,14 +107,16 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - user-video CÓ timestamp (`seq[].segment[].local_start_time`, Unix giây, 100%).
   - Log dùng `video_id` V_xxx; concept dùng `ccid` → BẮT BUỘC nối qua `video_id-ccid.txt`.
   - Graph Vòng 1 = student, video(ccid), concept, course. `question` xuống Vòng 2.
-  - Phạm vi: học kỳ xuân 2020; đánh giá chỉ warm users. Chi tiết: `docs/methodology.md`.
-  - `data/raw/` có: các file nhỏ + `video_id-ccid.txt` + 2 file `.sample.json` (100MB đầu).
-    Chưa tải: `user-video.json` đầy đủ (3.2G), `user.json` (770M, cho enrolled_in).
-  - `data/data_dictionary.md` đã điền (số user/cạnh là số TẠM trên mẫu).
-- **Việc tiếp theo (bước 4 — ETL):** (1) Claude giải thích phương pháp ETL; (2) sinh viên
-  chọn mức A (tự viết + review) / B (khung + mẫu) / C (AI viết); (3) `filter_cs.py` chạy trên
-  file mẫu, đối chiếu ~1.179 user / ~27.530 cạnh (học kỳ xuân, mẫu); (4) hỏi trước khi tải
-  file đầy đủ. Dùng DuckDB JOIN + `memory_limit` ~3GB (dict Python cho bảng ánh xạ ~1GB RAM).
+  - Phạm vi: **học kỳ THU 08–10/2020** (đổi 2026-11-08 — xuân chỉ có 114 video CS);
+    đánh giá chỉ warm users (~487 user test → 5 seeds + bootstrap CI). Chi tiết: `docs/methodology.md`.
+  - `data/raw/` đã đủ file Vòng 1, gồm `user-video.json` (3,2G) và `user.json` (807M).
+- **ETL bước 1 xong (2026-11-08):** `src/etl/filter_cs.py` (sinh viên chọn mức C — AI viết)
+  → `data/interim/interactions.parquet`: **4.845 user · 4.098 video · 63.212 cạnh**; 15 giây,
+  peak RAM ~4 GB. `max_object_size` phải để 32 MB (256 MB gây OOM). Số thật trong `data_dictionary.md`.
+- **Việc tiếp theo:** soi `user.json` (enroll_time, ID khóa không có `C_`) → `build_edges.py`
+  (covers, contains + thứ tự chương, enrolled_in chỉ enroll_time < mốc train) → `build_nodes.py`
+  (`id_maps.json`, giữ tên khóa/tiêu đề video để dịch cho demo) → W03 `split.py` (nên mức A).
+  Chờ chốt: item cold-start (14% video test) có vào candidate pool không.
 
 ## 9. Tài liệu nền sâu hơn
 

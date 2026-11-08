@@ -28,10 +28,11 @@ concept_field_suffix: "_计算机科学与技术"  # (2) video có concept với
 # MOOCCubeX = người học Trung Quốc. Dữ liệu Việt Nam sau này: Asia/Ho_Chi_Minh.
 timezone: Asia/Shanghai
 
-# Cửa sổ thời gian: chỉ học kỳ xuân 2020 (xem so sánh PA1/PA2/PA3 trong data_dictionary.md)
+# Cửa sổ thời gian: học kỳ THU 2020 (đổi 2026-11-08, xem data_dictionary.md quyết định 5).
+# Xuân 01-06/2020 chỉ có 114 video CS (file đầy đủ) -> danh mục quá nhỏ; thu có 4.098 video.
 time_window:
-  start: "2020-01-01"   # bỏ vài bản ghi nhiễu 2013
-  end:   "2020-07-01"   # loại trừ; học kỳ thu (08-10/2020) để dành thí nghiệm phụ
+  start: "2020-08-01"
+  end:   "2020-11-01"   # loại trừ; log kết thúc khoảng cuối 10/2020
 
 # Positive = lần đầu user xem một ccid (min local_start_time), bỏ xem lại
 min_interactions_per_user: 5    # tính theo số ccid CS khác nhau TRONG CẢ CỬA SỔ; không ngưỡng trên (max mẫu = 114)
@@ -42,4 +43,5 @@ duckdb:
   memory_limit: 3GB
   threads: 4
   temp_dir: data/tmp
-  max_object_size: 268435456    # 256 MB / dòng JSON (user xem rất nhiều video -> dòng rất dài)
+  max_object_size: 33554432     # 32 MB / dòng JSON. Đo thật: dòng dài nhất 16,7 MB (> mặc định 16 MB).
+                                # KHÔNG đặt quá lớn: DuckDB cấp bộ đệm theo giá trị này mỗi luồng -> OOM (256 MB đã OOM)

@@ -11,9 +11,10 @@
 - **Ngày bắt đầu:** 2026-10-31
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
-- **Việc đang làm dở:** viết `data_dictionary.md` (đã chốt 6 quyết định dữ liệu 2026-11-07)
+- **Việc đang làm dở:** ETL `filter_cs.py` xong trên file đầy đủ (2026-11-08) → tiếp: build_edges/build_nodes
 - **Đang tắc ở:** không
-- **Quyết định đang chờ:** mức tự viết ETL (A: tự viết + review · B: khung + mẫu · C: AI viết)
+- **Quyết định đang chờ:** item cold-start (14% video test) có vào candidate pool không (W03)
+- **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
 - **Cổng go/no-go sắp tới:** cuối W03 — phải có HeteroData Vòng 1 + split sạch
 
 ---
@@ -68,9 +69,9 @@
 - [x] Kiểm log làm bài có trường đúng/sai không → có, nhưng question bỏ khỏi Vòng 1
 - [ ] Kiểm mẫu 50–100 cặp concept–video bằng tay → ước lượng nhiễu
 - [ ] Tách prerequisite: nhãn thủ công vs nhãn máy dự đoán
-- [ ] Viết `data_dictionary.md` thật (số node/edge, timestamps, độ phủ, chất lượng)
-- [ ] Dựng ETL streaming (DuckDB → Parquet), chạy được trên 8 GB RAM
-- [ ] Đo peak RAM bằng `/usr/bin/time -v`
+- [x] Viết `data_dictionary.md` thật (số node/edge, timestamps, độ phủ, chất lượng)
+- [x] Dựng ETL streaming (DuckDB → Parquet), chạy được trên 8 GB RAM → 15 giây
+- [x] Đo peak RAM bằng `/usr/bin/time -v` → 3,6–4,2 GB
 
 ### W03 — Dữ liệu là cửa tử (phần 2) + Graph
 - [ ] Build nodes + edges Vòng 1 (student, video, question, concept)
@@ -157,7 +158,8 @@ Phải TỰ trả lời được, không để AI quyết thay:
 - **Candidate pool:** video thuộc khóa đã đăng ký + khóa liên quan (pool hẹp — ghi rõ)
 - **Graph Vòng 1 (chốt 2026-11-07):** student, video, concept, course + watched, covers, enrolled_in, contains
 - **Graph Vòng 2 (nếu dữ liệu cho phép):** + question, attempted, tests, prerequisite
-- **Dữ liệu:** CS = nhãn khóa ∪ concept CS · học kỳ xuân 2020 · user ≥5 video · chấm warm users
+- **Dữ liệu:** CS = nhãn khóa ∪ concept CS · học kỳ thu 08–10/2020 · user ≥5 video · chấm warm users
+  → 4.845 student · 4.098 video · 63.212 cạnh watched
 - **Model lõi:** Popularity · Content-based · Course-order · LightGCN · R-GCN · đối chứng homogeneous
 - **RQ1:** heterogeneity có cải thiện Recall/NDCG không?
 - **RQ2:** R-GCN (per-relation) có hơn GCN (homogeneous) trên cùng dữ liệu không?

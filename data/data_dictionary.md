@@ -67,7 +67,7 @@
 
 ## Thống kê sau khi lọc CS subset (điền ở cuối W02)
 Lọc CS = (khóa có nhãn `计算机科学与技术`) ∪ (video có concept đuôi `_计算机科学与技术`).
-**Số tạm trên mẫu** — số thật điền sau khi chạy ETL trên file đầy đủ:
+**Số tạm trên mẫu (đã thay bằng số thật ở mục dưới — giữ để đối chiếu):**
 - Khóa CS: 63 (course.json) · video_id thuộc khóa CS: 4.755 · ccid CS: ~4,8K mỗi cách lọc
   (4.748 theo nhãn, 4.793 theo concept) · concept CS: 30.059
 - Student CS (mẫu): 4.267; có ≥5 video: 1.963 · số video CS khác nhau / user:
@@ -75,6 +75,33 @@ Lọc CS = (khóa có nhãn `计算机科学与技术`) ∪ (video có concept �
 - Cạnh watched CS (mẫu, lần đầu xem, user ≥5): 39.876 · attempted: không dùng (Vòng 2)
 - Khoảng thời gian: 99,99% năm 2020 (4 bản ghi lẻ 2013). Theo tháng (video CS):
   xuân 01–06/2020 = 67,4%, tháng 7 gần 0, thu 08–10/2020 = 32,6%.
+
+## Số THẬT — file đầy đủ (ETL `filter_cs.py`, 2026-11-08)
+`user-video.json` 3.179.221.944 B, 310.360 dòng (user); dòng dài nhất 16,7 MB.
+Peak RAM 3,6–4,2 GB, ~15 giây (DuckDB `memory_limit=3GB`). 5 sanity check pass.
+
+| Bước | Số |
+|---|---|
+| ccid CS theo nhãn / theo concept / hợp | 4.748 / 4.793 / **5.550** (cả hai: 3.991) |
+| video_id (V_xxx) trỏ tới ccid CS | 181.979 |
+| Cặp (user, ccid CS) lần đầu xem, mọi thời điểm | 329.278 · 38.422 user |
+| Trong cửa sổ thu 08–10/2020 | 79.655 · 13.075 user |
+| **Sau user ≥5 → `interactions.parquet`** | **63.212 cạnh · 4.845 user · 4.098 video** |
+| Video CS / user | p50=9, p75=15, p90=25, p99=69, max=151 |
+| Khoảng thời gian thực tế | 2020-08-02 → 2020-10-31 (giờ Asia/Shanghai) |
+
+So sánh phạm vi trên file đầy đủ (user ≥5, split 70/15/15 theo thời gian):
+
+| | Xuân 01–06 | **Thu 08–10** | Cả năm |
+|---|---|---|---|
+| User / cạnh | 10.548 / 222.890 | **4.845 / 63.212** | 15.255 / 287.157 |
+| Số video | **114** | **4.098** | 4.103 |
+| User test warm | 1.358 (51,7%) | **487 (33,5%)** | 385 (9,3%) |
+| Video test đã có trong train | 100% | **86,1%** | 3,0% |
+
+Xuân: tháng nào cũng đúng 114 video CS (vài khóa C++, CSDL, Linux…); video thu ~3.300/tháng.
+**Bài học:** mẫu 100 MB không lộ ra điều này ("100% video test có trong train" là do danh mục
+chỉ có 114 video, không phải dấu hiệu tốt).
 
 ## Chất lượng dữ liệu
 - [ ] Kiểm 50–100 cặp concept–video bằng tay → ước lượng nhiễu: _(chưa làm)_
@@ -90,14 +117,12 @@ Lọc CS = (khóa có nhãn `计算机科学与技术`) ∪ (video có concept �
 3. **Lọc CS = hợp hai cách** — hai cách gần trùng nhau (~4,8K ccid), hợp tăng độ phủ.
 4. **User ≥5 video CS, không ngưỡng trên** — max 114 video CS/user, không có ngoại lệ.
    (User "22.509 video" là tổng lượt xem mọi môn kể cả xem lại.)
-5. **Chỉ học kỳ xuân 2020** — so sánh split 70/15/15 theo thời gian (mẫu, user ≥5):
-
-   | | Cả năm | **Xuân** | Thu |
-   |---|---|---|---|
-   | User test có lịch sử train | 14,2% | **46,9%** | 38,1% |
-   | Video test đã có trong train | 33,9% | **100%** | 83,5% |
-
-   Cả năm: mốc 70% rơi đúng ranh giới học kỳ → test gần như toàn user và video mới.
+5. **Chỉ học kỳ THU 2020 (08–10)** — *sửa 2026-11-08* (ban đầu chọn xuân dựa trên mẫu).
+   File đầy đủ: xuân chỉ có 114 video CS → top-K trong 114 lựa chọn quá dễ, cạnh concept/course
+   gần như vô nghĩa. Thu có 4.098 video; 14% video test chưa có trong train → R-GCN có thể gợi ý
+   qua concept/course (bằng chứng cho RQ1). Đổi lại chỉ 487 warm user test → cần 5 seeds +
+   bootstrap CI. Cả năm bị loại: mốc 70% rơi đúng ranh giới học kỳ (warm 9,3%). Bảng số ở trên.
+   Xuân giữ làm thí nghiệm phụ (danh mục nhỏ) nếu còn thời gian.
 6. **Chỉ chấm warm users** — user test không có lịch sử thì không model nào (trừ Popularity)
    gợi ý được; báo cáo riêng số user cold-start bị loại.
 7. **enrolled_in chỉ lấy enroll_time < mốc train** — tránh leakage.

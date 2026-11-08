@@ -11,10 +11,11 @@ không, và cung cấp giải thích kiểm chứng được. KHÔNG phải sả
 - **Positive:** lần đầu sinh viên xem một video (bỏ xem lại cho MVP). "Video" = `ccid`
   (một ccid có nhiều `video_id` V_xxx theo từng lần mở lớp).
 - **Candidate pool:** video thuộc khóa đã đăng ký + liên quan (pool hẹp — ghi rõ).
-- **Phạm vi thời gian:** chỉ học kỳ xuân 2020 (01–06/2020). Split global temporal
-  70/15/15 trong cửa sổ này.
+- **Phạm vi thời gian:** chỉ học kỳ thu 2020 (08–10/2020, giờ Asia/Shanghai). Split global
+  temporal 70/15/15 trong cửa sổ này. (Đổi từ xuân ngày 2026-11-08: xuân chỉ có 114 video CS.)
+- **Quy mô (ETL thật):** 4.845 student · 4.098 video · 63.212 cạnh watched.
 - **Đánh giá:** full ranking, temporal split, Recall@5/10/20, NDCG, HitRate;
-  ≥3 seeds, mean±std. **Chỉ chấm warm users** (user test có lịch sử trong train);
+  **5 seeds**, mean±std + bootstrap CI (chỉ ~487 warm user test). **Chỉ chấm warm users** (user test có lịch sử trong train);
   báo cáo riêng số user cold-start bị loại.
 
 ## Graph Vòng 1 (chốt W02, 2026-11-07)
@@ -55,11 +56,12 @@ Không tuyên bố "faithful" nếu chưa đo fidelity.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
-- **Một học kỳ** (xuân 2020, giai đoạn học online do COVID) → kết luận không tự động
-  tổng quát sang học kỳ khác. Học kỳ thu 2020 để dành thí nghiệm phụ (train xuân → thử thu).
-- **Chỉ warm users** → số liệu không đại diện cho sinh viên mới; cold-start user nằm ngoài
-  phạm vi đánh giá chính.
-- **Không có item cold-start** trong test (100% video test đã có trong train, theo mẫu).
+- **Một học kỳ** (thu 2020, 3 tháng) → kết luận không tự động tổng quát sang học kỳ khác.
+  Học kỳ xuân (danh mục chỉ 114 video) để dành thí nghiệm phụ.
+- **Chỉ warm users** (~487 user test, 33,5%) → số liệu không đại diện cho sinh viên mới;
+  cold-start user nằm ngoài phạm vi đánh giá chính. Tập test nhỏ → độ dao động cao.
+- **Có item cold-start:** ~14% video trong test chưa xuất hiện trong train. Chốt ở W03 có đưa
+  vào candidate pool không (đề xuất: có — chỉ model dùng concept/course gợi ý được).
 - **Ngưỡng user ≥5 video đếm trên cả cửa sổ** (trước split) → dùng nhẹ thông tin giai đoạn
   test để chọn user (dạng leakage tiền xử lý, Ji et al. TOIS). Chọn vì đơn giản và phổ biến;
   cách chặt hơn (chỉ đếm trong train) để dành nếu cần kiểm tra độ nhạy.
