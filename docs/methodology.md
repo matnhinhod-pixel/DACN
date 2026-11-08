@@ -60,6 +60,11 @@ Không tuyên bố "faithful" nếu chưa đo fidelity.
 - **Chỉ warm users** → số liệu không đại diện cho sinh viên mới; cold-start user nằm ngoài
   phạm vi đánh giá chính.
 - **Không có item cold-start** trong test (100% video test đã có trong train, theo mẫu).
+- **Ngưỡng user ≥5 video đếm trên cả cửa sổ** (trước split) → dùng nhẹ thông tin giai đoạn
+  test để chọn user (dạng leakage tiền xử lý, Ji et al. TOIS). Chọn vì đơn giản và phổ biến;
+  cách chặt hơn (chỉ đếm trong train) để dành nếu cần kiểm tra độ nhạy.
+- **Múi giờ:** ranh giới cửa sổ cắt theo giờ người học (Asia/Shanghai, `configs/data.yaml`).
+  `ts` lưu Unix giây nên split không phụ thuộc múi giờ.
 
 ## Ngoài phạm vi
 Online learning, retraining tự động, A/B test, feedback loop, LMS thật, dữ liệu
