@@ -48,6 +48,15 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 3. test_split_leakage.py phải PASS.
 4. Cạnh phụ có thời gian (`enrolled_in`, từ `user.json` enroll_time): chỉ giữ cạnh có
    enroll_time < mốc train. KHÔNG suy ra đăng ký từ lượt xem ở val/test.
+5. Cạnh nội dung tĩnh (`covers`, `contains`) không có thời gian và không chứa hành vi sinh viên
+   → giữ cho mọi video kể cả video chỉ có ở test (đây là thứ cho phép gợi ý item cold-start).
+   Lọc concept theo degree (`max_concept_degree`) chỉ đếm số video chứa concept, KHÔNG dùng
+   lượt xem → không leakage.
+
+## Xử lý nhiễu concept
+Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
+video. Bỏ concept có > 100 video (0,5% concept, 40% cạnh covers) → Sai còn 15%. Ngưỡng chọn
+trên chính mẫu đó → kiểm bằng ablation (không lọc / 100 / bỏ covers). Chi tiết: `data_dictionary.md`.
 
 ## Explainability (hai mức)
 - **Correctness:** đường giải thích có thật trong train graph.

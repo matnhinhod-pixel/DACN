@@ -23,5 +23,11 @@ round2:
     - [question, tests, concept]
     - [concept, prerequisite_of, concept]   # dùng NHÃN THỦ CÔNG, lọc nhãn máy
 
+# Lọc concept chung chung (nhiễu) khi dựng graph — build_graph.py áp dụng, data/interim giữ ĐỦ cạnh.
+# Bỏ concept gắn với > N video (degree đếm trên video trong phạm vi). null = không lọc.
+# Kiểm tay 50 cặp: không lọc S=34% -> lọc 100: S=15%, bỏ 138 concept / 40% cạnh covers.
+# Ablation W09: null | 100 | bỏ hẳn cạnh covers. Không leakage: covers là nội dung tĩnh, degree không dùng lượt xem.
+max_concept_degree: 100
+
 # Thêm cạnh ngược cho message passing hai chiều (PyG cần để lan truyền 2 phía)
 add_reverse_edges: true

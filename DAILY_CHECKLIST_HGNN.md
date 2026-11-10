@@ -67,8 +67,8 @@
 - [x] **Xác minh có timestamp trong log video/question không** (sống còn) → CÓ
 - [x] Kiểm tra ID match giữa các file (student/video/question) → cần `video_id-ccid.txt`
 - [x] Kiểm log làm bài có trường đúng/sai không → có, nhưng question bỏ khỏi Vòng 1
-- [ ] Kiểm mẫu 50–100 cặp concept–video bằng tay → ước lượng nhiễu
-- [ ] Tách prerequisite: nhãn thủ công vs nhãn máy dự đoán
+- [x] Kiểm mẫu 50–100 cặp concept–video bằng tay → Sai 34% → lọc degree >100 còn 15% (AI chấm)
+- [x] Tách prerequisite: nhãn thủ công vs nhãn máy dự đoán → 0,31% thủ công; 475 cạnh trong phạm vi thu
 - [x] Viết `data_dictionary.md` thật (số node/edge, timestamps, độ phủ, chất lượng)
 - [x] Dựng ETL streaming (DuckDB → Parquet), chạy được trên 8 GB RAM → 15 giây
 - [x] Đo peak RAM bằng `/usr/bin/time -v` → 3,6–4,2 GB
@@ -115,7 +115,7 @@
 - [ ] E2E test (dữ liệu → graph → model → API → UI)
 
 ### W09 — Chiều sâu khoa học (Pha 5) — phần chấm điểm cao nhất
-- [ ] Ablation: bỏ concept edges
+- [ ] Ablation: concept edges — không lọc / lọc degree >100 / bỏ hẳn covers
 - [ ] Ablation: bỏ prerequisite / bỏ course
 - [ ] So sánh prerequisite thủ công vs dự đoán
 - [ ] Error analysis + cold-start analysis

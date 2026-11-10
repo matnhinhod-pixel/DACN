@@ -104,8 +104,34 @@ Xuân: tháng nào cũng đúng 114 video CS (vài khóa C++, CSDL, Linux…); v
 chỉ có 114 video, không phải dấu hiệu tốt).
 
 ## Chất lượng dữ liệu
-- [ ] Kiểm 50–100 cặp concept–video bằng tay → ước lượng nhiễu: _(chưa làm)_
-- [ ] prerequisite cs.json: tỷ lệ nhãn thủ công vs máy dự đoán: _(chưa đo — Vòng 2)_
+- [x] **Kiểm 50 cặp concept–video** (2026-11-10, phạm vi thu: 127.146 cặp, 25.453 concept).
+  Mẫu ngẫu nhiên DuckDB `setseed(0.42)`. **Người chấm: AI (Claude), 1 người** — sinh viên chưa đối chiếu.
+  Tiêu chí: Đ = concept là nội dung video · M = liên quan lỏng/quá chung · S = từ rác/không liên quan.
+  - Kết quả: **Đ 16 (32%) · M 17 (34%) · S 17 (34%)** (n=50 → sai số ~±13%).
+  - Cặp S phần lớn là từ đơn/chung chung (行 "dòng", 写 "viết", 步 "bước", 相信 "tin tưởng").
+    Số video/concept (trung vị): **S = 197, Đ = 16** → concept càng phổ biến càng nhiễu (ý tưởng IDF).
+  - Degree concept (số video chứa nó): p50=1, p90=6, p99=50, max=2.845.
+
+  | Bỏ concept có > N video | Concept bỏ | Cạnh bỏ (/127.146) | Đ | S | Đ còn giữ |
+  |---|---|---|---|---|---|
+  | không lọc | 0 | 0 | 32% | 34% | 16/16 |
+  | 200 | 71 | 40.973 | 38% | 22% | 15/16 |
+  | **100 (chọn)** | **138 (0,5%)** | **50.780 (40%)** | **41%** | **15%** | **14/16** |
+  | 50 | 252 | 58.881 | 40% | 13% | 12/16 |
+
+  - → `max_concept_degree: 100` trong `configs/graph.yaml`. **Ngưỡng chọn trên chính 50 cặp này**
+    → nguy cơ khớp mẫu → bắt buộc ablation (không lọc / lọc 100 / bỏ concept) ở W09.
+- [x] **prerequisite cs.json** (đo 2026-11-10): 492.102 cặp = mọi cặp có thứ tự của **702 concept**.
+  - `ground_truth`: **1 = 725 · 0 = 797 · -1 = 490.580** → chỉ **1.522 cặp (0,31%) có nhãn thủ công**;
+    còn lại chỉ có xác suất máy (`text_predict`, `graph_predict` = [P(không), P(có)]).
+  - Trên cặp có nhãn, máy đúng ~93–97% — nhưng nhiều khả năng máy được train trên chính các
+    nhãn này → KHÔNG dùng làm ước lượng độ chính xác.
+  - Nối với concept: tên trong cs.json = phần giữa `K_<tên>_计算机科学与技术`. 519/702 khớp concept
+    CS, **507 khớp concept của video thu 2020** (tổng 25.453 concept).
+  - Trong phạm vi thu: **475 cặp tiên quyết thủ công**; cặp chưa nhãn mà `graph_predict` > 0,5:
+    **45.799** (gấp ~100 lần, nhiễu chưa rõ).
+  - → Vòng 2: dùng **475 cạnh thủ công** làm chính; cạnh máy dự đoán chỉ làm ablation
+    (so sánh thủ công vs dự đoán, W09).
 - 46% video trong log không có concept → vẫn giữ làm node, chỉ thiếu cạnh covers.
 - `cs.json` thật 90 MB (tài liệu ghi 133 MB).
 
