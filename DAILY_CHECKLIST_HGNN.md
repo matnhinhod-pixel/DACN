@@ -11,10 +11,10 @@
 - **Ngày bắt đầu:** 2026-10-31
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
-- **Tuần/Pha (cập nhật 2026-11-10):** W02 đã khép → W03 (graph)
-- **Việc đang làm dở:** build_edges + build_nodes + build_graph xong (2026-11-10) → tiếp: split.py
+- **Tuần/Pha (cập nhật 2026-11-10):** W03 ĐẠT cổng go/no-go (sớm ~8 ngày) → W04 (Pha 2)
+- **Việc đang làm dở:** tiếp: sampling.py + evaluate.py → Popularity + Course-order
 - **Đang tắc ở:** không
-- **Quyết định đang chờ:** item cold-start (14% video test) có vào candidate pool không (W03)
+- **Quyết định đang chờ:** candidate pool (hẹp theo khóa đăng ký, trần Recall ~84% / toàn bộ 4.098 video) + item cold-start
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
 - **Cổng go/no-go sắp tới:** cuối W03 — phải có HeteroData Vòng 1 + split sạch
 
@@ -78,11 +78,11 @@
 - [x] Build nodes + edges Vòng 1 (student, video, concept, course) → 4.845 · 4.098 · 25.453 · 122
 - [x] Tạo `id_maps.json` (ID gốc ↔ index graph)
 - [x] Build `HeteroData` → lưu `.pt` (3,45 MB, cạnh xuôi, chưa split)
-- [ ] Temporal split (train/val/test)
-- [ ] **Chạy `test_split_leakage.py` cho PASS** (bắt buộc)
-- [ ] Tách message-passing edges vs supervision edges
-- [ ] **[CỔNG GO/NO-GO cuối W03]** Có HeteroData Vòng 1 + split sạch?
-  - [ ] CÓ → tiếp W04
+- [x] Temporal split (train/val/test) → 44.246 / 9.483 / 9.483; warm test 841 user
+- [x] **Chạy `test_split_leakage.py` cho PASS** (bắt buộc) → 18 pass; leakage cố ý bị chặn
+- [x] Tách message-passing edges vs supervision edges → 30.972 / 13.274
+- [x] **[CỔNG GO/NO-GO cuối W03]** Có HeteroData Vòng 1 + split sạch? (2026-11-10)
+  - [x] CÓ → tiếp W04
   - [ ] KHÔNG → kích hoạt phương án lùi dataset (XES3G5M/EdNet) NGAY
 
 ### W04 — Dựng xương chạy được (Pha 2)

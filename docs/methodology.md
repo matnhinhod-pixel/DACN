@@ -53,6 +53,24 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
    Lọc concept theo degree (`max_concept_degree`) chỉ đếm số video chứa concept, KHÔNG dùng
    lượt xem → không leakage.
 
+## Split thật (`src/graph/split.py`, 2026-11-10)
+- Mốc toàn cục: t_train = 30/09/2020 08:40, t_val = 13/10/2020 22:27 (giờ Bắc Kinh).
+  Cạnh đúng bằng mốc thuộc phần sau. watched: train 44.246 (message 30.972 · supervision 13.274,
+  ngẫu nhiên seed 42) · val 9.483 · test 9.483.
+- Graph lịch sử theo giai đoạn (cạnh ngược thêm SAU khi cắt):
+
+  | Dự đoán | watched trong graph | enrolled_in | Warm user được chấm |
+  |---|---|---|---|
+  | train (loss) | train-message | < t_train | — |
+  | val | toàn bộ train | < t_train | 689 / 1.439 |
+  | test | train + val | < t_val | **841 / 1.455** (3.951 cạnh) |
+
+- Test dùng train+val làm lịch sử: khi dự đoán sau t_val, dữ liệu trước t_val là quá khứ. Model
+  KHÔNG train lại trên val; cạnh val chỉ là ngữ cảnh. Mọi model nhận cùng lịch sử.
+- 52 user train có toàn bộ cạnh train rơi vào supervision → không có lịch sử trong train-graph.
+- Kiểm chứng: 18 test pass; cố tình gây 3 loại leakage (cạnh ngược trước split, không cắt
+  enrolled_in, nhãn train trong graph) → cả 3 bị `check_no_leakage` chặn.
+
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
 video. Bỏ concept có > 100 video (0,5% concept, 40% cạnh covers) → Sai còn 15%. Ngưỡng chọn

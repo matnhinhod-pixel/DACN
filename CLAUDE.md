@@ -45,7 +45,7 @@ Stub có chủ đích:
 - `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
-- `tests/test_metrics.py`, `tests/test_split_leakage.py` — **8 pass, 2 skip** (2 skip chờ split thật ở W03).
+- `tests/test_metrics.py`, `tests/test_split_leakage.py` — **18 pass** (từ 2026-11-10, split thật đã cài).
 
 ## 4. Quy ước làm việc
 
@@ -127,7 +127,14 @@ LightGCN, + GCN homogeneous làm đối chứng.
   **chỉ cạnh xuôi** (cạnh ngược thêm SAU split để bản ngược của cạnh test không lọt vào graph).
   watched + enrolled_in có `edge_time`; contains có `edge_attr`=chapter_rank; covers đã lọc degree ≤100.
   Tên node/cạnh import từ `src/graph/schema.py` (một nguồn).
-- **Việc tiếp theo:** `split.py` — giải thích phương pháp trước, kèm câu hỏi tự kiểm. Chờ chốt ở W03: item cold-start (14% video test)
+- **`split.py` xong (2026-11-10):** `data/processed/splits/split.pt` — mốc toàn cục 70/15/15,
+  message/supervision ngẫu nhiên seed 42, graph lịch sử riêng cho train/val/test (test = train+val,
+  chốt với sinh viên), cạnh ngược thêm sau cắt. Warm test 841 user / 3.951 cạnh.
+  **Tests: 18 pass, 0 skip** (test split thật skip nếu thiếu data/). Đã thử gây leakage có chủ đích → bị chặn.
+- **Cổng go/no-go W03: ĐẠT** (HeteroData Vòng 1 + split sạch), sớm ~8 ngày.
+- **Việc tiếp theo (W04):** `sampling.py` + `evaluate.py` (chốt candidate pool: hẹp theo khóa đăng ký
+  — trần Recall ~84% — hay toàn bộ 4.098 video; item cold-start) → Popularity + Course-order qua
+  khung eval → R-GCN prototype trên Kaggle. Chờ chốt ở W03: item cold-start (14% video test)
   có vào candidate pool không; pool hẹp (khóa đăng ký) hay toàn bộ 4.098 video.
 
 ## 9. Tài liệu nền sâu hơn
