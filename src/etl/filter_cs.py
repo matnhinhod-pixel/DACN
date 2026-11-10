@@ -52,6 +52,17 @@ def connect(cfg: dict) -> duckdb.DuckDBPyConnection:
     return con
 
 
+def as_list(v) -> list[str]:
+    """Config cho phép một chuỗi hoặc danh sách (mở rộng nhiều ngành)."""
+    return [v] if isinstance(v, str) else list(v)
+
+
+def suffix_sql(col: str, suffixes: list[str]) -> str:
+    """Điều kiện SQL: col kết thúc bằng MỘT trong các đuôi (giá trị đã escape dấu ')."""
+    return "(" + " OR ".join(f"suffix({col}, '{s.replace(chr(39), chr(39) * 2)}')"
+                             for s in suffixes) + ")"
+
+
 def count(con, table: str, expr: str = "*") -> int:
     return con.execute(f"SELECT count({expr}) FROM {table}").fetchone()[0]
 
@@ -75,21 +86,21 @@ def build_cs_videos(con, cfg: dict) -> dict:
             FROM read_json('{f['course']}', format='newline_delimited',
                 columns={{'id': 'VARCHAR', 'field': 'VARCHAR[]',
                           'resource': 'STRUCT(resource_id VARCHAR, chapter VARCHAR)[]'}})
-            WHERE list_contains(field, $label)
+            WHERE list_has_any(field, $labels)
         )
         SELECT DISTINCT m.ccid
         FROM res JOIN vmap m ON m.video_id = res.r.resource_id
         WHERE res.r.resource_id LIKE 'V\\_%' ESCAPE '\\'
-    """, {"label": cfg["field_filter"]})
+    """, {"labels": as_list(cfg["field_filter"])})
 
-    # (2) Theo concept: concept ID kết thúc bằng đuôi ngành CS
+    # (2) Theo concept: concept ID kết thúc bằng đuôi ngành
     con.execute(f"""
         CREATE TEMP TABLE cs_by_concept AS
         SELECT DISTINCT ccid
         FROM read_csv('{f['concept_video']}', delim='\t', header=false,
             columns={{'concept': 'VARCHAR', 'ccid': 'VARCHAR'}}, quote='', escape='')
-        WHERE suffix(concept, $suffix)
-    """, {"suffix": cfg["concept_field_suffix"]})
+        WHERE {suffix_sql('concept', as_list(cfg['concept_field_suffix']))}
+    """)
 
     con.execute("""
         CREATE TEMP TABLE cs_videos AS

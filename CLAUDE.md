@@ -113,10 +113,17 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **ETL bước 1 xong (2026-11-08):** `src/etl/filter_cs.py` (sinh viên chọn mức C — AI viết)
   → `data/interim/interactions.parquet`: **4.845 user · 4.098 video · 63.212 cạnh**; 15 giây,
   peak RAM ~4 GB. `max_object_size` phải để 32 MB (256 MB gây OOM). Số thật trong `data_dictionary.md`.
-- **Việc tiếp theo:** soi `user.json` (enroll_time, ID khóa không có `C_`) → `build_edges.py`
-  (covers, contains + thứ tự chương, enrolled_in chỉ enroll_time < mốc train) → `build_nodes.py`
-  (`id_maps.json`, giữ tên khóa/tiêu đề video để dịch cho demo) → W03 `split.py` (nên mức A).
-  Chờ chốt: item cold-start (14% video test) có vào candidate pool không.
+- **Mức code: sinh viên chọn C (AI viết) cho TẤT CẢ stub (2026-11-10)** — vẫn giải thích
+  phương pháp trước + câu hỏi tự kiểm cho file nặng phương pháp (split, evaluate, rgcn).
+- **W02 khép (2026-11-10):** prerequisite (0,31% nhãn thủ công, 475 cạnh trong phạm vi), nhiễu
+  concept (Sai 34% → lọc degree >100 còn 15%, `graph.yaml: max_concept_degree`), `user.json`
+  (enroll_time = giờ Bắc Kinh, phủ 83,4% user; pool theo khóa đăng ký → trần Recall ~84%).
+- **`build_edges.py` xong:** `data/interim/edges/` covers 127.146 · contains 9.290 (122 khóa) ·
+  enrolled 15.656. Cạnh dùng **ID gốc**; đổi sang index ở `build_graph.py`. Lọc concept degree
+  ở build_graph; cắt enroll_ts < mốc train ở split.py. `make -f tasks.mk etl` chạy cả hai bước.
+- **Việc tiếp theo:** `build_nodes.py` (`id_maps.json` + tên khóa/tiêu đề video cho demo) →
+  `build_graph.py` (HeteroData) → `split.py`. Chờ chốt ở W03: item cold-start (14% video test)
+  có vào candidate pool không; pool hẹp (khóa đăng ký) hay toàn bộ 4.098 video.
 
 ## 9. Tài liệu nền sâu hơn
 

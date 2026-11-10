@@ -11,7 +11,8 @@
 - **Ngày bắt đầu:** 2026-10-31
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
-- **Việc đang làm dở:** ETL `filter_cs.py` xong trên file đầy đủ (2026-11-08) → tiếp: build_edges/build_nodes
+- **Tuần/Pha (cập nhật 2026-11-10):** W02 đã khép → W03 (graph)
+- **Việc đang làm dở:** `build_edges.py` xong (2026-11-10) → tiếp: build_nodes → build_graph → split
 - **Đang tắc ở:** không
 - **Quyết định đang chờ:** item cold-start (14% video test) có vào candidate pool không (W03)
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)

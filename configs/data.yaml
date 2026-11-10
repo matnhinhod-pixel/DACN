@@ -20,8 +20,9 @@ raw_files:
   # user_problem:    data/raw/user-problem.json    # relations/ 22.5G
 
 # Tiêu chí lọc CS subset = HỢP hai cách (hai cách gần trùng nhau: ~4.8K ccid mỗi cách)
-field_filter: "计算机科学与技术"          # (1) course.json field chứa nhãn này
-concept_field_suffix: "_计算机科学与技术"  # (2) video có concept với ID kết thúc bằng đuôi này
+# Dạng DANH SÁCH để mở rộng nhiều ngành sau này: thêm phần tử ở cả hai list (cùng thứ tự).
+field_filter: ["计算机科学与技术"]          # (1) course.json field chứa MỘT trong các nhãn này
+concept_field_suffix: ["_计算机科学与技术"]  # (2) video có concept với ID kết thúc bằng MỘT trong các đuôi này
 
 # Múi giờ của NGƯỜI HỌC trong dữ liệu (dùng để cắt cửa sổ theo ngày lịch).
 # ts luôn lưu Unix giây (UTC); chỉ ranh giới cửa sổ được đổi theo múi giờ này.

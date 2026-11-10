@@ -103,6 +103,15 @@ Xuân: tháng nào cũng đúng 114 video CS (vài khóa C++, CSDL, Linux…); v
 **Bài học:** mẫu 100 MB không lộ ra điều này ("100% video test có trong train" là do danh mục
 chỉ có 114 video, không phải dấu hiệu tốt).
 
+## Cạnh phụ — `build_edges.py` (2026-11-10, 1,9 giây, peak RAM 0,8 GB, 11 sanity check pass)
+File: `data/interim/edges/{covers,contains,enrolled}.parquet` — ID gốc, chưa đổi sang index.
+
+| Cạnh | Số cạnh | Node | Ghi chú |
+|---|---|---|---|
+| covers (video→concept) | **127.146** | 25.453 concept · 3.712/4.098 video (90,6%) có concept | sau lọc degree ≤100: 76.366 cạnh · 25.315 concept · 3.696 video |
+| contains (course→video) | **9.290** | 122 khóa · 4.098/4.098 video | trung bình 2,27 khóa/video (cùng video mở nhiều lớp); `chapter_rank` cho Course-order |
+| enrolled (student→course) | **15.656** | 4.043/4.845 user | giữ MỌI enroll_ts (2019-09 → 2020-12); split.py cắt < mốc train |
+
 ## user.json (soi 2026-11-10, 806.781.726 B, 3.330.294 dòng)
 Trường: `id` (U_xxx), `course_order` list[int], `enroll_time` list[timestamp], + name/gender/school/
 year_of_birth (**KHÔNG dùng**; year_of_birth có giá trị rác như 2015, 6558).
