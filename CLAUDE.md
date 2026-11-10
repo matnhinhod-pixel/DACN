@@ -121,8 +121,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **`build_edges.py` xong:** `data/interim/edges/` covers 127.146 · contains 9.290 (122 khóa) ·
   enrolled 15.656. Cạnh dùng **ID gốc**; đổi sang index ở `build_graph.py`. Lọc concept degree
   ở build_graph; cắt enroll_ts < mốc train ở split.py. `make -f tasks.mk etl` chạy cả hai bước.
-- **Việc tiếp theo:** `build_nodes.py` (`id_maps.json` + tên khóa/tiêu đề video cho demo) →
-  `build_graph.py` (HeteroData) → `split.py`. Chờ chốt ở W03: item cold-start (14% video test)
+- **`build_nodes.py` xong:** `data/processed/id_maps.json` + `data/interim/nodes/` — student 4.845 ·
+  video 4.098 · concept 25.453 (giữ đủ, id ổn định qua ablation) · course 122. Chỉ thông tin tĩnh.
+- **Việc tiếp theo:** `build_graph.py` (HeteroData, lọc max_concept_degree) → `split.py`. Chờ chốt ở W03: item cold-start (14% video test)
   có vào candidate pool không; pool hẹp (khóa đăng ký) hay toàn bộ 4.098 video.
 
 ## 9. Tài liệu nền sâu hơn

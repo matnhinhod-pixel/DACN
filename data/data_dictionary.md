@@ -112,6 +112,18 @@ File: `data/interim/edges/{covers,contains,enrolled}.parquet` — ID gốc, chư
 | contains (course→video) | **9.290** | 122 khóa · 4.098/4.098 video | trung bình 2,27 khóa/video (cùng video mở nhiều lớp); `chapter_rank` cho Course-order |
 | enrolled (student→course) | **15.656** | 4.043/4.845 user | giữ MỌI enroll_ts (2019-09 → 2020-12); split.py cắt < mốc train |
 
+## Node — `build_nodes.py` (2026-11-10, 0,6 giây, 0,44 GB, 15 sanity check pass)
+`data/processed/id_maps.json` ({type: [id...]}, index = vị trí, sắp theo ID gốc) + `data/interim/nodes/*.parquet`.
+
+| Node | Số | Thông tin tĩnh giữ lại (cho demo/dịch) |
+|---|---|---|
+| student | **4.845** | chỉ user_id (ẩn danh) |
+| video | **4.098** | title, title_path, course_name; 2.207 video thuộc >1 khóa |
+| concept | **25.453** | concept_name, concept_degree (giữ ĐỦ, lọc degree chỉ bỏ cạnh) |
+| course | **122** | name, n_videos |
+
+Không có đặc trưng tính từ lượt xem (tránh leakage). Tiêu đề lấy từ khóa có course_id nhỏ nhất.
+
 ## user.json (soi 2026-11-10, 806.781.726 B, 3.330.294 dòng)
 Trường: `id` (U_xxx), `course_order` list[int], `enroll_time` list[timestamp], + name/gender/school/
 year_of_birth (**KHÔNG dùng**; year_of_birth có giá trị rác như 2015, 6558).

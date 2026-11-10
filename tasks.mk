@@ -13,6 +13,7 @@ setup:         ## Tạo venv + cài dependencies (CPU)
 etl:           ## Lọc CS subset + cạnh phụ từ raw -> Parquet (đo peak RAM)
 	/usr/bin/time -v python -I src/etl/filter_cs.py --config configs/data.yaml
 	/usr/bin/time -v python -I src/etl/build_edges.py --config configs/graph.yaml --data-config configs/data.yaml
+	/usr/bin/time -v python -I src/etl/build_nodes.py --config configs/graph.yaml --data-config configs/data.yaml
 
 graph:         ## Build HeteroData + temporal split
 	python src/etl/build_graph.py --config configs/graph.yaml
