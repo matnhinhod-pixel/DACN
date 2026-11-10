@@ -103,6 +103,20 @@ Xuân: tháng nào cũng đúng 114 video CS (vài khóa C++, CSDL, Linux…); v
 **Bài học:** mẫu 100 MB không lộ ra điều này ("100% video test có trong train" là do danh mục
 chỉ có 114 video, không phải dấu hiệu tốt).
 
+## user.json (soi 2026-11-10, 806.781.726 B, 3.330.294 dòng)
+Trường: `id` (U_xxx), `course_order` list[int], `enroll_time` list[timestamp], + name/gender/school/
+year_of_birth (**KHÔNG dùng**; year_of_birth có giá trị rác như 2015, 6558).
+- `course_order` và `enroll_time` luôn cùng độ dài (0 dòng lệch), không có NULL.
+- ID khóa: `'C_' || course_order[i]` khớp `course.json`.
+- **`enroll_time` là giờ Bắc Kinh** (chuỗi không múi giờ): coi là Asia/Shanghai thì 99,9% lượt xem
+  có đăng ký TRƯỚC khi xem; coi là UTC chỉ 90,4% → chốt Asia/Shanghai.
+- Phạm vi thu: **4.043 / 4.845 user (83,4%) có trong user.json** → 802 user không có cạnh enrolled_in.
+  45.492 cạnh đăng ký của các user này (mọi khóa).
+- **122 khóa** chứa video thu; **4.098/4.098 video thuộc ≥1 khóa** → cạnh contains phủ đủ.
+- **84,4% lượt xem** (53.342/63.212) có khóa đã đăng ký chứa video đó → nếu candidate pool =
+  "video thuộc khóa đã đăng ký" thì Recall tối đa ~84% (trần của pool hẹp — chốt ở W03).
+- Có đăng ký đến 11–12/2020 (sau cửa sổ) → quy tắc "enroll_time < mốc train" là bắt buộc.
+
 ## Chất lượng dữ liệu
 - [x] **Kiểm 50 cặp concept–video** (2026-11-10, phạm vi thu: 127.146 cặp, 25.453 concept).
   Mẫu ngẫu nhiên DuckDB `setseed(0.42)`. **Người chấm: AI (Claude), 1 người** — sinh viên chưa đối chiếu.
