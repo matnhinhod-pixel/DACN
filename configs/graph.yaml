@@ -29,5 +29,7 @@ round2:
 # Ablation W09: null | 100 | bỏ hẳn cạnh covers. Không leakage: covers là nội dung tĩnh, degree không dùng lượt xem.
 max_concept_degree: 100
 
-# Thêm cạnh ngược cho message passing hai chiều (PyG cần để lan truyền 2 phía)
+# Thêm cạnh ngược cho message passing hai chiều (PyG cần để lan truyền 2 phía).
+# Áp dụng SAU split, chỉ trên graph message-passing (build_graph.py lưu cạnh xuôi).
+# Thêm trước split → bản ngược của cạnh test nằm trong graph = leakage.
 add_reverse_edges: true

@@ -124,6 +124,18 @@ File: `data/interim/edges/{covers,contains,enrolled}.parquet` — ID gốc, chư
 
 Không có đặc trưng tính từ lượt xem (tránh leakage). Tiêu đề lấy từ khóa có course_id nhỏ nhất.
 
+## Graph — `build_graph.py` (2026-11-10, 3 giây, 0,48 GB) → `data/processed/hetero_graph.pt` (3,45 MB)
+Graph ĐẦY ĐỦ chưa split, chỉ cạnh XUÔI (cạnh ngược thêm sau split). Nạp: `torch.load(..., weights_only=False)`.
+
+| Edge type | Số cạnh | Thuộc tính |
+|---|---|---|
+| (student, watched, video) | 63.212 | `edge_time` 2020-08-02 → 2020-10-31 (UTC) |
+| (video, covers, concept) | 76.366 (lọc degree ≤100; null → 127.146) | — |
+| (student, enrolled_in, course) | 15.656 | `edge_time` = enroll_ts (CHƯA cắt mốc train) |
+| (course, contains, video) | 9.290 | `edge_attr` = chapter_rank (1–503) |
+
+Node: student 4.845 · video 4.098 · concept 25.453 (138 cô lập do lọc degree) · course 122.
+
 ## user.json (soi 2026-11-10, 806.781.726 B, 3.330.294 dòng)
 Trường: `id` (U_xxx), `course_order` list[int], `enroll_time` list[timestamp], + name/gender/school/
 year_of_birth (**KHÔNG dùng**; year_of_birth có giá trị rác như 2015, 6558).

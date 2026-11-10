@@ -4,8 +4,8 @@
 processed_dir: data/processed
 splits_dir: data/processed/splits
 
-# Phạm vi: chỉ học kỳ xuân 2020 (time_window trong data.yaml). Chia cả năm làm 86% user
-# test là người mới và 66% video test chưa có trong train (xem data_dictionary.md).
+# Phạm vi: chỉ học kỳ THU 08–10/2020 (time_window trong data.yaml; đổi từ xuân 2026-11-08 vì
+# xuân chỉ có 114 video CS). Chia cả năm: chỉ 9,3% user test có lịch sử train (data_dictionary.md).
 
 # Cạnh phụ có thời gian (enrolled_in): chỉ giữ cạnh có enroll_time < t_train,
 # nếu không sẽ lộ thông tin tương lai vào graph message-passing.

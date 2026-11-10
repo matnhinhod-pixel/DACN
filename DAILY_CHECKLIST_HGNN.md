@@ -12,7 +12,7 @@
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-10):** W02 đã khép → W03 (graph)
-- **Việc đang làm dở:** build_edges + build_nodes xong (2026-11-10) → tiếp: build_graph → split
+- **Việc đang làm dở:** build_edges + build_nodes + build_graph xong (2026-11-10) → tiếp: split.py
 - **Đang tắc ở:** không
 - **Quyết định đang chờ:** item cold-start (14% video test) có vào candidate pool không (W03)
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
@@ -77,7 +77,7 @@
 ### W03 — Dữ liệu là cửa tử (phần 2) + Graph
 - [x] Build nodes + edges Vòng 1 (student, video, concept, course) → 4.845 · 4.098 · 25.453 · 122
 - [x] Tạo `id_maps.json` (ID gốc ↔ index graph)
-- [ ] Build `HeteroData` → lưu `.pt`
+- [x] Build `HeteroData` → lưu `.pt` (3,45 MB, cạnh xuôi, chưa split)
 - [ ] Temporal split (train/val/test)
 - [ ] **Chạy `test_split_leakage.py` cho PASS** (bắt buộc)
 - [ ] Tách message-passing edges vs supervision edges

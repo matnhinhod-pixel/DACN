@@ -123,7 +123,11 @@ LightGCN, + GCN homogeneous làm đối chứng.
   ở build_graph; cắt enroll_ts < mốc train ở split.py. `make -f tasks.mk etl` chạy cả hai bước.
 - **`build_nodes.py` xong:** `data/processed/id_maps.json` + `data/interim/nodes/` — student 4.845 ·
   video 4.098 · concept 25.453 (giữ đủ, id ổn định qua ablation) · course 122. Chỉ thông tin tĩnh.
-- **Việc tiếp theo:** `build_graph.py` (HeteroData, lọc max_concept_degree) → `split.py`. Chờ chốt ở W03: item cold-start (14% video test)
+- **`build_graph.py` xong:** `data/processed/hetero_graph.pt` (3,45 MB) — graph đầy đủ CHƯA split,
+  **chỉ cạnh xuôi** (cạnh ngược thêm SAU split để bản ngược của cạnh test không lọt vào graph).
+  watched + enrolled_in có `edge_time`; contains có `edge_attr`=chapter_rank; covers đã lọc degree ≤100.
+  Tên node/cạnh import từ `src/graph/schema.py` (một nguồn).
+- **Việc tiếp theo:** `split.py` — giải thích phương pháp trước, kèm câu hỏi tự kiểm. Chờ chốt ở W03: item cold-start (14% video test)
   có vào candidate pool không; pool hẹp (khóa đăng ký) hay toàn bộ 4.098 video.
 
 ## 9. Tài liệu nền sâu hơn
