@@ -64,7 +64,7 @@
 
 ### W02 — Dữ liệu là cửa tử (phần 1)
 - [x] Tải MỘT mẩu nhỏ MOOCCubeX (vài nghìn dòng mỗi loại), KHÔNG tải toàn bộ
-- [~] Soi bằng mắt: user behavior, course, concept, prerequisite (prerequisite chưa soi — Vòng 2)
+- [x] Soi bằng mắt: user behavior, course, concept, prerequisite (prerequisite soi 2026-11-10)
 - [x] **Xác minh có timestamp trong log video/question không** (sống còn) → CÓ
 - [x] Kiểm tra ID match giữa các file (student/video/question) → cần `video_id-ccid.txt`
 - [x] Kiểm log làm bài có trường đúng/sai không → có, nhưng question bỏ khỏi Vòng 1
