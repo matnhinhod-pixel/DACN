@@ -71,6 +71,24 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 - Kiểm chứng: 18 test pass; cố tình gây 3 loại leakage (cạnh ngược trước split, không cắt
   enrolled_in, nhãn train trong graph) → cả 3 bị `check_no_leakage` chặn.
 
+## Khung đánh giá (`src/eval/evaluate.py`, 2026-11-11)
+- Vòng đời chung: `fit(train-graph)` một lần → `prepare(graph lịch sử của giai đoạn)` →
+  `score_batch(users)` [B, N]. Model KHÔNG biết pool; evaluate.py áp mask pool + loại video đã xem.
+- Pool = mask (`src/graph/sampling.py`, POOL_REGISTRY): **global** (chính) · **enrolled_courses**
+  (phụ — khóa đăng ký TRƯỚC mốc, từ graph lịch sử). Recall dùng mẫu số = toàn bộ ground truth
+  (kể cả ngoài pool) → trần của pool hẹp hiện rõ (test 0,828).
+- Hòa điểm → video index nhỏ trước (sort ổn định) → kết quả tái lập. CI 95% bootstrap theo user.
+- Lưu metric từng user (`per_user_<phase>.parquet`: n_history, n_gt_cold_item, has_enrollment…)
+  → bootstrap/paired test, RQ3 (nhóm user), cold-start không cần chạy lại model.
+- Kiểm chứng: `tests/test_evaluate.py` — khớp `metrics.evaluate_all` tính tay, video đã xem không
+  bao giờ được xếp, pool hẹp đúng, chia lô không đổi kết quả.
+
+## Baseline đầu tiên (test, pool global, 841 warm user, seed 42)
+| Model | Recall@10 [CI 95%] | NDCG@10 | HitRate@10 |
+|---|---|---|---|
+| Popularity | 0,0073 [0,0037–0,0116] | 0,0044 | 0,0214 |
+| Course-order | **0,1992** [0,1745–0,2223] | 0,1444 | 0,3163 |
+
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
 video. Bỏ concept có > 100 video (0,5% concept, 40% cạnh covers) → Sai còn 15%. Ngưỡng chọn

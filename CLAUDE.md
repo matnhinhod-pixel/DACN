@@ -45,7 +45,7 @@ Stub có chủ đích:
 - `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
-- `tests/test_metrics.py`, `tests/test_split_leakage.py` — **18 pass** (từ 2026-11-10, split thật đã cài).
+- `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py` — **29 pass** (2026-11-11).
 
 ## 4. Quy ước làm việc
 
@@ -132,10 +132,18 @@ LightGCN, + GCN homogeneous làm đối chứng.
   chốt với sinh viên), cạnh ngược thêm sau cắt. Warm test 841 user / 3.951 cạnh.
   **Tests: 18 pass, 0 skip** (test split thật skip nếu thiếu data/). Đã thử gây leakage có chủ đích → bị chặn.
 - **Cổng go/no-go W03: ĐẠT** (HeteroData Vòng 1 + split sạch), sớm ~8 ngày.
-- **Việc tiếp theo (W04):** `sampling.py` + `evaluate.py` (chốt candidate pool: hẹp theo khóa đăng ký
-  — trần Recall ~84% — hay toàn bộ 4.098 video; item cold-start) → Popularity + Course-order qua
-  khung eval → R-GCN prototype trên Kaggle. Chờ chốt ở W03: item cold-start (14% video test)
-  có vào candidate pool không; pool hẹp (khóa đăng ký) hay toàn bộ 4.098 video.
+- **W04 — khung đánh giá + baseline (2026-11-11):**
+  - Interface mới (`base.py`, tương thích ngược): `fit(train_graph)` → `prepare(history_graph)` →
+    `score_batch(users)` [B, N]. Model không biết pool.
+  - `sampling.py`: pool = mask có registry — **global (chính)** + **enrolled_courses (phụ, trần 0,828)**;
+    luôn loại video đã xem; giữ item cold-start. `sample_negatives` cho BPR.
+  - `evaluate.py`: chấm theo lô, sort ổn định, CI bootstrap, lưu `per_user_<phase>.parquet`.
+  - `run.py` → `artifacts/<model>/metrics.json` + 1 dòng `experiment_log.md`. `make -f tasks.mk baseline`.
+  - **Test (pool global): Popularity R@10 0,0073 · Course-order R@10 0,1992** (mốc phải vượt).
+  - Tests: **29 pass** (thêm `tests/test_evaluate.py`).
+  - Bài học: gán tensor theo chỉ số TRÙNG (`a[idx] = b`) không xác định thứ tự → dùng scatter_reduce.
+- **Việc tiếp theo:** R-GCN prototype (`rgcn.py` + `trainer.py`, BPR, student_repr=aggregate) →
+  chạy local smoke-test nhỏ → Kaggle; sau đó LightGCN, GCN homogeneous, Content-based.
 
 ## 9. Tài liệu nền sâu hơn
 

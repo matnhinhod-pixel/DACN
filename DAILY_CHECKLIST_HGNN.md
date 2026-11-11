@@ -12,9 +12,9 @@
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-10):** W03 ĐẠT cổng go/no-go (sớm ~8 ngày) → W04 (Pha 2)
-- **Việc đang làm dở:** tiếp: sampling.py + evaluate.py → Popularity + Course-order
+- **Việc đang làm dở:** khung eval + 2 baseline xong (2026-11-11) → tiếp: R-GCN prototype → Kaggle
 - **Đang tắc ở:** không
-- **Quyết định đang chờ:** candidate pool (hẹp theo khóa đăng ký, trần Recall ~84% / toàn bộ 4.098 video) + item cold-start
+- **Đã chốt 2026-11-11:** pool global (chính) + enrolled_courses (phụ), giữ item cold-start
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
 - **Cổng go/no-go sắp tới:** cuối W03 — phải có HeteroData Vòng 1 + split sạch
 
@@ -86,8 +86,8 @@
   - [ ] KHÔNG → kích hoạt phương án lùi dataset (XES3G5M/EdNet) NGAY
 
 ### W04 — Dựng xương chạy được (Pha 2)
-- [ ] Popularity baseline qua khung đánh giá
-- [ ] Course-order baseline (quan trọng — rất có thể khó đánh bại)
+- [x] Popularity baseline qua khung đánh giá → test R@10 0,0073
+- [x] Course-order baseline (quan trọng — rất có thể khó đánh bại) → test R@10 0,1992
 - [ ] R-GCN prototype (đưa lên Kaggle lần đầu)
 - [ ] Đo thời gian/epoch, peak RAM/VRAM trên Kaggle
 - [ ] Mục tiêu: chuỗi end-to-end CHẠY (số chưa cần đẹp)
