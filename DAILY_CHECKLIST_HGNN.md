@@ -13,6 +13,8 @@
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-13):** W04 ĐẠT cổng go/no-go → W05 (hoàn thiện L1)
 - **Việc đang làm dở:** R-GCN prototype xong (thua Course-order) → tiếp: cải thiện từng biến + đối chứng
+- **Cuối ngày 2026-11-13:** W05 bước 1 (hard negative 0,2: GIỮ, val 0,0982) + bước 2 (next_in_course:
+  ÂM, không giữ) xong. **Ngày mai:** chọn (a) thử `recent_k` (student từ K video gần nhất) hay (b) sang tuning.
 - **Đang tắc ở:** không
 - **Đã chốt 2026-11-11:** pool global (chính) + enrolled_courses (phụ), giữ item cold-start
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
@@ -99,7 +101,7 @@
 - [ ] Content-based baseline
 - [ ] LightGCN baseline
 - [ ] **Đối chứng homogeneous** (GCN trên cùng graph coi là đồng nhất) — tách lợi ích heterogeneity
-- [ ] Tuning R-GCN
+- [~] Tuning R-GCN — hard negative 0,2 ✅ giữ · next_in_course ❌ âm · còn: recent_k? · lr/dropout/epochs
 - [ ] Khóa bảng số L1 (mean±std, ≥3 seeds)
 - [ ] Trả lời sơ bộ RQ1–RQ3
 

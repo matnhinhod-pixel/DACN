@@ -151,6 +151,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - **Tái lập:** `train.deterministic: true` (CPU 1 luồng) — nhiều luồng làm cùng seed lệch R@10 ±0,02.
   - **Test (pool global): R-GCN R@10 0,0668 [0,054–0,081]** — 9× Popularity, ~1/3 Course-order (0,1992).
   - Tests: **36 pass** (thêm `tests/test_rgcn.py`). `run.py` có `--epochs --seed --tag`.
+- **W05 (2026-11-13):** bước 1 hard negative cùng khóa (`train.hard_neg_ratio: 0.2`, GIỮ — val R@10
+  0,0982±0,005 vs 0,0899, 3 seed) · bước 2 `model.next_in_course` (ÂM, mặc định false). `run.py --set k=v`
+  ghi đè config. Tests **41 pass**. Giả thuyết còn lại: thiếu thứ tự THỜI GIAN của user (video gần nhất).
 - **Việc tiếp theo (W05):** cải thiện R-GCN theo giả thuyết, MỖI LẦN MỘT BIẾN (cạnh next_in_course,
   hard negative cùng khóa, tuning) → đối chứng homogeneous → LightGCN → Content-based → ≥5 seeds.
 
