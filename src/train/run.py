@@ -77,8 +77,17 @@ def main():
     parser.add_argument("--epochs", type=int, default=None, help="ghi đè train.epochs (smoke-test)")
     parser.add_argument("--seed", type=int, default=None, help="ghi đè seed (chạy nhiều seed)")
     parser.add_argument("--tag", default="", help="hậu tố thư mục artifacts, vd 'smoke', 's1'")
+    parser.add_argument("--set", action="append", default=[], metavar="KHÓA=GIÁ_TRỊ",
+                        help="ghi đè config, vd --set train.hard_neg_ratio=0.5 (lặp được)")
     args = parser.parse_args()
     cfg = yaml.safe_load(open(ROOT / args.config, encoding="utf-8"))
+    for kv in args.set:
+        key, val = kv.split("=", 1)
+        *path, leaf = key.split(".")
+        node = cfg
+        for p in path:
+            node = node.setdefault(p, {})
+        node[leaf] = yaml.safe_load(val)  # "0.5" → 0.5, "true" → True
     if args.seed is not None:
         cfg["seed"] = args.seed
     if args.epochs is not None:
@@ -118,7 +127,8 @@ def main():
         per_user.to_parquet(out / f"per_user_{phase}.parquet", index=False)
         results[phase] = summary
 
-    meta = {"model": args.model, "config": args.config, "seed": seed, "git": git_commit(),
+    meta = {"model": args.model, "config": args.config, "overrides": args.set,
+            "seed": seed, "git": git_commit(),
             "date": date.today().isoformat(), "fit_seconds": round(t_fit, 2),
             "total_seconds": round(time.time() - t0, 2),
             "n_warm_users": {p: int(len(sp["warm"][p])) for p in ("val", "test")},

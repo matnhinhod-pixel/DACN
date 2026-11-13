@@ -14,6 +14,7 @@ Video ĐÃ XEM trong lịch sử luôn bị loại (`seen_mask`) — positive l�
 
 negative sampling (cho BPR khi train GNN): video user CHƯA xem, lấy ngẫu nhiên đều từ pool
 global, có seed. Negative lấy từ cùng pool với đánh giá chính (global).
+CourseNegativeSampler: trộn thêm hard negative CÙNG KHÓA với positive (`train.hard_neg_ratio`).
 """
 
 from __future__ import annotations
@@ -111,3 +112,58 @@ def sample_negatives(pos_users: torch.Tensor, seen_pairs: torch.Tensor, num_item
         neg[bad] = torch.randint(num_items, (int(bad.sum()),), generator=generator)
     assert not torch.isin(users * num_items + neg, key_seen).any(), "Negative trùng positive"
     return neg.view(-1, num_neg)
+
+
+class CourseNegativeSampler:
+    """Hard negative CÙNG KHÓA: video cùng khóa với positive mà user CHƯA xem.
+
+    Lý do (W05, giả thuyết 2026-11-13): negative ngẫu nhiên trên 4.098 video quá dễ — loss BPR
+    0,46 → 0,03 nhưng val chững. Video cùng khóa giống positive về nội dung/concept → buộc model
+    học phân biệt thứ tự/ngữ cảnh trong khóa, đúng chỗ Course-order mạnh.
+
+    Mỗi positive (u, v+): với xác suất `hard_ratio` → chọn đều một khóa chứa v+, rồi chọn đều
+    một video trong khóa đó; ngược lại → negative ngẫu nhiên toàn cục (như sample_negatives).
+    Negative trùng video đã xem → thử lại tối đa `max_rounds`; còn hỏng → rơi về ngẫu nhiên.
+    Chỉ dùng cạnh `contains` (nội dung tĩnh, không có hành vi sinh viên) → không leakage.
+    hard_ratio = 0 → gọi thẳng sample_negatives (cùng dãy số ngẫu nhiên với bản cũ).
+    """
+
+    def __init__(self, graph, hard_ratio: float = 0.5, max_rounds: int = 10):
+        c = graph[COURSE_CONTAINS_VIDEO].edge_index
+        self.n_items = graph[VIDEO].num_nodes
+        self.n_courses = graph[COURSE].num_nodes
+        self.hard_ratio = float(hard_ratio)
+        self.max_rounds = max_rounds
+        self._v2c = _csr(c[1], c[0], self.n_items)      # video → các khóa chứa nó
+        self._c2v = _csr(c[0], c[1], self.n_courses)    # khóa → các video của nó
+
+    @staticmethod
+    def _pick(ptr, col, rows, generator):
+        """Chọn đều một hàng xóm của mỗi row (row phải có ≥1 hàng xóm)."""
+        deg = ptr[rows + 1] - ptr[rows]
+        off = (torch.rand(len(rows), generator=generator) * deg).long().clamp_max(deg - 1)
+        return col[ptr[rows] + off]
+
+    def __call__(self, pos_users, pos_items, seen_pairs, num_neg=1, generator=None):
+        neg = sample_negatives(pos_users, seen_pairs, self.n_items, num_neg, generator)
+        if self.hard_ratio <= 0:
+            return neg
+        users = pos_users.repeat_interleave(num_neg)
+        items = pos_items.repeat_interleave(num_neg)
+        hard = torch.rand(len(users), generator=generator) < self.hard_ratio
+        hard &= (self._v2c[0][items + 1] > self._v2c[0][items])   # video có khóa
+        key_seen = torch.unique(seen_pairs[0] * self.n_items + seen_pairs[1])
+        todo = torch.nonzero(hard).flatten()
+        flat = neg.flatten().clone()
+        for _ in range(self.max_rounds):
+            if len(todo) == 0:
+                break
+            course = self._pick(*self._v2c, items[todo], generator)
+            cand = self._pick(*self._c2v, course, generator)
+            ok = ~torch.isin(users[todo] * self.n_items + cand, key_seen)
+            flat[todo[ok]] = cand[ok]
+            todo = todo[~ok]
+        # todo còn lại giữ negative ngẫu nhiên (đã hợp lệ)
+        self.last_hard_fraction = float((hard.sum() - len(todo)) / max(len(users), 1))
+        assert not torch.isin(users * self.n_items + flat, key_seen).any(), "Negative trùng positive"
+        return flat.view(-1, num_neg)

@@ -8,6 +8,9 @@
 | 2026-11-11 | popularity | test · pool global · warm | 42 | 0.0036 | 0.0030 | 0.0119 | sàn: R@10=0,0073 [0,0037–0,0116]; cùng 10 video cho mọi người (cover@10 0,5%) |
 | 2026-11-11 | course_order | test · pool global · warm | 42 | 0.1224 | 0.1156 | 0.2224 | MẠNH như dự đoán: R@10=0,1992 [0,1745–0,2223], ~27× popularity; mốc R-GCN phải vượt |
 | 2026-11-13 | rgcn | test · pool global · warm · mặc định (h64, 2 lớp, lr .005, neg ngẫu nhiên), deterministic | 42 | 0.0341 | 0.0266 | 0.0939 | R@10=0,0668 [0,054–0,081]: ~9× popularity, ~1/3 course-order; best epoch 31/41, 4,8s/epoch CPU 1 luồng; loss↓ nhanh nhưng val chững → nghi negative quá dễ + thiếu tín hiệu thứ tự |
+| 2026-11-13 | rgcn_hn05 | như mốc, chỉ đổi `train.hard_neg_ratio=0.5` (50% negative cùng khóa) | 42 | 0.0286 | 0.0241 | 0.0797 | KHÔNG GIỮ: val R@10 0,0818 < mốc 0,0889 (quyết theo val). Loss cuối 0,13 (mốc 0,03) → negative khó hơn thật, nhưng không giúp xếp hạng; best ep 14, dừng ep 24 |
+| 2026-11-13 | rgcn_hn02 | như mốc, chỉ đổi `train.hard_neg_ratio=0.2` (20% negative cùng khóa) | 42 | 0.0350 | 0.0295 | 0.0868 | TẠM TỐT: val R@10 0,1029 > mốc 0,0889 (+0,014, CI chồng nhau); test R@10 0,0714. 1 seed — cần kiểm thêm seed trước khi giữ |
+| 2026-11-13 | rgcn (mốc vs hn 0.2) | kiểm 3 seed: `hard_neg_ratio` 0 vs 0.2, còn lại như mốc · test = mean 3 seed của hn 0.2 | 42,1,2 | 0.0325 | 0.0283 | 0.0836 | GIỮ 0.2: val R@10 0,0982±0,0050 vs 0,0899±0,0060, thắng 3/3 seed (chênh +0,014/+0,003/+0,009, TB +0,008). Test R@10 0,0690±0,010 vs 0,0649±0,008. Cải thiện NHỎ, chưa có ý nghĩa thống kê (3 seed) |
 
 ## Ghi chú chạy quan trọng
 - **2026-11-11 — khung đánh giá W04.** 841 warm user test (689 val). Pool chính `global` (4.098 video,
@@ -27,6 +30,12 @@
   không biết THỨ TỰ / video gần nhất — đúng tín hiệu Course-order khai thác; (2) negative ngẫu nhiên
   quá dễ (loss 0,46 → 0,03 nhưng val chững). Hướng thử, mỗi lần MỘT biến: cạnh next_in_course,
   hard negative cùng khóa, tuning lr/dropout.
+- **2026-11-13 — W05 bước 1: hard negative cùng khóa.** Kiểm tái lập trước: `hard_neg_ratio=0` cho
+  đúng 0,0668 (code mới không phá mốc). 0.5 hại (val 0,0818 < 0,0889): loss cuối 0,13 vs 0,03 → negative
+  khó hơn thật, nhưng pool global giảm còn pool khóa đăng ký tăng nhẹ → quá nhiều negative cùng khóa
+  làm model kém phân biệt GIỮA các khóa. 0.2 thắng 3/3 seed → giữ. Kết luận: giả thuyết "negative quá dễ"
+  chỉ giải thích được một phần NHỎ khoảng cách với Course-order (0,069 vs 0,199).
+  Ghi nhận cho tuning: seed 1 / ratio 0 có best epoch 48/50 → trần `epochs: 50` có thể đang cắt sớm.
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

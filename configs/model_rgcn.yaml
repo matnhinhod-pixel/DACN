@@ -22,6 +22,10 @@ train:
   weight_decay: 0.0001
   loss: bpr              # bpr | bce
   num_neg_samples: 1     # số negative mỗi positive
+  # Tỉ lệ negative lấy CÙNG KHÓA với positive (user chưa xem). 0 = ngẫu nhiên toàn cục (mốc W04).
+  # Chốt 0.2 (2026-11-13, W05 bước 1): val R@10 3 seed 0,0982±0,005 vs 0,0899±0,006 (thắng 3/3);
+  # 0.5 làm HẠI (0,0818, seed 42). Chọn theo val, không nhìn test.
+  hard_neg_ratio: 0.2
   early_stop_patience: 10  # số lần đánh giá val không cải thiện thì dừng
   early_stop_metric: recall@10  # đánh giá val bằng CÙNG evaluate_model (pool global, warm user val)
   eval_every: 1          # đánh giá val mỗi N epoch

@@ -99,6 +99,10 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 - **Tái lập:** `train.deterministic: true` (CPU 1 luồng). Nhiều luồng làm cùng seed ra R@10 0,047
   vs 0,065 → kết quả rất nhạy → bắt buộc nhiều seed.
 - Kết quả đầu: thua Course-order rõ. Giả thuyết: thiếu tín hiệu thứ tự / video gần nhất; negative dễ.
+- **W05 bước 1 — hard negative cùng khóa** (`train.hard_neg_ratio`, `sampling.CourseNegativeSampler`):
+  với xác suất r, negative = video cùng khóa với positive mà user chưa xem (chỉ dùng cạnh `contains`
+  tĩnh → không leakage). r = 0,2 thắng mốc 3/3 seed (val R@10 0,0982±0,005 vs 0,0899±0,006); r = 0,5
+  làm hại. **Chốt r = 0,2.** Cải thiện nhỏ → "negative dễ" chỉ là nguyên nhân phụ.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều

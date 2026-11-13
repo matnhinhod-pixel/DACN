@@ -96,3 +96,47 @@ def test_prepare_uses_history_without_changing_parameters(model):
     model.prepare(toy_graph(torch.tensor([[0, 0, 1, 1, 2, 3], [0, 1, 0, 1, 3, 3]])))
     assert not torch.allclose(model._emb["student"][3], e_old)
     assert all(torch.equal(a, b) for a, b in zip(before, model.encoder.parameters()))
+
+
+def test_course_hard_negatives_same_course_and_unseen():
+    """Hard negative (ratio 1): cùng khóa với positive, KHÔNG trùng video user đã xem."""
+    from src.graph.sampling import CourseNegativeSampler
+
+    g = toy_graph()
+    seen = g["student", "watched", "video"].edge_index
+    sampler = CourseNegativeSampler(g, hard_ratio=1.0)
+    gen = torch.Generator().manual_seed(0)
+    # user 0 xem video 0,1 (khóa 0 = {0,1,2}) → hard negative của positive video 1 phải là video 2.
+    # Mỗi lần thử trúng xác suất 1/3 → sau 10 lần, ~2% rơi về ngẫu nhiên (video khóa khác, chưa xem).
+    users, items = torch.tensor([0] * 50), torch.tensor([1] * 50)
+    neg = sampler(users, items, seen, num_neg=2, generator=gen)
+    assert neg.shape == (50, 2) and set(neg.flatten().tolist()) <= {2, 3, 4, 5}
+    assert (neg == 2).float().mean() > 0.9 and sampler.last_hard_fraction > 0.9
+    # user 2 xem video 3 (khóa 1 = {3,4,5}) → negative ∈ {4,5}, cả hai đều xuất hiện
+    neg = sampler(torch.tensor([2] * 200), torch.tensor([3] * 200), seen, 1, gen)
+    assert set(neg.flatten().tolist()) == {4, 5}
+
+
+def test_hard_negative_falls_back_when_course_exhausted():
+    """User đã xem HẾT khóa → không có hard negative → rơi về ngẫu nhiên (vẫn chưa xem)."""
+    from src.graph.sampling import CourseNegativeSampler
+
+    seen = torch.tensor([[0, 0, 0], [0, 1, 2]])  # user 0 xem trọn khóa 0
+    g = toy_graph(watched=seen)
+    sampler = CourseNegativeSampler(g, hard_ratio=1.0)
+    neg = sampler(torch.tensor([0] * 30), torch.tensor([0] * 30), seen, 1,
+                  torch.Generator().manual_seed(0))
+    assert set(neg.flatten().tolist()) <= {3, 4, 5}
+    assert sampler.last_hard_fraction == 0.0
+
+
+def test_hard_neg_ratio_zero_matches_random_sampler():
+    """ratio 0 → y hệt sample_negatives (mốc W04 tái lập được)."""
+    from src.graph.sampling import CourseNegativeSampler, sample_negatives
+
+    g = toy_graph()
+    seen = g["student", "watched", "video"].edge_index
+    u, v = torch.tensor([0, 1, 2]), torch.tensor([0, 1, 3])
+    a = CourseNegativeSampler(g, 0.0)(u, v, seen, 3, torch.Generator().manual_seed(7))
+    b = sample_negatives(u, seen, 6, 3, torch.Generator().manual_seed(7))
+    assert torch.equal(a, b)
