@@ -19,6 +19,9 @@ R-GCN (Schlichtkrull et al., 2018), mỗi lớp:
       CHỈ trên graph message-passing của train (split.py đã tách, không chứa nhãn).
     - Khi chấm (prepare): chạy encoder trên graph LỊCH SỬ của giai đoạn — KHÔNG cập nhật tham số.
 
+Cạnh thứ tự khóa (`model.next_in_course: true`, W05): thêm 2 quan hệ video→video kế tiếp /
+liền trước trong cùng khóa (suy ra từ contains + chapter_rank, `course_sequence_edges`) → 10 quan hệ.
+
 Đối chứng RQ2 (`model.homogeneous: true`): gộp mọi quan hệ thành MỘT (cùng W cho mọi cạnh),
 giữ nguyên mọi thứ khác (embedding, số lớp, cách train) → khác biệt chỉ do "tách quan hệ hay không".
 """
@@ -32,9 +35,26 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.nn import RGCNConv
 
-from src.graph.schema import STUDENT, VIDEO
+from src.graph.schema import (COURSE_CONTAINS_VIDEO, NEXT_IN_COURSE, PREV_IN_COURSE, STUDENT,
+                              VIDEO)
 
 from .base import BaseRecommender
+
+
+def course_sequence_edges(g) -> torch.Tensor:
+    """Cạnh video → video KẾ TIẾP trong cùng khóa, theo chapter_rank. Trả về [2, E] (đã bỏ trùng).
+
+    Sắp cạnh contains theo (khóa, chapter_rank); hai cạnh liền nhau CÙNG khóa → (v_trước, v_sau).
+    Video thuộc nhiều khóa có nhiều 'kế tiếp'. Chỉ đọc `contains` (tĩnh) → không leakage.
+    """
+    c = g[COURSE_CONTAINS_VIDEO]
+    course, video, rank = c.edge_index[0], c.edge_index[1], c.edge_attr.long()
+    order = torch.argsort(course * (int(rank.max()) + 1) + rank, stable=True)
+    course, video = course[order], video[order]
+    same = course[1:] == course[:-1]
+    ei = torch.stack([video[:-1][same], video[1:][same]])
+    ei = ei[:, ei[0] != ei[1]]
+    return torch.unique(ei, dim=1)
 
 
 def to_typed_homogeneous(g, node_types: list[str], edge_types: list[tuple], homogeneous: bool):
@@ -97,6 +117,7 @@ class RGCNRecommender(BaseRecommender):
     def __init__(self, config: dict):
         self.config = config or {}
         self.homogeneous = bool(self.config.get("homogeneous", False))
+        self.next_in_course = bool(self.config.get("next_in_course", False))
         if self.homogeneous:
             self.name = "gcn_homogeneous"
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -109,7 +130,8 @@ class RGCNRecommender(BaseRecommender):
     # ---- dựng / chạy encoder ----
     def build(self, train_graph) -> None:
         self.node_types = list(train_graph.node_types)
-        self.edge_types = sorted(train_graph.edge_types)  # cố định id quan hệ
+        extra = [NEXT_IN_COURSE, PREV_IN_COURSE] if self.next_in_course else []
+        self.edge_types = sorted(list(train_graph.edge_types) + extra)  # cố định id quan hệ
         num_nodes = {nt: train_graph[nt].num_nodes for nt in self.node_types}
         m = self.config
         self.encoder = RGCNEncoder(
@@ -119,7 +141,14 @@ class RGCNRecommender(BaseRecommender):
         self.num_items = num_nodes[VIDEO]
 
     def encode(self, graph) -> dict:
-        ei, et, _, _ = to_typed_homogeneous(graph, self.node_types, self.edge_types, self.homogeneous)
+        ei, et, off, _ = to_typed_homogeneous(graph, self.node_types, self.edge_types, self.homogeneous)
+        if self.next_in_course:
+            seq = course_sequence_edges(graph) + off[VIDEO]
+            r_next = 0 if self.homogeneous else self.edge_types.index(NEXT_IN_COURSE)
+            r_prev = 0 if self.homogeneous else self.edge_types.index(PREV_IN_COURSE)
+            ei = torch.cat([ei, seq, seq.flip(0)], 1)
+            et = torch.cat([et, torch.full((seq.size(1),), r_next, dtype=torch.long),
+                            torch.full((seq.size(1),), r_prev, dtype=torch.long)])
         num_nodes = {nt: graph[nt].num_nodes for nt in self.node_types}
         return self.encoder(num_nodes, ei.to(self.device), et.to(self.device))
 

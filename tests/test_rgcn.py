@@ -140,3 +140,37 @@ def test_hard_neg_ratio_zero_matches_random_sampler():
     a = CourseNegativeSampler(g, 0.0)(u, v, seen, 3, torch.Generator().manual_seed(7))
     b = sample_negatives(u, seen, 6, 3, torch.Generator().manual_seed(7))
     assert torch.equal(a, b)
+
+
+def test_course_sequence_edges_follow_rank_within_course():
+    """next_in_course: nối theo chapter_rank TRONG khóa, không nối qua ranh giới hai khóa."""
+    from src.models.rgcn import course_sequence_edges
+
+    e = course_sequence_edges(toy_graph())
+    assert set(zip(*e.tolist())) == {(0, 1), (1, 2), (3, 4), (4, 5)}  # không có (2, 3)
+    # thứ tự cạnh lộn xộn + video 1 thuộc cả hai khóa → vẫn đúng theo rank
+    g = toy_graph()
+    c = g["course", "contains", "video"]
+    c.edge_index = torch.tensor([[1, 0, 0, 1, 0], [3, 2, 0, 1, 1]])
+    c.edge_attr = torch.tensor([1, 3, 1, 2, 2])  # khóa 0: 0→1→2 · khóa 1: 3→1
+    assert set(zip(*course_sequence_edges(g).tolist())) == {(0, 1), (1, 2), (3, 1)}
+
+
+def test_next_in_course_adds_two_relations_and_off_is_unchanged():
+    """Cờ bật → 10 quan hệ, embedding đổi; cờ tắt → y hệt mô hình cũ (mốc tái lập)."""
+    torch.manual_seed(0)
+    base = RGCNRecommender(CFG)
+    base.build(toy_graph())
+    torch.manual_seed(0)
+    off = RGCNRecommender({**CFG, "next_in_course": False})
+    off.build(toy_graph())
+    torch.manual_seed(0)
+    on = RGCNRecommender({**CFG, "next_in_course": True})
+    on.build(toy_graph())
+    assert len(on.edge_types) == 10 and len(off.edge_types) == 8
+    g, users = toy_graph(), torch.arange(4)
+    for m in (base, off, on):
+        m.prepare(g)
+    assert torch.equal(base.score_batch(users), off.score_batch(users))
+    # video 2 và 4 cùng không ai xem; bật cạnh thứ tự → video 2 nhận tin từ video 1 (user 0 đã xem)
+    assert not torch.allclose(on._emb["video"][2], off._emb["video"][2], atol=1e-5)

@@ -36,6 +36,12 @@ CONCEPT_PREREQUISITE = (CONCEPT, "prerequisite_of", CONCEPT)
 ROUND2_NODES = [QUESTION]
 ROUND2_EDGES = [ATTEMPTED, QUESTION_TESTS_CONCEPT, CONCEPT_PREREQUISITE]
 
+# ---- Edge SUY RA (không lưu trong hetero_graph.pt; model tự dựng khi bật cờ) ----
+# Từ COURSE_CONTAINS_VIDEO + chapter_rank: video → video kế tiếp trong cùng khóa (W05, 2026-11-13).
+# Nội dung tĩnh, không chứa hành vi sinh viên → không leakage. Bật: model_rgcn.yaml `next_in_course`.
+NEXT_IN_COURSE = (VIDEO, "next_in_course", VIDEO)
+PREV_IN_COURSE = (VIDEO, "prev_in_course", VIDEO)
+
 # ---- Edge đích (target) để train/đánh giá recommendation ----
 # Đồ án gợi ý VIDEO học tiếp theo → cạnh đích là WATCHED.
 TARGET_EDGE = WATCHED

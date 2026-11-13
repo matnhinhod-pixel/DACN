@@ -11,6 +11,7 @@
 | 2026-11-13 | rgcn_hn05 | như mốc, chỉ đổi `train.hard_neg_ratio=0.5` (50% negative cùng khóa) | 42 | 0.0286 | 0.0241 | 0.0797 | KHÔNG GIỮ: val R@10 0,0818 < mốc 0,0889 (quyết theo val). Loss cuối 0,13 (mốc 0,03) → negative khó hơn thật, nhưng không giúp xếp hạng; best ep 14, dừng ep 24 |
 | 2026-11-13 | rgcn_hn02 | như mốc, chỉ đổi `train.hard_neg_ratio=0.2` (20% negative cùng khóa) | 42 | 0.0350 | 0.0295 | 0.0868 | TẠM TỐT: val R@10 0,1029 > mốc 0,0889 (+0,014, CI chồng nhau); test R@10 0,0714. 1 seed — cần kiểm thêm seed trước khi giữ |
 | 2026-11-13 | rgcn (mốc vs hn 0.2) | kiểm 3 seed: `hard_neg_ratio` 0 vs 0.2, còn lại như mốc · test = mean 3 seed của hn 0.2 | 42,1,2 | 0.0325 | 0.0283 | 0.0836 | GIỮ 0.2: val R@10 0,0982±0,0050 vs 0,0899±0,0060, thắng 3/3 seed (chênh +0,014/+0,003/+0,009, TB +0,008). Test R@10 0,0690±0,010 vs 0,0649±0,008. Cải thiện NHỎ, chưa có ý nghĩa thống kê (3 seed) |
+| 2026-11-13 | rgcn_nic | mốc mới (hn 0.2), chỉ đổi `model.next_in_course=true` (+2 quan hệ, 4.343 cạnh) · test = mean 3 seed | 42,1,2 | 0.0318 | 0.0282 | 0.0840 | KHÔNG GIỮ: val R@10 0,0965±0,0046 vs 0,0982±0,0050 (thắng 1/3 seed: −0,011/−0,002/+0,008). Test R@10 0,0612±0,005 vs 0,0690±0,010. Thứ tự tĩnh của khóa không giúp |
 
 ## Ghi chú chạy quan trọng
 - **2026-11-11 — khung đánh giá W04.** 841 warm user test (689 val). Pool chính `global` (4.098 video,
@@ -36,6 +37,12 @@
   làm model kém phân biệt GIỮA các khóa. 0.2 thắng 3/3 seed → giữ. Kết luận: giả thuyết "negative quá dễ"
   chỉ giải thích được một phần NHỎ khoảng cách với Course-order (0,069 vs 0,199).
   Ghi nhận cho tuning: seed 1 / ratio 0 có best epoch 48/50 → trần `epochs: 50` có thể đang cắt sớm.
+- **2026-11-13 — W05 bước 2: cạnh next_in_course → kết quả ÂM.** Dựng trong model (cách B, từ contains +
+  chapter_rank, 9.168 cặp → 4.343 cặp khác nhau vì cùng ccid lặp ở nhiều lần mở lớp). Val không đổi
+  (0,0965 vs 0,0982, trong nhiễu). Diễn giải: R-GCN đã "biết" video nào cùng khóa qua course↔video
+  (2 bước); thêm "video nào kề nhau" không bù được thứ Course-order thực sự dùng là **video user xem
+  GẦN NHẤT** — student aggregate = trung bình toàn lịch sử, không có thời gian. → giả thuyết "thiếu
+  thứ tự" cần tách làm hai: thứ tự NỘI DUNG (đã bác) và thứ tự THỜI GIAN của user (chưa kiểm).
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

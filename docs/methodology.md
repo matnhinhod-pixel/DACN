@@ -103,6 +103,11 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
   với xác suất r, negative = video cùng khóa với positive mà user chưa xem (chỉ dùng cạnh `contains`
   tĩnh → không leakage). r = 0,2 thắng mốc 3/3 seed (val R@10 0,0982±0,005 vs 0,0899±0,006); r = 0,5
   làm hại. **Chốt r = 0,2.** Cải thiện nhỏ → "negative dễ" chỉ là nguyên nhân phụ.
+- **W05 bước 2 — cạnh thứ tự khóa** (`model.next_in_course`, `rgcn.course_sequence_edges`): +2 quan hệ
+  video→video kế tiếp/liền trước (4.343 cạnh). Val 0,0965±0,0046 vs 0,0982±0,005 (thắng 1/3 seed)
+  → **không giữ** (mặc định false, để lại cho ablation). Kết luận: thứ tự NỘI DUNG không phải chỗ thiếu;
+  thứ còn thiếu nhiều khả năng là thứ tự THỜI GIAN của user (video xem gần nhất) — student aggregate
+  là trung bình không trọng số theo thời gian.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
