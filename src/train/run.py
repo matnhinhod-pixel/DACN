@@ -74,20 +74,40 @@ def main():
     parser.add_argument("--model", required=True, choices=list(MODEL_REGISTRY))
     parser.add_argument("--config", default="configs/model_rgcn.yaml")
     parser.add_argument("--no-log", action="store_true", help="không ghi experiment_log.md")
+    parser.add_argument("--epochs", type=int, default=None, help="ghi đè train.epochs (smoke-test)")
+    parser.add_argument("--seed", type=int, default=None, help="ghi đè seed (chạy nhiều seed)")
+    parser.add_argument("--tag", default="", help="hậu tố thư mục artifacts, vd 'smoke', 's1'")
     args = parser.parse_args()
     cfg = yaml.safe_load(open(ROOT / args.config, encoding="utf-8"))
+    if args.seed is not None:
+        cfg["seed"] = args.seed
+    if args.epochs is not None:
+        cfg.setdefault("train", {})["epochs"] = args.epochs
     ev, seed = cfg["eval"], int(cfg.get("seed", 42))
+    if cfg.get("train", {}).get("deterministic", False):
+        # Nhiều luồng CPU / kernel GPU không xác định → cùng seed ra số khác (đã đo 2026-11-13)
+        torch.set_num_threads(1)
+        torch.use_deterministic_algorithms(True, warn_only=True)
     torch.manual_seed(seed)
 
     sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
     model = load_model(args.model, cfg)
 
     t0 = time.time()
-    model.fit(sp["graphs"]["train"], sp["targets"]["train_sup"])
+    if getattr(model, "uses_validation", False):
+        # early stopping cần val; TEST không bao giờ vào fit()
+        val = (sp["graphs"]["val"], sp["targets"]["val"], sp["warm"]["val"])
+        model.fit(sp["graphs"]["train"], sp["targets"]["train_sup"], val=val,
+                  train_config={**cfg.get("train", {}), "seed": seed})
+    else:
+        model.fit(sp["graphs"]["train"], sp["targets"]["train_sup"])
     t_fit = time.time() - t0
 
-    out = ROOT / cfg["artifacts_dir"] / args.model
+    name = getattr(model, "name", args.model) + (f"_{args.tag}" if args.tag else "")
+    out = ROOT / cfg["artifacts_dir"] / name
     out.mkdir(parents=True, exist_ok=True)
+    if hasattr(model, "encoder") and model.encoder is not None:
+        torch.save(model.encoder.state_dict(), out / "model.pt")  # gitignored
     results = {}
     for phase in ("val", "test"):
         per_user, summary = evaluate_model(
@@ -102,10 +122,16 @@ def main():
             "date": date.today().isoformat(), "fit_seconds": round(t_fit, 2),
             "total_seconds": round(time.time() - t0, 2),
             "n_warm_users": {p: int(len(sp["warm"][p])) for p in ("val", "test")},
-            "eval": ev, "results": results}
+            "eval": ev, "results": results,
+            "model_config": cfg.get("model") if getattr(model, "uses_validation", False) else None,
+            "train_config": cfg.get("train") if getattr(model, "uses_validation", False) else None,
+            "train_summary": getattr(model, "train_summary", None),
+            "train_history": getattr(model, "history", None) or None}
     (out / "metrics.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"\n== {args.model} (seed {seed}, {meta['total_seconds']} giây) ==")
+    print(f"\n== {name} (seed {seed}, {meta['total_seconds']} giây) ==")
+    if meta["train_summary"]:
+        print(f"  train: {meta['train_summary']}")
     for phase, summ in results.items():
         for scope, s in summ.items():
             ci = s["recall@10_ci95"]
@@ -114,7 +140,7 @@ def main():
                   f"R@20={s['recall@20']:.4f} N@10={s['ndcg@10']:.4f} H@10={s['hitrate@10']:.4f} "
                   f"trần={s['recall_ceiling']:.3f} cover@10={s['item_coverage@10']:.3f}")
     if not args.no_log:
-        append_log(args.model, "test · pool global · warm", seed, results["test"]["global"],
+        append_log(name, "test · pool global · warm", seed, results["test"]["global"],
                    "(tự động — điền nhận xét)")
 
 

@@ -14,6 +14,7 @@ model:
   num_bases: null        # đặt số nhỏ (vd 8) nếu nhiều relation → chống overfit
   student_repr: aggregate # 'aggregate' (từ lịch sử) thay vì 'id_embedding'
   #              ^ aggregate = inductive, phục vụ được sinh viên mới (xem lý do trong docs)
+  homogeneous: false     # true = đối chứng RQ2: gộp mọi quan hệ thành MỘT, giữ nguyên phần còn lại
 
 train:
   epochs: 50
@@ -21,8 +22,13 @@ train:
   weight_decay: 0.0001
   loss: bpr              # bpr | bce
   num_neg_samples: 1     # số negative mỗi positive
-  early_stop_patience: 10
-  batch_size: 2048
+  early_stop_patience: 10  # số lần đánh giá val không cải thiện thì dừng
+  early_stop_metric: recall@10  # đánh giá val bằng CÙNG evaluate_model (pool global, warm user val)
+  eval_every: 1          # đánh giá val mỗi N epoch
+  # Tái lập TUYỆT ĐỐI: CPU 1 luồng + thuật toán xác định. Nhiều luồng → cộng số thực khác thứ tự
+  # → lệch ~1e-8 mỗi bước, khuếch đại qua epoch (đo 2026-11-13: cùng seed ra R@10 0,047 vs 0,065).
+  deterministic: true
+  batch_size: 2048       # số cạnh nhãn mỗi bước (13.274 nhãn → ~7 bước/epoch)
 
 eval:
   k_values: [5, 10, 20]  # báo cáo @5 (chính), thêm @10/@20

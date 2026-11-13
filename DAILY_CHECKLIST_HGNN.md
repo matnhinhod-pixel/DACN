@@ -11,8 +11,8 @@
 - **Ngày bắt đầu:** 2026-10-31
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
-- **Tuần/Pha (cập nhật 2026-11-10):** W03 ĐẠT cổng go/no-go (sớm ~8 ngày) → W04 (Pha 2)
-- **Việc đang làm dở:** khung eval + 2 baseline xong (2026-11-11) → tiếp: R-GCN prototype → Kaggle
+- **Tuần/Pha (cập nhật 2026-11-13):** W04 ĐẠT cổng go/no-go → W05 (hoàn thiện L1)
+- **Việc đang làm dở:** R-GCN prototype xong (thua Course-order) → tiếp: cải thiện từng biến + đối chứng
 - **Đang tắc ở:** không
 - **Đã chốt 2026-11-11:** pool global (chính) + enrolled_courses (phụ), giữ item cold-start
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
@@ -88,11 +88,11 @@
 ### W04 — Dựng xương chạy được (Pha 2)
 - [x] Popularity baseline qua khung đánh giá → test R@10 0,0073
 - [x] Course-order baseline (quan trọng — rất có thể khó đánh bại) → test R@10 0,1992
-- [ ] R-GCN prototype (đưa lên Kaggle lần đầu)
-- [ ] Đo thời gian/epoch, peak RAM/VRAM trên Kaggle
-- [ ] Mục tiêu: chuỗi end-to-end CHẠY (số chưa cần đẹp)
-- [ ] **[CỔNG GO/NO-GO cuối W04]** Pipeline ra số trên validation?
-  - [ ] CÓ → giữ nguyên kế hoạch
+- [x] R-GCN prototype → train local CPU (Kaggle chưa cần) · test R@10 0,0668
+- [x] Đo thời gian/epoch, peak RAM → 4,8 s/epoch (1 luồng, deterministic), ~1 GB RAM
+- [x] Mục tiêu: chuỗi end-to-end CHẠY (số chưa cần đẹp)
+- [x] **[CỔNG GO/NO-GO cuối W04]** Pipeline ra số trên validation? (2026-11-13)
+  - [x] CÓ → giữ nguyên kế hoạch
   - [ ] KHÔNG → cắt web ngay (Streamlit thay Next.js, SQLite thay Postgres)
 
 ### W05 — Hoàn thiện L1

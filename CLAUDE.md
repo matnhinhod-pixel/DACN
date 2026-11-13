@@ -45,7 +45,7 @@ Stub có chủ đích:
 - `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
-- `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py` — **29 pass** (2026-11-11).
+- `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py` — **36 pass** (2026-11-13).
 
 ## 4. Quy ước làm việc
 
@@ -142,8 +142,17 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - **Test (pool global): Popularity R@10 0,0073 · Course-order R@10 0,1992** (mốc phải vượt).
   - Tests: **29 pass** (thêm `tests/test_evaluate.py`).
   - Bài học: gán tensor theo chỉ số TRÙNG (`a[idx] = b`) không xác định thứ tự → dùng scatter_reduce.
-- **Việc tiếp theo:** R-GCN prototype (`rgcn.py` + `trainer.py`, BPR, student_repr=aggregate) →
-  chạy local smoke-test nhỏ → Kaggle; sau đó LightGCN, GCN homogeneous, Content-based.
+- **R-GCN prototype xong (2026-11-13) — cổng go/no-go W04 ĐẠT:**
+  - `rgcn.py`: RGCNConv 2 lớp, 8 quan hệ, student = vector chung + message passing (aggregate);
+    cờ `model.homogeneous: true` = đối chứng RQ2 (cùng code, 1 quan hệ). `uses_validation=True`
+    → run.py truyền val cho early stopping (test KHÔNG vào fit).
+  - `trainer.py`: BPR, `sample_negatives`, early stopping val R@10. **Train local CPU ~4,8 s/epoch,
+    RAM ~1 GB** → Kaggle chưa cần (để dành tuning/nhiều seed).
+  - **Tái lập:** `train.deterministic: true` (CPU 1 luồng) — nhiều luồng làm cùng seed lệch R@10 ±0,02.
+  - **Test (pool global): R-GCN R@10 0,0668 [0,054–0,081]** — 9× Popularity, ~1/3 Course-order (0,1992).
+  - Tests: **36 pass** (thêm `tests/test_rgcn.py`). `run.py` có `--epochs --seed --tag`.
+- **Việc tiếp theo (W05):** cải thiện R-GCN theo giả thuyết, MỖI LẦN MỘT BIẾN (cạnh next_in_course,
+  hard negative cùng khóa, tuning) → đối chứng homogeneous → LightGCN → Content-based → ≥5 seeds.
 
 ## 9. Tài liệu nền sâu hơn
 

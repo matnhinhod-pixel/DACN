@@ -87,7 +87,18 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 | Model | Recall@10 [CI 95%] | NDCG@10 | HitRate@10 |
 |---|---|---|---|
 | Popularity | 0,0073 [0,0037–0,0116] | 0,0044 | 0,0214 |
+| R-GCN (prototype, mặc định, 2026-11-13) | 0,0668 [0,0543–0,0811] | 0,0394 | 0,1629 |
 | Course-order | **0,1992** [0,1745–0,2223] | 0,1444 | 0,3163 |
+
+## R-GCN prototype (`src/models/rgcn.py`, `src/train/trainer.py`)
+- `RGCNConv` (Schlichtkrull et al. 2018): W_r riêng cho 8 quan hệ (4 + 4 ngược) + W_0 self-loop,
+  aggr mean, 2 lớp, h=64. Student = MỘT vector chung + message passing (aggregate, inductive).
+- BPR trên 13.274 cạnh supervision, negative ngẫu nhiên (user chưa xem trong train), Adam,
+  early stopping theo val R@10 (cùng evaluate_model). Test không vào fit().
+- Đối chứng RQ2 có sẵn: `model.homogeneous: true` → 1 quan hệ, mọi thứ khác giữ nguyên.
+- **Tái lập:** `train.deterministic: true` (CPU 1 luồng). Nhiều luồng làm cùng seed ra R@10 0,047
+  vs 0,065 → kết quả rất nhạy → bắt buộc nhiều seed.
+- Kết quả đầu: thua Course-order rõ. Giả thuyết: thiếu tín hiệu thứ tự / video gần nhất; negative dễ.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều

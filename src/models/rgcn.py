@@ -2,60 +2,146 @@
 
 Kiến trúc hai phần (xem docs/architecture.md):
     Encoder (R-GCN, message passing theo từng relation) -> node embeddings
-    Scorer  (dot-product / MLP trên cặp student-video)  -> điểm gợi ý
+    Scorer  (dot-product trên cặp student-video)          -> điểm gợi ý
 
-Điểm thiết kế đã chốt:
-    - student_repr = 'aggregate': biểu diễn sinh viên bằng tổng hợp từ lịch sử,
-      KHÔNG dùng ID embedding thuần → inductive, phục vụ được sinh viên mới.
-    - num_bases: dùng basis decomposition nếu nhiều relation → chống overfit.
+R-GCN (Schlichtkrull et al., 2018), mỗi lớp:
+    h_i' = W_0 · h_i  +  Σ_r  mean_{j ∈ N_r(i)}  W_r · h_j
+    → mỗi quan hệ r (watched, covers, enrolled_in, contains + 4 chiều ngược) có W_r RIÊNG.
+    num_bases (nếu đặt): W_r = Σ_b a_rb · V_b — chia sẻ tham số giữa các quan hệ, chống overfit.
 
-Đối chứng RQ2: so với GCN coi graph là ĐỒNG NHẤT (homogeneous).
-Cách làm: train cùng graph này nhưng gộp mọi relation thành một → xem
-src/models/ (có thể thêm homogeneous_gcn.py) hoặc một cờ trong config.
+Điểm thiết kế đã chốt (2026-11-13):
+    - student_repr = 'aggregate': MỌI sinh viên bắt đầu từ CÙNG một vector học được; khác biệt
+      chỉ đến từ lịch sử (video đã xem, khóa đã đăng ký) qua message passing → inductive,
+      không học vẹt theo ID, dùng được cho sinh viên mới. Video/concept/course có embedding riêng.
+    - Điểm = <h_student, h_video>. Video chưa ai xem vẫn có h_video nhờ covers/contains
+      → gợi ý được item cold-start.
+    - Train full-graph (graph nhỏ ~34K node). Loss BPR trên cạnh SUPERVISION; message passing
+      CHỈ trên graph message-passing của train (split.py đã tách, không chứa nhãn).
+    - Khi chấm (prepare): chạy encoder trên graph LỊCH SỬ của giai đoạn — KHÔNG cập nhật tham số.
+
+Đối chứng RQ2 (`model.homogeneous: true`): gộp mọi quan hệ thành MỘT (cùng W cho mọi cạnh),
+giữ nguyên mọi thứ khác (embedding, số lớp, cách train) → khác biệt chỉ do "tách quan hệ hay không".
 """
 
 from __future__ import annotations
 
 from typing import Sequence
 
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch_geometric.nn import RGCNConv
+
+from src.graph.schema import STUDENT, VIDEO
+
 from .base import BaseRecommender
 
-# import torch
-# import torch.nn as nn
-# from torch_geometric.nn import RGCNConv, FastRGCNConv
 
+def to_typed_homogeneous(g, node_types: list[str], edge_types: list[tuple], homogeneous: bool):
+    """HeteroData → (edge_index, edge_type) trên chỉ số node CHUNG.
 
-class RGCNEncoder:  # (nn.Module khi cài thật)
-    """Mạng R-GCN sinh embedding cho mọi loại node.
-
-    TODO:
-        - 2 lớp RGCNConv (hoặc HeteroConv) theo edge types trong schema
-        - hidden_dim, dropout từ config
-        - trả về dict {node_type: embedding tensor}
+    Thứ tự node_types / edge_types CỐ ĐỊNH (lấy từ graph train lúc fit) → id quan hệ ổn định
+    giữa train và các graph lịch sử val/test. Quan hệ không có trong g → bỏ qua.
     """
+    offset, n = {}, 0
+    for nt in node_types:
+        offset[nt] = n
+        n += g[nt].num_nodes
+    eis, ets = [], []
+    for r, et in enumerate(edge_types):
+        if et not in g.edge_types:
+            continue
+        src_t, _, dst_t = et
+        ei = g[et].edge_index
+        eis.append(torch.stack([ei[0] + offset[src_t], ei[1] + offset[dst_t]]))
+        ets.append(torch.full((ei.size(1),), 0 if homogeneous else r, dtype=torch.long))
+    return torch.cat(eis, 1), torch.cat(ets), offset, n
 
-    def __init__(self, metadata, hidden_dim=64, num_layers=2, num_bases=None, dropout=0.3):
-        raise NotImplementedError
+
+class RGCNEncoder(nn.Module):
+    """Mạng R-GCN sinh embedding cho mọi loại node → dict {node_type: [N_type, hidden]}."""
+
+    def __init__(self, num_nodes: dict, node_types: list[str], num_relations: int,
+                 hidden_dim=64, num_layers=2, num_bases=None, dropout=0.3):
+        super().__init__()
+        self.node_types = node_types
+        self.dropout = dropout
+        # Embedding đầu vào: student dùng CHUNG một vector (aggregate), loại khác có bảng riêng
+        self.emb = nn.ParameterDict()
+        for nt in node_types:
+            rows = 1 if nt == STUDENT else num_nodes[nt]
+            self.emb[nt] = nn.Parameter(torch.empty(rows, hidden_dim))
+            nn.init.normal_(self.emb[nt], std=0.1)
+        self.convs = nn.ModuleList(
+            RGCNConv(hidden_dim, hidden_dim, num_relations, num_bases=num_bases, aggr="mean")
+            for _ in range(num_layers))
+
+    def forward(self, num_nodes: dict, edge_index: torch.Tensor, edge_type: torch.Tensor) -> dict:
+        x = torch.cat([self.emb[nt].expand(num_nodes[nt], -1) if nt == STUDENT else self.emb[nt]
+                       for nt in self.node_types])
+        for i, conv in enumerate(self.convs):
+            x = conv(x, edge_index, edge_type)
+            if i < len(self.convs) - 1:
+                x = F.dropout(F.relu(x), p=self.dropout, training=self.training)
+        out, start = {}, 0
+        for nt in self.node_types:
+            out[nt] = x[start:start + num_nodes[nt]]
+            start += num_nodes[nt]
+        return out
 
 
 class RGCNRecommender(BaseRecommender):
     name = "rgcn"
+    uses_validation = True  # run.py truyền dữ liệu val cho early stopping
 
     def __init__(self, config: dict):
-        self.config = config
-        self.encoder = None
-        self._emb = None  # cache embedding sau khi fit
+        self.config = config or {}
+        self.homogeneous = bool(self.config.get("homogeneous", False))
+        if self.homogeneous:
+            self.name = "gcn_homogeneous"
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.encoder: RGCNEncoder | None = None
+        self.node_types: list[str] = []
+        self.edge_types: list[tuple] = []
+        self._emb: dict | None = None  # cache embedding sau prepare()
+        self.history: list[dict] = []  # log từng epoch (trainer ghi)
 
-    def fit(self, train_graph, train_edges) -> None:
-        """TODO:
-        - Khởi tạo RGCNEncoder theo metadata của train_graph
-        - Vòng train: forward encoder -> scorer, loss BPR/BCE + negative sampling
-        - CHỈ dùng message-passing edges để lan truyền; supervision edges làm nhãn
-        - early stopping theo val Recall@K
-        - lưu checkpoint + embeddings vào artifacts/<run_name>/
-        """
-        raise NotImplementedError
+    # ---- dựng / chạy encoder ----
+    def build(self, train_graph) -> None:
+        self.node_types = list(train_graph.node_types)
+        self.edge_types = sorted(train_graph.edge_types)  # cố định id quan hệ
+        num_nodes = {nt: train_graph[nt].num_nodes for nt in self.node_types}
+        m = self.config
+        self.encoder = RGCNEncoder(
+            num_nodes, self.node_types, 1 if self.homogeneous else len(self.edge_types),
+            hidden_dim=int(m.get("hidden_dim", 64)), num_layers=int(m.get("num_layers", 2)),
+            num_bases=m.get("num_bases"), dropout=float(m.get("dropout", 0.3))).to(self.device)
+        self.num_items = num_nodes[VIDEO]
+
+    def encode(self, graph) -> dict:
+        ei, et, _, _ = to_typed_homogeneous(graph, self.node_types, self.edge_types, self.homogeneous)
+        num_nodes = {nt: graph[nt].num_nodes for nt in self.node_types}
+        return self.encoder(num_nodes, ei.to(self.device), et.to(self.device))
+
+    # ---- interface BaseRecommender ----
+    def fit(self, train_graph, train_edges, val=None, train_config: dict | None = None) -> None:
+        """Train bằng BPR trên cạnh supervision; early stopping theo val (xem trainer.py)."""
+        from src.train.trainer import Trainer
+        if self.encoder is None:
+            self.build(train_graph)
+        Trainer(self, train_config or {}).train(train_graph, train_edges, val)
+
+    @torch.no_grad()
+    def prepare(self, history_graph) -> None:
+        self.encoder.eval()
+        self._emb = {k: v.detach() for k, v in self.encode(history_graph).items()}
+        self.num_items = history_graph[VIDEO].num_nodes
+
+    @torch.no_grad()
+    def score_batch(self, user_idx: torch.Tensor) -> torch.Tensor:
+        u = self._emb[STUDENT][torch.as_tensor(user_idx, device=self.device).long()]
+        return (u @ self._emb[VIDEO].T).cpu()
 
     def score(self, student_id, candidate_items: Sequence) -> list[float]:
-        """TODO: dùng embedding đã học, tính điểm cho từng candidate video."""
-        raise NotImplementedError
+        s = self.score_batch(torch.tensor([int(student_id)]))[0]
+        return [float(s[int(i)]) for i in candidate_items]
