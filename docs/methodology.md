@@ -117,6 +117,9 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
   không giá trị nào thắng rõ (val 0,095–0,102, mốc 0,0982±0,005) → R-GCN không nhạy siêu tham số; khoảng
   cách với Course-order nằm ở cách biểu diễn. **Cấu hình chốt:** h64, 2 lớp, dropout 0,3, lr 0,005,
   hard_neg_ratio 0,2. Mọi đối chứng (homogeneous, chỉ student–video) dùng ĐÚNG cấu hình này.
+- **RQ2 sơ bộ (3 seed, 2026-11-14):** GCN homogeneous (cùng code, 1 quan hệ) test R@10 0,0336±0,007 vs
+  R-GCN 0,0690±0,010; paired bootstrap chênh +0,035 [0,026–0,046] → **tách quan hệ có ích rõ**. Giả thuyết
+  cơ chế: mean gộp chung khiến ~17 concept/video lấn át tín hiệu người xem. Chốt bằng 5 seed ở bảng L1.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
