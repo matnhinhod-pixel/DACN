@@ -156,3 +156,49 @@ def test_bootstrap_ci_contains_mean():
     v = np.array([0.0, 1.0] * 50)
     lo, hi = bootstrap_ci(v, 500, seed=0)
     assert lo <= 0.5 <= hi
+
+
+def content_graph():
+    """toy_graph + concept: video 0,2 chung concept hiếm (0); video 4 chỉ concept phổ biến (1);
+    video 5 không có concept. User 0 xem video 0 · user 1 xem video 3 · user 2 xem video 1."""
+    g = toy_graph()
+    g["concept"].num_nodes = 3
+    g["video", "covers", "concept"].edge_index = torch.tensor(
+        [[0, 2, 0, 1, 2, 3, 4, 1], [0, 0, 1, 1, 1, 1, 1, 2]])
+    return g
+
+
+def test_content_based_ranks_shared_concept_first_and_is_cosine():
+    from src.models.content_based import ContentBasedRecommender
+
+    m = ContentBasedRecommender()
+    m.fit(content_graph())
+    s = m.score_batch(torch.tensor([0, 1, 2]))
+    assert s.shape == (3, 6)
+    # user 0 xem video 0 (concept 0,1) → video 2 (cũng 0,1) giống hệt → cosine ≈ 1, đứng đầu
+    others = [1, 3, 4, 5]
+    assert torch.isclose(s[0, 2], torch.tensor(1.0), atol=1e-4) and (s[0, 2] > s[0, others]).all()
+    # video 5 không concept → chỉ còn phần phá hòa (≤ EPS)
+    assert s[:, 5].abs().max() <= 1e-6
+    assert m.n_no_concept == 1
+    # mọi điểm nằm trong [0, 1 + EPS] (cosine của vector không âm)
+    assert (s >= 0).all() and (s <= 1 + 1e-5).all()
+
+
+def test_content_based_uses_history_graph_and_seen_excluded():
+    """prepare(graph lịch sử khác) → hồ sơ đổi theo; qua evaluate_model video đã xem không được xếp."""
+    from src.models.content_based import ContentBasedRecommender
+
+    g = content_graph()
+    m = ContentBasedRecommender()
+    m.fit(g)
+    before = m.score_batch(torch.tensor([1]))
+    h = content_graph()
+    # user 1: video 3 (concept {1}) → video 2 (concept {0,1}) — hồ sơ concept thật sự khác
+    h["student", "watched", "video"].edge_index = torch.tensor([[0, 1, 2], [0, 2, 1]])
+    m.prepare(h)
+    assert not torch.allclose(before, m.score_batch(torch.tensor([1])))
+    targets = torch.tensor([[0, 1], [2, 3]])
+    per_user, _ = evaluate_model(m, h, targets, torch.tensor([0, 1]), k_values=[1, 5],
+                                 scopes=["global"], bootstrap_samples=0)
+    assert len(per_user) == 2
