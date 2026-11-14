@@ -154,8 +154,12 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **W05 (2026-11-13):** bước 1 hard negative cùng khóa (`train.hard_neg_ratio: 0.2`, GIỮ — val R@10
   0,0982±0,005 vs 0,0899, 3 seed) · bước 2 `model.next_in_course` (ÂM, mặc định false). `run.py --set k=v`
   ghi đè config. Tests **41 pass**. Giả thuyết còn lại: thiếu thứ tự THỜI GIAN của user (video gần nhất).
-- **Việc tiếp theo (W05):** cải thiện R-GCN theo giả thuyết, MỖI LẦN MỘT BIẾN (cạnh next_in_course,
-  hard negative cùng khóa, tuning) → đối chứng homogeneous → LightGCN → Content-based → ≥5 seeds.
+- **W05 (2026-11-14):** `model.recent_k` (ÂM; phát hiện R-GCN tụt 0,150 → 0,013 khi lịch sử dài) ·
+  tuning lr/dropout trong nhiễu → **cấu hình CHỐT** (h64, 2 lớp, dropout 0.3, lr 0.005, hard_neg 0.2) ·
+  `content_based.py` xong (test R@10 0,0466) · **RQ2 sơ bộ: R-GCN 0,069 vs GCN homogeneous 0,034**,
+  paired bootstrap +0,035 [0,026–0,046]. Tests **45 pass**.
+- **Việc tiếp theo (W05):** bước 5 R-GCN chỉ student–video (RQ1) → 6 LightGCN → 8 chạy 5 seed mọi model
+  → 9 bảng L1 → 10 phân tích RQ1–RQ3 (dùng per_user_*.parquet, chia nhóm n_history).
 
 ## 9. Tài liệu nền sâu hơn
 

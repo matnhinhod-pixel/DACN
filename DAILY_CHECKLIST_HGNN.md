@@ -13,8 +13,10 @@
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-13):** W04 ĐẠT cổng go/no-go → W05 (hoàn thiện L1)
 - **Việc đang làm dở:** R-GCN prototype xong (thua Course-order) → tiếp: cải thiện từng biến + đối chứng
-- **Cuối ngày 2026-11-13:** W05 bước 1 (hard negative 0,2: GIỮ, val 0,0982) + bước 2 (next_in_course:
-  ÂM, không giữ) xong. **Ngày mai:** chọn (a) thử `recent_k` (student từ K video gần nhất) hay (b) sang tuning.
+- **Cuối ngày 2026-11-14:** W05 xong 6/10 — cấu hình R-GCN CHỐT (h64, 2 lớp, dropout .3, lr .005,
+  hard_neg .2) · recent_k âm (R-GCN yếu ở user lịch sử dài) · Content-based test 0,0466 · **RQ2: R-GCN
+  0,069 vs GCN homogeneous 0,034** (paired CI không chứa 0). **Ngày mai:** bước 5 (RQ1: chỉ student–video)
+  → 6 LightGCN → 8 chạy 5 seed → 9 bảng L1 → 10 phân tích RQ.
 - **Đang tắc ở:** không
 - **Đã chốt 2026-11-11:** pool global (chính) + enrolled_courses (phụ), giữ item cold-start
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
