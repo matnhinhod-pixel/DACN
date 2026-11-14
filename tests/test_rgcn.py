@@ -205,3 +205,20 @@ def test_recent_k_ignores_old_history():
         embs[k] = m._emb["student"]
     assert torch.allclose(embs[2][0], embs[2][1], atol=1e-6)
     assert not torch.allclose(embs[None][0], embs[None][1], atol=1e-4)
+
+
+def test_relations_filter_keeps_only_named_and_reverse():
+    """RQ1: relations=[watched] → chỉ watched + rev_watched; video cold-start (5) mất tín hiệu nội dung."""
+    torch.manual_seed(0)
+    m = RGCNRecommender({**CFG, "relations": ["watched"]})
+    g = toy_graph()
+    m.build(g)
+    assert {et[1] for et in m.edge_types} == {"watched", "rev_watched"} and len(m.edge_types) == 2
+    m.prepare(g)
+    assert m.score_batch(torch.arange(4)).shape == (4, 6)
+    full = RGCNRecommender(CFG)
+    full.build(g)
+    full.prepare(g)
+    assert len(full.edge_types) == 8
+    with pytest.raises(AssertionError):
+        RGCNRecommender({**CFG, "relations": ["khong_co"]}).build(g)

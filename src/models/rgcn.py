@@ -25,6 +25,9 @@ liền trước trong cùng khóa (suy ra từ contains + chapter_rank, `course_
 Student từ K video gần nhất (`model.recent_k: K`, W05): cạnh video→student chỉ giữ K cạnh muộn
 nhất mỗi student (`recent_k_mask`) → student nghiêng về hành vi GẦN ĐÂY (tín hiệu Course-order dùng).
 
+Đối chứng RQ1 (`model.relations: [watched]`): chỉ giữ quan hệ được nêu tên (+ chiều ngược) →
+graph chỉ student–video; concept/course không vào message passing. Cũng dùng cho ablation W09.
+
 Đối chứng RQ2 (`model.homogeneous: true`): gộp mọi quan hệ thành MỘT (cùng W cho mọi cạnh),
 giữ nguyên mọi thứ khác (embedding, số lớp, cách train) → khác biệt chỉ do "tách quan hệ hay không".
 """
@@ -160,7 +163,12 @@ class RGCNRecommender(BaseRecommender):
     def build(self, train_graph) -> None:
         self.node_types = list(train_graph.node_types)
         extra = [NEXT_IN_COURSE, PREV_IN_COURSE] if self.next_in_course else []
-        self.edge_types = sorted(list(train_graph.edge_types) + extra)  # cố định id quan hệ
+        types = list(train_graph.edge_types) + extra
+        keep = self.config.get("relations")
+        if keep:  # chỉ giữ quan hệ được nêu tên (+ chiều ngược rev_<tên>) — RQ1 / ablation
+            types = [et for et in types if et[1].removeprefix("rev_") in set(keep)]
+            assert types, f"model.relations={keep} không khớp quan hệ nào"
+        self.edge_types = sorted(types)  # cố định id quan hệ
         num_nodes = {nt: train_graph[nt].num_nodes for nt in self.node_types}
         m = self.config
         self.encoder = RGCNEncoder(

@@ -18,13 +18,18 @@ model:
   # true = thêm 2 quan hệ video→video kế tiếp/liền trước trong khóa (từ contains + chapter_rank).
   # Thử 2026-11-13 (3 seed): val R@10 0,0965 vs 0,0982 → không giúp, để false.
   next_in_course: false
+  # null = mọi quan hệ. Danh sách tên quan hệ = chỉ giữ chúng (+ chiều ngược rev_*).
+  # Đối chứng RQ1: [watched] (chỉ student–video). Ablation W09: vd [watched, enrolled_in, contains].
+  relations: null
   # K = student chỉ nhận tin từ K video xem GẦN NHẤT (cạnh video→student). null = toàn bộ lịch sử.
   # Thử 2026-11-14 (3 seed): K=5 val 0,0820, K=10 val 0,0929 vs 0,0982 → không giữ tổng thể
   # (nhưng giúp user lịch sử >20 video ×3 — xem experiment_log).
   recent_k: null
 
 train:
-  epochs: 50
+  # Trần; thực tế dừng bằng early stopping. Nâng 50 → 100 (2026-11-15): R-GCN chỉ student–video chạm
+  # trần 50 cả 3 seed. Mọi run trước đều dừng sớm < 50 → kết quả cũ KHÔNG đổi.
+  epochs: 100
   lr: 0.005
   weight_decay: 0.0001
   loss: bpr              # bpr | bce

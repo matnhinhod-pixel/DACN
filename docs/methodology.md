@@ -120,6 +120,13 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 - **RQ2 sơ bộ (3 seed, 2026-11-14):** GCN homogeneous (cùng code, 1 quan hệ) test R@10 0,0336±0,007 vs
   R-GCN 0,0690±0,010; paired bootstrap chênh +0,035 [0,026–0,046] → **tách quan hệ có ích rõ**. Giả thuyết
   cơ chế: mean gộp chung khiến ~17 concept/video lấn át tín hiệu người xem. Chốt bằng 5 seed ở bảng L1.
+- **RQ1 sơ bộ (3 seed, 2026-11-15):** R-GCN chỉ student–video (`model.relations: [watched]`) test R@10
+  0,0306±0,009 vs đầy đủ 0,0690; paired +0,038 [0,029–0,048]. Lợi ích có cả ở user không dính cold-item
+  (0,070 vs 0,032), không chỉ do cold-start. Lưu ý thiết kế: hard negative vẫn lấy theo `contains` khi
+  train (giữ nguyên quy trình train) → chỉ ĐẦU VÀO model khác. Trần `train.epochs` nâng 50 → 100 (biến thể
+  này chạm trần; mọi run cũ dừng sớm nên không đổi).
+- **RQ1 + RQ2 cùng nhau:** chỉ student–video (0,031) ≈ homogeneous trên graph đầy đủ (0,034) ≪ R-GCN (0,069)
+  → thông tin dị thể chỉ có ích khi được mô hình hóa theo từng quan hệ.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
