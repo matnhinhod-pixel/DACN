@@ -222,3 +222,42 @@ def test_relations_filter_keeps_only_named_and_reverse():
     assert len(full.edge_types) == 8
     with pytest.raises(AssertionError):
         RGCNRecommender({**CFG, "relations": ["khong_co"]}).build(g)
+
+
+def test_lightgcn_propagation_matches_pyg_reference():
+    """Lan truyền tự viết = torch_geometric.nn.models.LightGCN (cùng trọng số, cùng graph)."""
+    from torch_geometric.nn.models import LightGCN
+
+    from src.models.lightgcn import LightGCNRecommender
+
+    torch.manual_seed(0)
+    g = toy_graph()
+    m = LightGCNRecommender({"hidden_dim": 8, "num_layers": 2})
+    m.build(g)
+    m.prepare(g)
+    ref = LightGCN(num_nodes=4 + 6, embedding_dim=8, num_layers=2)
+    ref.embedding.weight.data.copy_(m.encoder.emb.data)
+    w = g["student", "watched", "video"].edge_index
+    ei = torch.cat([torch.stack([w[0], w[1] + 4]), torch.stack([w[1] + 4, w[0]])], 1)
+    out = ref.get_embedding(ei)
+    assert torch.allclose(out[:4], m._emb["student"], atol=1e-6)
+    assert torch.allclose(out[4:], m._emb["video"], atol=1e-6)
+    s = m.score_batch(torch.arange(4))
+    assert s.shape == (4, 6) and torch.isfinite(s).all()
+
+
+def test_lightgcn_trains_with_shared_trainer():
+    """Dùng chung Trainer: loss giảm, đánh giá val mỗi epoch, giữ trọng số epoch tốt nhất."""
+    from src.models.lightgcn import LightGCNRecommender
+
+    torch.manual_seed(0)
+    g = toy_graph()
+    m = LightGCNRecommender({"hidden_dim": 8, "num_layers": 2})
+    m.build(g)
+    sup = torch.tensor([[0, 1, 2], [2, 2, 4]])
+    m.fit(g, sup, val=(g, torch.tensor([[3], [5]]), torch.tensor([3])),
+          train_config={"epochs": 30, "lr": 0.05, "batch_size": 8, "early_stop_patience": 100,
+                        "weight_decay": 0.0, "seed": 0})
+    losses = [h["loss"] for h in m.history]
+    assert losses[-1] < losses[0] and "val_recall@10" in m.history[0]
+    assert m.train_summary["best_epoch"] is not None

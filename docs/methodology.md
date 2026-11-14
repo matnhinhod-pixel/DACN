@@ -115,18 +115,34 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
   user nhiều lịch sử. Kết hợp lịch sử đầy đủ + gần đây = hướng mở rộng (ngoài phạm vi W05).
 - **Tuning nhẹ (2026-11-14):** lr {0,001; 0,01} và dropout {0,1; 0,5}, mỗi giá trị 3 seed, chọn theo val —
   không giá trị nào thắng rõ (val 0,095–0,102, mốc 0,0982±0,005) → R-GCN không nhạy siêu tham số; khoảng
-  cách với Course-order nằm ở cách biểu diễn. **Cấu hình chốt:** h64, 2 lớp, dropout 0,3, lr 0,005,
-  hard_neg_ratio 0,2. Mọi đối chứng (homogeneous, chỉ student–video) dùng ĐÚNG cấu hình này.
-- **RQ2 sơ bộ (3 seed, 2026-11-14):** GCN homogeneous (cùng code, 1 quan hệ) test R@10 0,0336±0,007 vs
-  R-GCN 0,0690±0,010; paired bootstrap chênh +0,035 [0,026–0,046] → **tách quan hệ có ích rõ**. Giả thuyết
-  cơ chế: mean gộp chung khiến ~17 concept/video lấn át tín hiệu người xem. Chốt bằng 5 seed ở bảng L1.
-- **RQ1 sơ bộ (3 seed, 2026-11-15):** R-GCN chỉ student–video (`model.relations: [watched]`) test R@10
-  0,0306±0,009 vs đầy đủ 0,0690; paired +0,038 [0,029–0,048]. Lợi ích có cả ở user không dính cold-item
-  (0,070 vs 0,032), không chỉ do cold-start. Lưu ý thiết kế: hard negative vẫn lấy theo `contains` khi
-  train (giữ nguyên quy trình train) → chỉ ĐẦU VÀO model khác. Trần `train.epochs` nâng 50 → 100 (biến thể
-  này chạm trần; mọi run cũ dừng sớm nên không đổi).
-- **RQ1 + RQ2 cùng nhau:** chỉ student–video (0,031) ≈ homogeneous trên graph đầy đủ (0,034) ≪ R-GCN (0,069)
-  → thông tin dị thể chỉ có ích khi được mô hình hóa theo từng quan hệ.
+  cách với Course-order nằm ở cách biểu diễn.
+- **weight_decay (2026-11-15, phát hiện nhờ LightGCN):** Adam weight_decay 1e-4 kéo mọi embedding về 0 mỗi
+  bước → LightGCN (embedding ID) chỉ đạt val 0,052, wd 0 → 0,103. Tune cùng biến cho R-GCN (công bằng):
+  0,098 → 0,102 (3/3 seed). **Chốt wd 0 cho MỌI GNN** (một quy trình train chung).
+- **Cấu hình chốt (dùng cho mọi GNN và mọi đối chứng):** h64, 2 lớp, dropout 0,3, lr 0,005, weight_decay 0,
+  hard_neg_ratio 0,2, trần 100 epoch + early stopping val R@10 (patience 10), deterministic.
+- **Kết quả sơ bộ (3 seed, test R@10, pool global, cấu hình chốt):**
+
+  | Model | Test R@10 | Paired R-GCN − model [CI 95%] |
+  |---|---|---|
+  | Course-order | 0,1992 | — |
+  | **R-GCN** (8 quan hệ) | **0,0745 ± 0,011** | — |
+  | LightGCN (ID, chỉ S–V) | 0,0542 ± 0,003 | +0,020 [0,011–0,030] |
+  | Content-based | 0,0466 | — |
+  | R-GCN chỉ student–video (RQ1) | 0,0430 ± 0,008 | +0,032 [0,023–0,041] |
+  | GCN homogeneous (RQ2) | 0,0345 ± 0,006 | +0,040 [0,030–0,050] |
+  | Popularity | 0,0073 | — |
+
+- **RQ1 sơ bộ:** concept + course có ích (R-GCN 0,075 vs chỉ S–V 0,043). Lợi ích có cả ở user không dính
+  cold-item, không chỉ do cold-start (đo ở bản wd 1e-4: 0,070 vs 0,032). Lưu ý: hard negative vẫn dùng
+  `contains` khi train (giữ quy trình train) → chỉ ĐẦU VÀO model khác.
+- **RQ2 sơ bộ:** tách quan hệ có ích rõ (R-GCN 0,075 vs homogeneous 0,035). Giả thuyết cơ chế: mean gộp chung
+  khiến ~17 concept/video lấn át tín hiệu người xem.
+- **RQ1 + RQ2 cùng nhau:** homogeneous trên graph đầy đủ (0,035) còn ≤ chỉ S–V (0,043) → thêm concept/course
+  mà gộp chung quan hệ thì không được gì; thông tin dị thể chỉ có ích khi mô hình hóa theo từng quan hệ.
+- **LightGCN:** trên VAL ngang R-GCN (0,103 vs 0,102) nhưng test thấp hơn rõ — giả thuyết: transductive,
+  lịch sử test thêm cạnh val → nhiều video có E⁽⁰⁾ chưa từng train. Kiểm ở phân tích W05 #10.
+- Mọi con số trên chốt lại bằng 5 seed ở bảng L1 (W05 #8–9).
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
