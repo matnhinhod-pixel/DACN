@@ -14,6 +14,8 @@
 | 2026-11-13 | rgcn_nic | mốc mới (hn 0.2), chỉ đổi `model.next_in_course=true` (+2 quan hệ, 4.343 cạnh) · test = mean 3 seed | 42,1,2 | 0.0318 | 0.0282 | 0.0840 | KHÔNG GIỮ: val R@10 0,0965±0,0046 vs 0,0982±0,0050 (thắng 1/3 seed: −0,011/−0,002/+0,008). Test R@10 0,0612±0,005 vs 0,0690±0,010. Thứ tự tĩnh của khóa không giúp |
 | 2026-11-14 | rgcn_lr001 | tuning: mốc (hn 0.2), chỉ đổi `train.lr=0.001` (epochs trần 100) · test = mean 3 seed | 42,1,2 | 0.0300 | 0.0276 | 0.0880 | KHÔNG GIỮ: val R@10 0,0950±0,0006 vs 0,0982±0,005 (thua 3/3). Học chậm (best ep 43–50), ổn định hơn giữa seed. Test R@10 0,0601 |
 | 2026-11-14 | rgcn_lr01 | tuning: mốc (hn 0.2), chỉ đổi `train.lr=0.01` (epochs trần 100) · test = mean 3 seed | 42,1,2 | 0.0303 | 0.0273 | 0.0868 | KHÔNG GIỮ: val R@10 0,0996±0,003 vs 0,0982 (+0,001, thắng 1/3: −0,002/−0,003/+0,008) → trong nhiễu, giữ lr 0.005. Test R@10 0,0656 |
+| 2026-11-14 | rgcn_dp1 | tuning: mốc (hn 0.2), chỉ đổi `model.dropout=0.1` · test = mean 3 seed | 42,1,2 | 0.0377 | 0.0335 | 0.0995 | KHÔNG GIỮ: val R@10 0,1002±0,0039 vs 0,0982 (+0,002, thắng 1/3: −0,001/−0,003/+0,010) → nhiễu. Test R@10 0,0731 |
+| 2026-11-14 | rgcn_dp5 | tuning: mốc (hn 0.2), chỉ đổi `model.dropout=0.5` · test = mean 3 seed | 42,1,2 | 0.0332 | 0.0289 | 0.0860 | KHÔNG GIỮ: val R@10 0,1020±0,005 vs 0,0982 (+0,004, thắng 2/3: −0,006/+0,002/+0,015) → trong 1 std, không đồng đều. Test R@10 0,0678 |
 | 2026-11-14 | content_based | test · pool global · warm · TF-IDF concept (covers lọc ≤100), cosine, phá hòa 1e-6×pop | — | 0.0250 | 0.0256 | 0.0832 | R@10=0,0466 [0,036–0,058]: ~6× popularity, < R-GCN (0,069), ≪ course-order. Pool khóa đăng ký: 0,0677. Lịch sử >20 video: val 0,023 > R-GCN 0,006. Xác định, không cần seed |
 | 2026-11-14 | rgcn_rk5 | mốc (hn 0.2), chỉ đổi `model.recent_k=5` · test = mean 3 seed | 42,1,2 | 0.0227 | 0.0223 | 0.0706 | KHÔNG GIỮ: val R@10 0,0820±0,0032 vs 0,0982±0,005 (thua 3/3). Test R@10 0,0510 |
 | 2026-11-14 | rgcn_rk10 | mốc (hn 0.2), chỉ đổi `model.recent_k=10` · test = mean 3 seed | 42,1,2 | 0.0304 | 0.0258 | 0.0781 | KHÔNG GIỮ: val R@10 0,0929±0,0046 (thua 3/3). Test R@10 0,0613. Nhưng user lịch sử >20: 0,013 → 0,028 (K=10) / 0,039 (K=5) |
@@ -64,6 +66,13 @@
   VIDEO cũng đổi (lớp 2 video nhận tin từ student lớp 1) + train khác đi. → Bằng chứng cho RQ3: khoảng
   cách lớn nhất với Course-order nằm ở user nhiều lịch sử. Hướng "kết hợp toàn bộ + gần đây" để ngoài
   phạm vi W05 (đã gần chạm giới hạn thời gian cải thiện R-GCN) — ghi làm hướng mở rộng.
+- **2026-11-14 — Tuning nhẹ xong → CHỐT cấu hình R-GCN.** Quy tắc: chỉ đổi khi thắng rõ + đồng đều qua
+  3 seed. epochs: bỏ qua (mốc dừng sớm ở ep 28–36 < trần 50, tăng trần không đổi kết quả). lr 0.001/0.01,
+  dropout 0.1/0.5: tất cả nằm trong ±1 std của mốc (val 0,095–0,102) → giữ mặc định. Kết luận: R-GCN
+  KHÔNG nhạy siêu tham số trong vùng thử → khoảng cách với Course-order (val ~0,10 vs ~0,21) là do
+  CÁCH BIỂU DIỄN (student aggregate), không do tuning. Cấu hình chốt: h64 · 2 lớp · dropout 0.3 ·
+  lr 0.005 · hard_neg_ratio 0.2 · next_in_course false · recent_k null. Val đã dùng cho 9 cấu hình →
+  rủi ro overfit val nhỏ; test chưa dùng để chọn. (Tag dp1/dp5 = dropout 0.1/0.5.)
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

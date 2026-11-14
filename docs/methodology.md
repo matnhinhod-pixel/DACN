@@ -113,6 +113,10 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
   Phân tích theo nhóm: R-GCN mốc tụt từ 0,150 (≤5 video lịch sử) xuống 0,013 (>20 video); recent_k
   nâng nhóm >20 lên 0,039 nhưng hạ nhóm ≤5 (đông nhất). Kết luận cho RQ3: R-GCN aggregate yếu nhất ở
   user nhiều lịch sử. Kết hợp lịch sử đầy đủ + gần đây = hướng mở rộng (ngoài phạm vi W05).
+- **Tuning nhẹ (2026-11-14):** lr {0,001; 0,01} và dropout {0,1; 0,5}, mỗi giá trị 3 seed, chọn theo val —
+  không giá trị nào thắng rõ (val 0,095–0,102, mốc 0,0982±0,005) → R-GCN không nhạy siêu tham số; khoảng
+  cách với Course-order nằm ở cách biểu diễn. **Cấu hình chốt:** h64, 2 lớp, dropout 0,3, lr 0,005,
+  hard_neg_ratio 0,2. Mọi đối chứng (homogeneous, chỉ student–video) dùng ĐÚNG cấu hình này.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều
