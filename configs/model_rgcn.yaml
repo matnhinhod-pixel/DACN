@@ -18,6 +18,10 @@ model:
   # true = thêm 2 quan hệ video→video kế tiếp/liền trước trong khóa (từ contains + chapter_rank).
   # Thử 2026-11-13 (3 seed): val R@10 0,0965 vs 0,0982 → không giúp, để false.
   next_in_course: false
+  # K = student chỉ nhận tin từ K video xem GẦN NHẤT (cạnh video→student). null = toàn bộ lịch sử.
+  # Thử 2026-11-14 (3 seed): K=5 val 0,0820, K=10 val 0,0929 vs 0,0982 → không giữ tổng thể
+  # (nhưng giúp user lịch sử >20 video ×3 — xem experiment_log).
+  recent_k: null
 
 train:
   epochs: 50

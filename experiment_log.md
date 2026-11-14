@@ -12,6 +12,8 @@
 | 2026-11-13 | rgcn_hn02 | như mốc, chỉ đổi `train.hard_neg_ratio=0.2` (20% negative cùng khóa) | 42 | 0.0350 | 0.0295 | 0.0868 | TẠM TỐT: val R@10 0,1029 > mốc 0,0889 (+0,014, CI chồng nhau); test R@10 0,0714. 1 seed — cần kiểm thêm seed trước khi giữ |
 | 2026-11-13 | rgcn (mốc vs hn 0.2) | kiểm 3 seed: `hard_neg_ratio` 0 vs 0.2, còn lại như mốc · test = mean 3 seed của hn 0.2 | 42,1,2 | 0.0325 | 0.0283 | 0.0836 | GIỮ 0.2: val R@10 0,0982±0,0050 vs 0,0899±0,0060, thắng 3/3 seed (chênh +0,014/+0,003/+0,009, TB +0,008). Test R@10 0,0690±0,010 vs 0,0649±0,008. Cải thiện NHỎ, chưa có ý nghĩa thống kê (3 seed) |
 | 2026-11-13 | rgcn_nic | mốc mới (hn 0.2), chỉ đổi `model.next_in_course=true` (+2 quan hệ, 4.343 cạnh) · test = mean 3 seed | 42,1,2 | 0.0318 | 0.0282 | 0.0840 | KHÔNG GIỮ: val R@10 0,0965±0,0046 vs 0,0982±0,0050 (thắng 1/3 seed: −0,011/−0,002/+0,008). Test R@10 0,0612±0,005 vs 0,0690±0,010. Thứ tự tĩnh của khóa không giúp |
+| 2026-11-14 | rgcn_rk5 | mốc (hn 0.2), chỉ đổi `model.recent_k=5` · test = mean 3 seed | 42,1,2 | 0.0227 | 0.0223 | 0.0706 | KHÔNG GIỮ: val R@10 0,0820±0,0032 vs 0,0982±0,005 (thua 3/3). Test R@10 0,0510 |
+| 2026-11-14 | rgcn_rk10 | mốc (hn 0.2), chỉ đổi `model.recent_k=10` · test = mean 3 seed | 42,1,2 | 0.0304 | 0.0258 | 0.0781 | KHÔNG GIỮ: val R@10 0,0929±0,0046 (thua 3/3). Test R@10 0,0613. Nhưng user lịch sử >20: 0,013 → 0,028 (K=10) / 0,039 (K=5) |
 
 ## Ghi chú chạy quan trọng
 - **2026-11-11 — khung đánh giá W04.** 841 warm user test (689 val). Pool chính `global` (4.098 video,
@@ -43,6 +45,22 @@
   (2 bước); thêm "video nào kề nhau" không bù được thứ Course-order thực sự dùng là **video user xem
   GẦN NHẤT** — student aggregate = trung bình toàn lịch sử, không có thời gian. → giả thuyết "thiếu
   thứ tự" cần tách làm hai: thứ tự NỘI DUNG (đã bác) và thứ tự THỜI GIAN của user (chưa kiểm).
+- **2026-11-14 — W05: recent_k (student chỉ từ K video gần nhất) → ÂM tổng thể, nhưng lộ phát hiện
+  quan trọng.** Val R@10 theo số video lịch sử (TB 3 seed, val, pool global):
+
+  | n_history (số user) | mốc (toàn bộ) | K=10 | K=5 | Course-order |
+  |---|---|---|---|---|
+  | 1–5 (328) | **0,150** | 0,141 | 0,117 | 0,287 |
+  | 6–10 (152) | **0,080** | 0,066 | 0,060 | 0,167 |
+  | 11–20 (115) | 0,043 | 0,045 | **0,047** | 0,188 |
+  | >20 (94) | 0,013 | 0,028 | **0,039** | 0,081 |
+
+  (1) R-GCN tụt rất mạnh theo độ dài lịch sử (0,150 → 0,013, ×11), Course-order chỉ ×3,5 → trung bình
+  lịch sử dài làm "loãng" student. (2) recent_k giúp user lịch sử dài (×3) nhưng hại user ngắn — nhóm
+  này đông hơn (328/689) nên tổng thể giảm. User ≤5 video không bị cắt cạnh mà vẫn giảm → do embedding
+  VIDEO cũng đổi (lớp 2 video nhận tin từ student lớp 1) + train khác đi. → Bằng chứng cho RQ3: khoảng
+  cách lớn nhất với Course-order nằm ở user nhiều lịch sử. Hướng "kết hợp toàn bộ + gần đây" để ngoài
+  phạm vi W05 (đã gần chạm giới hạn thời gian cải thiện R-GCN) — ghi làm hướng mở rộng.
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

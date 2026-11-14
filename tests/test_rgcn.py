@@ -174,3 +174,34 @@ def test_next_in_course_adds_two_relations_and_off_is_unchanged():
     assert torch.equal(base.score_batch(users), off.score_batch(users))
     # video 2 và 4 cùng không ai xem; bật cạnh thứ tự → video 2 nhận tin từ video 1 (user 0 đã xem)
     assert not torch.allclose(on._emb["video"][2], off._emb["video"][2], atol=1e-5)
+
+
+def test_recent_k_mask_keeps_latest_per_student():
+    """recent_k_mask: K cạnh MUỘN NHẤT mỗi student, hòa thời gian → video lớn hơn; bất biến thứ tự."""
+    from src.models.rgcn import recent_k_mask
+
+    s = torch.tensor([0, 0, 0, 1, 1, 0, 2])
+    t = torch.tensor([1, 5, 3, 2, 2, 5, 9])
+    v = torch.tensor([10, 11, 12, 13, 14, 15, 16])
+    keep = recent_k_mask(s, t, v, 2)
+    # user 0: t=5 (video 11, 15) → giữ cả hai · user 1: hòa t=2 → chỉ K=2 nên giữ cả 13, 14 · user 2: 16
+    assert keep.tolist() == [False, True, False, True, True, True, True]
+    assert recent_k_mask(s, t, v, 1).tolist() == [False, False, False, False, True, True, True]
+    perm = torch.randperm(len(s), generator=torch.Generator().manual_seed(0))
+    assert torch.equal(recent_k_mask(s[perm], t[perm], v[perm], 2), keep[perm])
+
+
+def test_recent_k_ignores_old_history():
+    """K=2: user 1 = user 0 + một video CŨ HƠN → embedding Y HỆT; tắt recent_k → khác nhau."""
+    # (user, video) theo thứ tự thời gian (edge_time = vị trí): video 4 của user 1 là cũ nhất
+    w = torch.tensor([[1, 0, 0, 1, 1, 2], [4, 0, 1, 0, 1, 3]])
+    g = toy_graph(watched=w)
+    embs = {}
+    for k in (2, None):
+        torch.manual_seed(0)
+        m = RGCNRecommender({**CFG, "recent_k": k})
+        m.build(g)
+        m.prepare(g)
+        embs[k] = m._emb["student"]
+    assert torch.allclose(embs[2][0], embs[2][1], atol=1e-6)
+    assert not torch.allclose(embs[None][0], embs[None][1], atol=1e-4)

@@ -108,6 +108,11 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
   → **không giữ** (mặc định false, để lại cho ablation). Kết luận: thứ tự NỘI DUNG không phải chỗ thiếu;
   thứ còn thiếu nhiều khả năng là thứ tự THỜI GIAN của user (video xem gần nhất) — student aggregate
   là trung bình không trọng số theo thời gian.
+- **W05 — student từ K video gần nhất** (`model.recent_k`, `rgcn.recent_k_mask`, chỉ lọc cạnh
+  video→student): K=5 val 0,0820, K=10 val 0,0929 — thua mốc 3/3 seed → **không giữ** (mặc định null).
+  Phân tích theo nhóm: R-GCN mốc tụt từ 0,150 (≤5 video lịch sử) xuống 0,013 (>20 video); recent_k
+  nâng nhóm >20 lên 0,039 nhưng hạ nhóm ≤5 (đông nhất). Kết luận cho RQ3: R-GCN aggregate yếu nhất ở
+  user nhiều lịch sử. Kết hợp lịch sử đầy đủ + gần đây = hướng mở rộng (ngoài phạm vi W05).
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều

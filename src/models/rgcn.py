@@ -22,6 +22,9 @@ R-GCN (Schlichtkrull et al., 2018), mỗi lớp:
 Cạnh thứ tự khóa (`model.next_in_course: true`, W05): thêm 2 quan hệ video→video kế tiếp /
 liền trước trong cùng khóa (suy ra từ contains + chapter_rank, `course_sequence_edges`) → 10 quan hệ.
 
+Student từ K video gần nhất (`model.recent_k: K`, W05): cạnh video→student chỉ giữ K cạnh muộn
+nhất mỗi student (`recent_k_mask`) → student nghiêng về hành vi GẦN ĐÂY (tín hiệu Course-order dùng).
+
 Đối chứng RQ2 (`model.homogeneous: true`): gộp mọi quan hệ thành MỘT (cùng W cho mọi cạnh),
 giữ nguyên mọi thứ khác (embedding, số lớp, cách train) → khác biệt chỉ do "tách quan hệ hay không".
 """
@@ -40,6 +43,8 @@ from src.graph.schema import (COURSE_CONTAINS_VIDEO, NEXT_IN_COURSE, PREV_IN_COU
 
 from .base import BaseRecommender
 
+REV_WATCHED = (VIDEO, "rev_watched", STUDENT)  # tên do ToUndirected sinh ở split.py
+
 
 def course_sequence_edges(g) -> torch.Tensor:
     """Cạnh video → video KẾ TIẾP trong cùng khóa, theo chapter_rank. Trả về [2, E] (đã bỏ trùng).
@@ -57,11 +62,31 @@ def course_sequence_edges(g) -> torch.Tensor:
     return torch.unique(ei, dim=1)
 
 
-def to_typed_homogeneous(g, node_types: list[str], edge_types: list[tuple], homogeneous: bool):
+def recent_k_mask(student: torch.Tensor, time: torch.Tensor, video: torch.Tensor, k: int) -> torch.Tensor:
+    """True cho K cạnh MUỘN NHẤT của mỗi student (hòa thời gian → video index lớn hơn trước).
+
+    Sắp theo (student tăng, time giảm, video giảm) bằng các argsort ổn định → vị trí trong
+    nhóm student → giữ vị trí < k. Kết quả xác định, không phụ thuộc thứ tự cạnh đầu vào.
+    """
+    o = torch.argsort(video, descending=True, stable=True)
+    o = o[torch.argsort(time[o], descending=True, stable=True)]
+    o = o[torch.argsort(student[o], stable=True)]
+    s = student[o]
+    first = torch.ones_like(s, dtype=torch.bool)
+    first[1:] = s[1:] != s[:-1]
+    start = torch.cummax(torch.where(first, torch.arange(len(s)), 0), 0).values
+    keep = torch.zeros(len(s), dtype=torch.bool)
+    keep[o] = (torch.arange(len(s)) - start) < k
+    return keep
+
+
+def to_typed_homogeneous(g, node_types: list[str], edge_types: list[tuple], homogeneous: bool,
+                         edge_masks: dict | None = None):
     """HeteroData → (edge_index, edge_type) trên chỉ số node CHUNG.
 
     Thứ tự node_types / edge_types CỐ ĐỊNH (lấy từ graph train lúc fit) → id quan hệ ổn định
     giữa train và các graph lịch sử val/test. Quan hệ không có trong g → bỏ qua.
+    edge_masks: {edge_type: bool mask} — chỉ giữ một phần cạnh của quan hệ đó (vd recent_k).
     """
     offset, n = {}, 0
     for nt in node_types:
@@ -73,6 +98,8 @@ def to_typed_homogeneous(g, node_types: list[str], edge_types: list[tuple], homo
             continue
         src_t, _, dst_t = et
         ei = g[et].edge_index
+        if edge_masks and et in edge_masks:
+            ei = ei[:, edge_masks[et]]
         eis.append(torch.stack([ei[0] + offset[src_t], ei[1] + offset[dst_t]]))
         ets.append(torch.full((ei.size(1),), 0 if homogeneous else r, dtype=torch.long))
     return torch.cat(eis, 1), torch.cat(ets), offset, n
@@ -118,6 +145,8 @@ class RGCNRecommender(BaseRecommender):
         self.config = config or {}
         self.homogeneous = bool(self.config.get("homogeneous", False))
         self.next_in_course = bool(self.config.get("next_in_course", False))
+        rk = self.config.get("recent_k")
+        self.recent_k = int(rk) if rk else None  # None/0 = dùng toàn bộ lịch sử (mốc)
         if self.homogeneous:
             self.name = "gcn_homogeneous"
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -141,7 +170,16 @@ class RGCNRecommender(BaseRecommender):
         self.num_items = num_nodes[VIDEO]
 
     def encode(self, graph) -> dict:
-        ei, et, off, _ = to_typed_homogeneous(graph, self.node_types, self.edge_types, self.homogeneous)
+        masks = None
+        if self.recent_k:
+            # student CHỈ nhận tin từ K video xem gần nhất (cạnh video→student); cạnh xuôi
+            # student→video giữ đủ để video vẫn học từ mọi người xem. Graph lịch sử đã cắt
+            # trước mốc → "gần nhất" luôn là quá khứ, không leakage.
+            r = graph[REV_WATCHED]
+            masks = {REV_WATCHED: recent_k_mask(r.edge_index[1], r.edge_time, r.edge_index[0],
+                                                self.recent_k)}
+        ei, et, off, _ = to_typed_homogeneous(graph, self.node_types, self.edge_types,
+                                              self.homogeneous, masks)
         if self.next_in_course:
             seq = course_sequence_edges(graph) + off[VIDEO]
             r_next = 0 if self.homogeneous else self.edge_types.index(NEXT_IN_COURSE)
