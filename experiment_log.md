@@ -120,6 +120,9 @@
   chỉ S–V 2.878. (D) RQ1, RQ2 thắng 5/5 seed cả val lẫn test; vs LightGCN: val +0,001 [−0,010; 0,012] (3/5) — ngang.
   (E) Giả thuyết THAY THẾ được xác nhận: user không có cạnh mới sau mốc train → R-GCN 0,045 ≈ LightGCN 0,047; user
   >3 cạnh mới → 0,063 vs 0,036 → lợi thế test của R-GCN đến từ student inductive (aggregate), không từ heterogeneity.
+- **2026-11-15 — W06 task 1–2: thiết kế + correctness.** Thiết kế chốt TRƯỚC khi có số (methodology.md). Correctness
+  trên 500 gợi ý R-GCN s42 (100 user × top-5, test): 4.213 đường thử, `verify_path` sai 0; 95,8% gợi ý có ≥ 1 đường
+  (P1 74% · P2 94% · P3 84% · P4 93%); 4,2% gợi ý không có đường ≤ 3 bước. 9 giây.
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

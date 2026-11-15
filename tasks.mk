@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline report analysis test api clean
+.PHONY: help setup etl graph baseline report analysis explain test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -29,6 +29,9 @@ report:        ## Tổng hợp bảng L1 từ artifacts (5 seed) → artifacts/r
 
 analysis:      ## Phân tích RQ1–RQ3 từ model.pt đã train (không train lại) → artifacts/analysis_W05.md
 	python src/eval/analysis.py
+
+explain:       ## Giải thích top-K gợi ý R-GCN: correctness (+ fidelity từ W06 task 3)
+	python src/eval/explain.py
 
 test:          ## Chạy toàn bộ test (BẮT BUỘC: leakage phải pass)
 	pytest -v

@@ -241,6 +241,12 @@ Tham số: `configs/model_rgcn.yaml → explain`. Code: `src/eval/explain.py`.
 - **Dự đoán trước (để không "hợp lý hóa" sau):** student aggregate = trung bình lịch sử → xóa MỘT đường có thể
   chỉ đổi điểm ít; nếu % faithful thấp, kết luận là "giải thích một đường có fidelity thấp với model aggregate",
   không đổi tiêu chí.
+- **Kết quả correctness (task 2, 2026-11-15, `make -f tasks.mk explain`):** 500 gợi ý (100 user × top-5) của
+  `rgcn_wd0_s42`. 4.213 đường được chọn thử (≤ 3/loại) → `verify_path` sai **0** (kiểm độc lập trên edge_index,
+  cả hai chiều, nối liền, đúng điểm đầu/cuối). Gợi ý có ≥ 1 đường: **95,8%** · P1 concept 74,4% · P2 cùng khóa
+  94,4% · P3 đăng ký 83,8% · P4 cộng tác 93,0%. Số đường / gợi ý (median): P1 3 · P2 14 · P3 1 · P4 52 → P4 và
+  P2 rất nhiều → chọn ngẫu nhiên 3 đường là cần thiết. 21 gợi ý (4,2%) không có đường ≤ 3 bước nào → model
+  gợi ý qua tín hiệu xa hơn (embedding học được); giải thích bằng đường KHÔNG phủ được các gợi ý này.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).

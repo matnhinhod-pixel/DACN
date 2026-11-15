@@ -107,7 +107,8 @@
 - [x] Trả lời sơ bộ RQ1–RQ3 → RQ1 CÓ · RQ2 CÓ · RQ3 KHÔNG (docs/methodology.md, artifacts/analysis_W05.md)
 
 ### W06 — Chiều sâu L2: Explainability
-- [ ] Path explanation (correctness: đường có thật trong train graph)
+- [x] Thiết kế giải thích (P1–P4, tiêu chí faithful chốt trước) → docs/methodology.md (2026-11-15)
+- [x] Path explanation (correctness: đường có thật trong graph LỊCH SỬ) → 4.213 đường, sai 0; 95,8% gợi ý có đường
 - [ ] Fidelity test (xóa cạnh → điểm tụt bao nhiêu)
 - [ ] Mỗi gợi ý có path + điểm fidelity
 - [ ] Tự hỏi: L1+L2 đã vững chưa? → nếu có + còn ≥1.5 tuần, đặt gạch L3
