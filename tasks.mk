@@ -22,6 +22,10 @@ graph:         ## Build HeteroData + temporal split
 baseline:      ## Chạy baseline Popularity + Course-order qua khung đánh giá
 	python src/train/run.py --model popularity   --config configs/model_rgcn.yaml
 	python src/train/run.py --model course_order --config configs/model_rgcn.yaml
+	python src/train/run.py --model content_based --config configs/model_rgcn.yaml
+
+report:        ## Tổng hợp bảng L1 từ artifacts (5 seed) → artifacts/report_L1.md
+	python src/eval/report.py
 
 test:          ## Chạy toàn bộ test (BẮT BUỘC: leakage phải pass)
 	pytest -v
