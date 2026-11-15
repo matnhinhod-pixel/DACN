@@ -149,7 +149,55 @@ Val (pool global): R-GCN 0,1038±0,004 ≈ LightGCN 0,1029±0,003 · chỉ S–V
 - **RQ3 (5 seed): R-GCN THUA Course-order rõ** ở mọi nhóm (test 0,070 vs 0,199; Course-order hơn ở 256 user,
   R-GCN hơn ở 124). Chi tiết theo nhóm + giải thích: phân tích W05 #10.
 - **LightGCN:** val ngang R-GCN (0,103 vs 0,104), test R-GCN hơn nhỏ nhưng có ý nghĩa (+0,014 [0,006–0,023]).
-  Giả thuyết khoảng cách val→test: kiểm ở W05 #10.
+
+## Phân tích W05 #10 (2026-11-15) — `make -f tasks.mk analysis` → `artifacts/analysis_W05.md`
+Nạp model.pt 5 seed, chấm lại test (Recall@10 tính lại khớp metrics.json). Số dưới là tỉ lệ CẠNH GT lọt top-10.
+
+**A. Vì sao Course-order thắng (RQ3).** Xếp GT theo vị trí so với video user xem gần nhất (chapter_rank, khóa chung):
+
+| Vị trí GT | % cạnh GT | Course-order | R-GCN | LightGCN |
+|---|---|---|---|---|
+| kế tiếp (+1) | 2,3% | 1,00 | 0,21 | 0,19 |
+| gần phía trước (+2..+5) | 6,5% | 0,95 | 0,20 | 0,20 |
+| xa phía trước (>+5) | 62,5% | 0,09 | 0,04 | 0,02 |
+| phía sau / trùng (≤0) | 6,2% | **0,00** | **0,11** | **0,13** |
+| khác khóa | 22,6% | 0,00 | 0,01 | 0,01 |
+
+- 77% GT nằm CÙNG KHÓA và PHÍA TRƯỚC video gần nhất → sinh viên học theo thứ tự khóa; top-10 của Course-order
+  = "10 video kế tiếp" → gần như trúng trọn GT trong +1..+10. Đây là cấu trúc bài toán, không phải lỗi của GNN.
+- R-GCN chỉ trúng ~20% GT kề bên dù có cạnh course: nó biết video nào CÙNG KHÓA nhưng không biết user ĐANG Ở ĐÂU
+  trong khóa (student = trung bình lịch sử; next_in_course + recent_k đã thử, không bù được).
+- **Bổ trợ:** GT "phía sau / quay lại" (6%) Course-order = 0, GNN 0,11–0,13 → hai cách tiếp cận bổ sung cho nhau
+  (gợi ý hướng lai: Course-order + GNN — ngoài phạm vi L1).
+- 22,6% GT ở khóa khác → mọi model ≈ 0: chuyển khóa gần như không đoán được từ dữ liệu này.
+
+**B–C. Video mới.** GT là video chỉ xuất hiện ở val (98) hoặc chưa ai xem (94): mọi GNN ≈ 0 trong top-10, Course-order
+0,28. Nhưng thứ hạng median của video cold: R-GCN **384** · LightGCN 2.246 · chỉ S–V 2.878 (/4.098) → concept/course
+đưa video mới lên top ~10% (RQ1 có cơ chế thật) nhưng chưa đủ vào top-10.
+
+**D. Độ vững.** R-GCN thắng chỉ S–V và homogeneous ở **5/5 seed, cả val lẫn test** (paired CI không chứa 0) →
+RQ1, RQ2 vững. R-GCN vs LightGCN: val +0,001 [−0,010; 0,012] (3/5 seed) — **không khác biệt**; test +0,014 (5/5).
+
+**E. Vì sao R-GCN hơn LightGCN chỉ ở test** (giả thuyết B "video mới" bị BÁC — cả hai đều 0 ở đó):
+
+| Số cạnh MỚI (xem sau mốc train) trong lịch sử test | user | R-GCN | LightGCN |
+|---|---|---|---|
+| 0 | 222 | 0,045 | 0,047 |
+| 1–3 | 280 | 0,098 | 0,087 |
+| >3 | 339 | **0,063** | **0,036** |
+
+→ Ngang nhau khi không có lịch sử mới; R-GCN hơn khi user có lịch sử mới. Student của R-GCN là HÀM của lịch sử
+(inductive) nên cập nhật ngay; LightGCN giữ embedding ID học từ train. Val không có lịch sử mới (lịch sử val = train)
+→ giải thích vì sao hai model ngang nhau trên val. Lợi thế của R-GCN ở đây đến từ thiết kế student aggregate,
+không phải từ heterogeneity.
+
+## Trả lời RQ (L1, 2026-11-15)
+- **RQ1 — CÓ.** Concept + course tăng R@10 từ 0,039 lên 0,070 (5/5 seed, val + test). Cơ chế: video mới được xếp cao hơn
+  rõ (median 384 vs 2.878) và GT đã có người xem cũng trúng nhiều hơn.
+- **RQ2 — CÓ.** Tách quan hệ: 0,070 vs 0,032 (5/5 seed, val + test); gộp chung còn kém graph chỉ S–V.
+- **RQ3 — KHÔNG.** R-GCN thua Course-order ở mọi nhóm (0,070 vs 0,199). Lý do: 77% video học tiếp theo nằm phía trước
+  trong cùng khóa — tín hiệu "vị trí hiện tại trong khóa" mà Course-order dùng trực tiếp, còn R-GCN (student = trung
+  bình lịch sử) không biểu diễn được. R-GCN chỉ hơn ở GT "quay lại" (0,11 vs 0) và xếp video mới tốt hơn GNN khác.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều

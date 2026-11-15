@@ -11,12 +11,11 @@
 - **Ngày bắt đầu:** 2026-10-31
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
-- **Tuần/Pha (cập nhật 2026-11-13):** W04 ĐẠT cổng go/no-go → W05 (hoàn thiện L1)
-- **Việc đang làm dở:** R-GCN prototype xong (thua Course-order) → tiếp: cải thiện từng biến + đối chứng
-- **Cuối ngày 2026-11-14:** W05 xong 8/10 — RQ1 (chỉ S–V 0,043) + LightGCN (0,054) xong; LightGCN lộ
-  lỗi weight_decay → **chốt wd 0 cho mọi GNN**, đối chứng chạy lại. Test R@10 (3 seed): R-GCN 0,0745 ·
-  LightGCN 0,054 · chỉ S–V 0,043 · homogeneous 0,035 · Course-order 0,199. **Ngày mai:** bước 8 (5 seed mọi
-  model, chạy nền ~1,5 h) → 9 bảng L1 → 10 phân tích RQ (gồm vì sao LightGCN val ≈ R-GCN mà test thấp hơn).
+- **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
+- **Việc đang làm dở:** không — bắt đầu W06 (path explanation + fidelity)
+- **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
+  RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
+  trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
 - **Đang tắc ở:** không
 - **Đã chốt 2026-11-11:** pool global (chính) + enrolled_courses (phụ), giữ item cold-start
 - **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
@@ -105,7 +104,7 @@
 - [x] **Đối chứng homogeneous** (GCN trên cùng graph coi là đồng nhất) → 0,034 vs R-GCN 0,069 (3 seed)
 - [x] Tuning R-GCN — hard negative 0,2 ✅ · next_in_course ❌ · recent_k ❌ · lr/dropout trong nhiễu → CHỐT
 - [x] Khóa bảng số L1 (mean±std, 5 seeds) → `make -f tasks.mk report`, docs/methodology.md (2026-11-15)
-- [ ] Trả lời sơ bộ RQ1–RQ3
+- [x] Trả lời sơ bộ RQ1–RQ3 → RQ1 CÓ · RQ2 CÓ · RQ3 KHÔNG (docs/methodology.md, artifacts/analysis_W05.md)
 
 ### W06 — Chiều sâu L2: Explainability
 - [ ] Path explanation (correctness: đường có thật trong train graph)

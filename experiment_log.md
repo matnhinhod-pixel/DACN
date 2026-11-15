@@ -112,6 +112,14 @@
   LightGCN +0,020 [0,011–0,030]. RQ1, RQ2 giữ nguyên kết luận. Mới: trên VAL, LightGCN (ID) 0,103 ≫
   R-GCN chỉ S–V (aggregate) 0,065 → trên cùng graph S–V, embedding ID học tốt hơn student aggregate;
   heterogeneity bù lại được khoảng cách đó (R-GCN đầy đủ 0,102). Các run cũ wd 1e-4 giữ trong log làm lịch sử.
+- **2026-11-15 — W05 #10 phân tích (`src/eval/analysis.py`, nạp model.pt 5 seed; R@10 tính lại khớp metrics.json
+  cả 4 model).** (A) 77% cạnh GT test nằm CÙNG KHÓA và PHÍA TRƯỚC video gần nhất; Course-order trúng 100%/95% GT
+  +1/+2..+5, R-GCN ~20%. GT "quay lại" (6%): Course-order 0, R-GCN 0,11 → bổ trợ. 22,6% GT khác khóa: mọi model ≈ 0.
+  (B) Video chỉ ở val (98 cạnh) / chưa ai xem (94): mọi GNN ≈ 0 top-10, Course-order 0,28. **Giả thuyết "LightGCN
+  thua test vì video mới" BỊ BÁC** (R-GCN cũng 0). (C) Thứ hạng median video cold: R-GCN 384 · LightGCN 2.246 ·
+  chỉ S–V 2.878. (D) RQ1, RQ2 thắng 5/5 seed cả val lẫn test; vs LightGCN: val +0,001 [−0,010; 0,012] (3/5) — ngang.
+  (E) Giả thuyết THAY THẾ được xác nhận: user không có cạnh mới sau mốc train → R-GCN 0,045 ≈ LightGCN 0,047; user
+  >3 cạnh mới → 0,063 vs 0,036 → lợi thế test của R-GCN đến từ student inductive (aggregate), không từ heterogeneity.
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

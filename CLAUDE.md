@@ -162,8 +162,14 @@ LightGCN, + GCN homogeneous làm đối chứng.
   test đối chiếu PyG) · **weight_decay 1e-4 → 0 cho MỌI GNN** (LightGCN val 0,052 → 0,103; R-GCN 0,098 → 0,102)
   · trần epochs 50 → 100. Test R@10 (3 seed): R-GCN 0,0745 · LightGCN 0,054 · chỉ S–V 0,043 · homogeneous
   0,035. Bảng đầy đủ: `docs/methodology.md`. Tests **48 pass**.
-- **Việc tiếp theo (W05):** bước 8 chạy 5 seed (42,1,2,3,4) mọi GNN với cấu hình chốt → 9 bảng L1 (2 pool,
-  mean±std + CI) → 10 phân tích RQ1–RQ3 (per_user_*.parquet, nhóm n_history, cold-item, paired bootstrap).
+- **W05 XONG — L1 KHÓA (2026-11-15):** 5 seed; `src/eval/report.py` (`make -f tasks.mk report` → artifacts/report_L1.md)
+  + `src/eval/analysis.py` (`make -f tasks.mk analysis`, nạp model.pt, kiểm R@10 khớp metrics.json → artifacts/
+  analysis_W05.md). Test R@10: R-GCN 0,0698±0,0105 · LightGCN 0,0557 · Content 0,0466 · chỉ S–V 0,0388 ·
+  homogeneous 0,0324 · Course-order 0,1992. **RQ1 CÓ · RQ2 CÓ** (5/5 seed, val + test) · **RQ3 KHÔNG**: 77% GT
+  nằm phía trước trong cùng khóa → Course-order (10 video kế tiếp) gần như trúng trọn; R-GCN không biết vị trí
+  hiện tại trong khóa. R-GCN ≈ LightGCN trên val; hơn trên test nhờ student inductive (user có lịch sử mới).
+- **Việc tiếp theo (W06 — Explainability, L2):** `src/eval/explain.py` — đường giải thích có thật trong graph
+  lịch sử (correctness) + deletion test (fidelity). Không gọi "faithful" khi chưa đo fidelity.
 
 ## 9. Tài liệu nền sâu hơn
 
