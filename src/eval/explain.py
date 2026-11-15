@@ -166,9 +166,143 @@ def remove_edges(graph, edges: dict[tuple, list[tuple[int, int]]]):
     return g
 
 
-def fidelity_score(model, student, video, path, graph):
-    """Deletion test (W06 task 3) — chưa cài."""
-    raise NotImplementedError
+class Fidelity:
+    """Deletion test cho R-GCN trên MỘT graph lịch sử (W06 task 3).
+
+    Làm việc trực tiếp trên cạnh "typed homogeneous" mà encoder nhận (model.typed_edges) → xóa cạnh =
+    mask trên (edge_index, edge_type), KHÔNG dựng lại HeteroData (test chứng minh trùng remove_edges).
+
+        delta_score(s, v, drop) : điểm <h_s, h_v> trước − sau khi xóa, tính trên ĐỒ THỊ CON 2 bước quanh
+                                  {s, v} (2 lớp R-GCN → kết quả trùng chạy toàn graph; test chứng minh).
+        rank_after(s, v, drop)  : thứ hạng của v (pool global, loại video đã xem trong graph GỐC — xóa cạnh là
+                                  phản thực trên ĐẦU VÀO model, không đổi tập ứng viên) — chạy toàn graph.
+        controls(path, n, rng)  : n lần xóa cùng số cạnh, CÙNG loại quan hệ, ngẫu nhiên trong vùng 2 bước của
+                                  {s, v}, trừ cạnh của chính đường (mỗi cạnh xóa cả hai chiều).
+    """
+
+    def __init__(self, model, graph):
+        from torch_geometric.utils import k_hop_subgraph
+
+        from src.graph.sampling import CandidatePools
+
+        self._khop = k_hop_subgraph
+        self.model, self.graph = model, graph
+        model.encoder.eval()
+        ei, et, off = model.typed_edges(graph)
+        self.ei, self.et, self.off = ei, et, off
+        self.num_nodes = {nt: graph[nt].num_nodes for nt in model.node_types}
+        self.N = sum(self.num_nodes.values())
+        self.rel = {t: (0 if model.homogeneous else i) for i, t in enumerate(model.edge_types)}
+        self.key = (et * self.N + ei[0]) * self.N + ei[1]
+        with torch.no_grad():
+            self.x0 = model.encoder.input_x(self.num_nodes)
+        self.pools = CandidatePools(graph)
+        self.homogeneous = model.homogeneous
+
+    # ---- chỉ số chung ----
+    def gid(self, ntype: str, i: int) -> int:
+        return self.off[ntype] + int(i)
+
+    def keys_of(self, edges: dict) -> torch.Tensor:
+        """{edge_type: [(src, dst)]} (gồm cả chiều ngược) → khóa cạnh typed."""
+        ks = []
+        for et, pairs in edges.items():
+            r = self.rel[et]
+            for a, b in pairs:
+                ks.append((r * self.N + self.gid(et[0], a)) * self.N + self.gid(et[2], b))
+        return torch.tensor(ks, dtype=torch.long)
+
+    def keep_mask(self, drop_keys: torch.Tensor) -> torch.Tensor:
+        keep = ~torch.isin(self.key, drop_keys)
+        assert int((~keep).sum()) == len(torch.unique(drop_keys)), "cạnh cần xóa không có trong graph"
+        return keep
+
+    # ---- chấm ----
+    @torch.no_grad()
+    def score(self, s: int, v: int, keep: torch.Tensor | None = None) -> float:
+        """<h_s, h_v> trên đồ thị con 2 bước quanh {s, v} (sau khi bỏ cạnh ngoài keep)."""
+        ei, et = (self.ei, self.et) if keep is None else (self.ei[:, keep], self.et[keep])
+        tgt = torch.tensor([self.gid("student", s), self.gid("video", v)])
+        subset, sub_ei, mapping, emask = self._khop(tgt, 2, ei, relabel_nodes=True, num_nodes=self.N)
+        h = self.model.encoder.propagate(self.x0[subset], sub_ei, et[emask])
+        return float((h[mapping[0]] * h[mapping[1]]).sum())
+
+    @torch.no_grad()
+    def rank(self, s: int, v: int, keep: torch.Tensor | None = None) -> int:
+        """Thứ hạng (1 = đầu) của v trong pool global của s — chạy TOÀN graph, sort ổn định như evaluate.py."""
+        ei, et = (self.ei, self.et) if keep is None else (self.ei[:, keep], self.et[keep])
+        x = self.model.encoder.propagate(self.x0, ei, et)
+        hv = x[self.off["video"]:self.off["video"] + self.num_nodes["video"]]
+        sc = hv @ x[self.gid("student", s)]
+        mask = self.pools.pool_mask(torch.tensor([s]), "global")[0]
+        sc = sc.masked_fill(~mask, float("-inf"))
+        order = torch.sort(sc, descending=True, stable=True).indices
+        return int((order == v).nonzero()[0, 0]) + 1
+
+    def region_edges(self, s: int, v: int) -> torch.Tensor:
+        """Chỉ số cạnh thuộc ĐỒ THỊ TÍNH TOÁN của <h_s, h_v> với 2 lớp: cạnh có ĐÍCH ∈ {s, v} ∪ hàng xóm
+        1 bước. (Cạnh chỉ nối các node ở bước 2 với nhau KHÔNG ảnh hưởng điểm → nếu lấy làm đối chứng thì
+        đối chứng quá dễ, đường thắng giả — sửa 2026-11-15 sau smoke-test: median Δ đối chứng ≈ 0.)"""
+        tgt = torch.tensor([self.gid("student", s), self.gid("video", v)])
+        hop1 = self._khop(tgt, 1, self.ei, num_nodes=self.N)[0]
+        return torch.isin(self.ei[1], hop1).nonzero().flatten()
+
+    def controls(self, path: Path, n: int, rng: random.Random, region: torch.Tensor | None = None,
+                 matched: bool = False) -> list:
+        """n bộ cạnh ngẫu nhiên (cùng số cạnh, cùng loại quan hệ xuôi) → mỗi bộ: khóa xóa (cả 2 chiều).
+
+        matched=False (đối chứng CHÍNH, chốt trước): mỗi cạnh ← cạnh cùng loại bất kỳ trong đồ thị tính toán.
+        matched=True  (đối chứng CHẶT, thêm sau smoke-test 2026-11-15): cạnh của đường chạm student → cạnh cùng
+            loại khác của CHÍNH student; chạm video → cạnh cùng loại khác của CHÍNH video; cạnh giữa → như trên.
+            Tách "đường là lý do" khỏi "đường chỉ thắng vì chạm trực tiếp vào student/video".
+        Không đủ cạnh ứng viên → trả về ít bộ hơn (có thể 0); KHÔNG xóa ít cạnh hơn đường (không công bằng).
+        """
+        region = self.region_edges(path.student, path.video) if region is None else region
+        own = set(self.keys_of(path_edges_both_directions(path)).tolist())
+        S, V = self.gid("student", path.student), self.gid("video", path.video)
+        slots = []  # danh sách ứng viên cho TỪNG cạnh của đường
+        for et, a, b in path.edges:
+            r = self.rel[et]
+            ga, gb = self.gid(et[0], a), self.gid(et[2], b)
+            anchor = S if S in (ga, gb) else V if V in (ga, gb) else None
+            if matched and anchor is not None:
+                idx = ((self.et == r) & ((self.ei[0] == anchor) | (self.ei[1] == anchor))).nonzero().flatten()
+            else:
+                idx = region[self.et[region] == r]
+            slots.append([i for i in idx.tolist() if int(self.key[i]) not in own])
+        out = []
+        for _ in range(n):
+            ks, used = [], set()
+            for (et, _, _), pool in zip(path.edges, slots):
+                cand = [i for i in pool if i not in used]
+                if not cand:
+                    return out  # vùng quá nhỏ → ít đối chứng hơn (ghi nhận ở kết quả)
+                i = rng.choice(cand)
+                used.add(i)
+                a, b = int(self.ei[0, i]), int(self.ei[1, i])
+                rr = self.rel[rev_type(et)]
+                ks += [int(self.key[i]), (rr * self.N + b) * self.N + a]
+            out.append(torch.tensor(ks, dtype=torch.long))
+        return out
+
+
+def fidelity_of_path(fid: Fidelity, path: Path, n_controls: int, rng: random.Random,
+                     base: float | None = None, with_rank: bool = True) -> dict:
+    """Một dòng kết quả: Δscore của đường + Δscore của n đối chứng (+ thứ hạng sau khi xóa đường)."""
+    s, v = path.student, path.video
+    base = fid.score(s, v) if base is None else base
+    keep = fid.keep_mask(fid.keys_of(path_edges_both_directions(path)))
+    d_path = base - fid.score(s, v, keep)
+    region = fid.region_edges(s, v)
+    d_ctrl = [base - fid.score(s, v, fid.keep_mask(k)) for k in fid.controls(path, n_controls, rng, region)]
+    d_strict = [base - fid.score(s, v, fid.keep_mask(k))
+                for k in fid.controls(path, n_controls, rng, region, matched=True)]
+    row = {"user": s, "video": v, "kind": path.kind, "n_edges": len(path.edges), "base_score": base,
+           "delta": d_path, "ctrl_deltas": d_ctrl, "n_ctrl": len(d_ctrl),
+           "strict_deltas": d_strict, "n_strict": len(d_strict)}
+    if with_rank:
+        row["rank_after"] = fid.rank(s, v, keep)
+    return row
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -189,17 +323,70 @@ def load_explain_setup(root):
     gen = torch.Generator().manual_seed(int(ex["seed"]))
     users = warm[torch.randperm(len(warm), generator=gen)[:int(ex["n_users"])]].sort().values
     _, top = ranks_and_topk(model, g, users)
-    recs = [(int(u), int(v)) for u, row in zip(users.tolist(), top[:, :int(ex["top_k"])].tolist()) for v in row]
+    # (user, video, thứ hạng trước khi xóa = vị trí trong top-K, 1..K)
+    recs = [(int(u), int(v), j + 1) for u, row in zip(users.tolist(), top[:, :int(ex["top_k"])].tolist())
+            for j, v in enumerate(row)]
     return cfg, ex, sp, g, model, recs
 
 
+def binom_sf(k: int, n: int, p: float) -> float:
+    """P(X ≥ k), X ~ Binomial(n, p) — kiểm % faithful có vượt mức ngẫu nhiên p không (không cần scipy)."""
+    from math import comb
+    return float(sum(comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k, n + 1)))
+
+
+def summarize_fidelity(df, q: float, top_k: int, seed: int, ctrl: str = "ctrl") -> "pd.DataFrame":  # noqa: F821
+    """Bảng theo loại đường. ctrl='ctrl' (đối chứng chính) | 'strict' (khớp vị trí). Chỉ tính đường có đối chứng."""
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(seed)
+    col, ncol = ("ctrl_deltas", "n_ctrl") if ctrl == "ctrl" else ("strict_deltas", "n_strict")
+    rows = []
+    for kind, d0 in [*df.groupby("kind"), ("TẤT CẢ", df)]:
+        d = d0[d0[ncol] > 0]
+        if d.empty:
+            rows.append({"loại đường": kind, "số đường": 0, "có đối chứng": f"0/{len(d0)}"})
+            continue
+        thr = d[col].map(lambda c: float(np.quantile(c, q)))
+        faithful = (d.delta > thr).to_numpy()
+        gap = (d.delta - d[col].map(np.mean)).to_numpy()
+        bs = gap[rng.integers(0, len(gap), size=(2000, len(gap)))].mean(axis=1)
+        row = {"loại đường": kind, "số đường": len(d), "có đối chứng": f"{len(d)}/{len(d0)}",
+               "% faithful": faithful.mean(),
+               f"p (> {1 - q:.0%} ngẫu nhiên)": binom_sf(int(faithful.sum()), len(d), 1 - q),
+               "median Δscore đường": float(np.median(d.delta)),
+               "median Δscore đối chứng": float(np.median(d[col].map(np.mean))),
+               "TB (đường − đối chứng)": gap.mean(), "CI95 thấp": np.percentile(bs, 2.5),
+               "CI95 cao": np.percentile(bs, 97.5)}
+        if "rank_after" in d:
+            row[f"% rơi khỏi top-{top_k}"] = float((d.rank_after > top_k).mean())
+            row["median Δrank"] = float(np.median(d.rank_after - d.rank_before))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def main():
+    import argparse
+    import time
+
+    import pandas as pd
+
+    from src.eval.report import md_table
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--limit", type=int, default=None, help="chỉ chạy N gợi ý đầu (smoke-test)")
+    ap.add_argument("--no-rank", action="store_true", help="bỏ Δrank (chạy toàn graph, chậm)")
+    ap.add_argument("--skip-fidelity", action="store_true", help="chỉ correctness")
+    args = ap.parse_args()
     torch.set_num_threads(1)
     cfg, ex, sp, g, model, recs = load_explain_setup(ROOT)
+    recs = recs[:args.limit] if args.limit else recs
     finder = PathFinder(g)
     kinds = tuple(ex["path_types"])
     n_any, counts, has, n_checked, n_bad = 0, {k: [] for k in kinds}, {k: 0 for k in kinds}, 0, 0
-    for i, (s, v) in enumerate(recs):
+    chosen = []
+    for i, (s, v, _) in enumerate(recs):
         paths = finder.find_paths(s, v, kinds)
         n_any += any(paths.values())
         for k in kinds:
@@ -209,6 +396,7 @@ def main():
             for p in ps:
                 n_checked += 1
                 n_bad += not verify_path(g, p)
+                chosen.append((i, p))
     n = len(recs)
     print(f"\n== Correctness: {ex['model_run']} · {ex['phase']} · {n} gợi ý ({n // int(ex['top_k'])} user × "
           f"top-{ex['top_k']}) ==")
@@ -219,6 +407,40 @@ def main():
               f"median {c.median():.0f}, max {c.max():.0f}")
     print(f"  đường được chọn thử (≤ {ex['paths_per_type']}/loại): {n_checked} · verify_path SAI: {n_bad}")
     assert n_bad == 0, "có đường giải thích KHÔNG có thật trong graph lịch sử"
+    if args.skip_fidelity:
+        return
+
+    # ---- FIDELITY (deletion test) ----
+    fid = Fidelity(model, g)
+    rng = random.Random(int(ex["seed"]))
+    base = {}
+    rows, t0 = [], time.time()
+    for j, (i, p) in enumerate(chosen):
+        s, v, pos = recs[i]
+        if (s, v) not in base:
+            base[(s, v)] = fid.score(s, v)
+        row = fidelity_of_path(fid, p, int(ex["n_random_controls"]), rng, base[(s, v)], with_rank=not args.no_rank)
+        row["rank_before"] = pos
+        rows.append(row)
+        if (j + 1) % 250 == 0:
+            el = time.time() - t0
+            print(f"  fidelity {j + 1}/{len(chosen)} · {el:.0f}s · còn ~{el / (j + 1) * (len(chosen) - j - 1):.0f}s",
+                  flush=True)
+    df = pd.DataFrame(rows)
+    df.to_parquet(ROOT / "artifacts" / "explain_fidelity.parquet", index=False)
+    q, k, sd = float(ex["faithful_quantile"]), int(ex["top_k"]), int(ex["seed"])
+    summ, strict = summarize_fidelity(df, q, k, sd), summarize_fidelity(df, q, k, sd, ctrl="strict")
+    md = (f"# Fidelity W06 — tự sinh bởi `src/eval/explain.py`\n\n"
+          f"Model `{ex['model_run']}` · {ex['phase']} · {len(recs)} gợi ý · {len(df)} đường (≤ "
+          f"{ex['paths_per_type']} ngẫu nhiên/loại/gợi ý) · {ex['n_random_controls']} đối chứng cục bộ/đường.\n"
+          f"Faithful = Δscore > phân vị {ex['faithful_quantile']:.0%} Δscore đối chứng (ngẫu nhiên ⇒ "
+          f"{1 - float(ex['faithful_quantile']):.0%}). Δscore = điểm trước − sau khi xóa (dương = đường giúp gợi ý).\n\n"
+          "\n## Đối chứng CHÍNH (chốt trước): cạnh cùng loại ngẫu nhiên trong đồ thị tính toán\n\n"
+          + md_table(summ)
+          + "\n\n## Đối chứng CHẶT (khớp vị trí, thêm sau smoke-test): cạnh chạm student/video ← cạnh cùng loại "
+            "khác của CHÍNH student/video đó\n\n" + md_table(strict) + "\n")
+    (ROOT / "artifacts" / "explain_W06.md").write_text(md, encoding="utf-8")
+    print("\n" + md + f"\n({time.time() - t0:.0f}s)")
 
 
 if __name__ == "__main__":

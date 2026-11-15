@@ -126,13 +126,21 @@ class RGCNEncoder(nn.Module):
             RGCNConv(hidden_dim, hidden_dim, num_relations, num_bases=num_bases, aggr="mean")
             for _ in range(num_layers))
 
-    def forward(self, num_nodes: dict, edge_index: torch.Tensor, edge_type: torch.Tensor) -> dict:
-        x = torch.cat([self.emb[nt].expand(num_nodes[nt], -1) if nt == STUDENT else self.emb[nt]
-                       for nt in self.node_types])
+    def input_x(self, num_nodes: dict) -> torch.Tensor:
+        """Đặc trưng đầu vào trên chỉ số node CHUNG (student: một vector chung, nhân bản)."""
+        return torch.cat([self.emb[nt].expand(num_nodes[nt], -1) if nt == STUDENT else self.emb[nt]
+                          for nt in self.node_types])
+
+    def propagate(self, x: torch.Tensor, edge_index: torch.Tensor, edge_type: torch.Tensor) -> torch.Tensor:
+        """Các lớp R-GCN trên (x, cạnh) bất kỳ — dùng chung cho graph đầy đủ và đồ thị con (explain.py)."""
         for i, conv in enumerate(self.convs):
             x = conv(x, edge_index, edge_type)
             if i < len(self.convs) - 1:
                 x = F.dropout(F.relu(x), p=self.dropout, training=self.training)
+        return x
+
+    def forward(self, num_nodes: dict, edge_index: torch.Tensor, edge_type: torch.Tensor) -> dict:
+        x = self.propagate(self.input_x(num_nodes), edge_index, edge_type)
         out, start = {}, 0
         for nt in self.node_types:
             out[nt] = x[start:start + num_nodes[nt]]
@@ -178,6 +186,12 @@ class RGCNRecommender(BaseRecommender):
         self.num_items = num_nodes[VIDEO]
 
     def encode(self, graph) -> dict:
+        ei, et, _ = self.typed_edges(graph)
+        num_nodes = {nt: graph[nt].num_nodes for nt in self.node_types}
+        return self.encoder(num_nodes, ei.to(self.device), et.to(self.device))
+
+    def typed_edges(self, graph):
+        """(edge_index, edge_type, offset) trên chỉ số node CHUNG — đúng đầu vào encoder nhận."""
         masks = None
         if self.recent_k:
             # student CHỈ nhận tin từ K video xem gần nhất (cạnh video→student); cạnh xuôi
@@ -195,8 +209,7 @@ class RGCNRecommender(BaseRecommender):
             ei = torch.cat([ei, seq, seq.flip(0)], 1)
             et = torch.cat([et, torch.full((seq.size(1),), r_next, dtype=torch.long),
                             torch.full((seq.size(1),), r_prev, dtype=torch.long)])
-        num_nodes = {nt: graph[nt].num_nodes for nt in self.node_types}
-        return self.encoder(num_nodes, ei.to(self.device), et.to(self.device))
+        return ei, et, off
 
     # ---- interface BaseRecommender ----
     def fit(self, train_graph, train_edges, val=None, train_config: dict | None = None) -> None:

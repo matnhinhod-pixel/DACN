@@ -136,3 +136,124 @@ def test_real_history_graph_paths_are_correct():
                 assert verify_path(g, p)
                 n_paths += 1
     assert n_paths > 0
+
+
+# ---------------------------------------------------------------- fidelity (deletion test)
+def toy_model(g):
+    from src.models.rgcn import RGCNRecommender
+
+    torch.manual_seed(0)
+    m = RGCNRecommender({"hidden_dim": 8, "num_layers": 2, "dropout": 0.0})
+    m.build(g)
+    m.encoder.eval()
+    return m
+
+
+def full_score(m, g, s, v):
+    with torch.no_grad():
+        e = m.encode(g)
+    return float((e["student"][s] * e["video"][v]).sum())
+
+
+def test_subgraph_score_equals_full_graph_before_and_after_deletion():
+    """2 lớp R-GCN → đồ thị con 2 bước quanh {s, v} cho điểm TRÙNG toàn graph; xóa typed = remove_edges."""
+    from src.eval.explain import Fidelity
+
+    g = toy_graph()
+    m = toy_model(g)
+    fid = Fidelity(m, g)
+    f = PathFinder(g)
+    for s, v in [(0, 2), (0, 4), (1, 1), (2, 5)]:
+        assert abs(fid.score(s, v) - full_score(m, g, s, v)) < 1e-5
+        for paths in f.find_paths(s, v).values():
+            for p in paths:
+                drop = path_edges_both_directions(p)
+                keep = fid.keep_mask(fid.keys_of(drop))
+                assert int((~keep).sum()) == 2 * len(p.edges)     # mỗi cạnh xóa đúng 2 chiều
+                assert abs(fid.score(s, v, keep) - full_score(m, remove_edges(g, drop), s, v)) < 1e-5
+
+
+def test_rank_matches_evaluation_ranking():
+    from src.eval.analysis import ranks_and_topk
+    from src.eval.explain import Fidelity
+
+    g = toy_graph()
+    m = toy_model(g)
+    fid = Fidelity(m, g)
+    rank, _ = ranks_and_topk(m, g, torch.arange(3))
+    for s in range(3):
+        for v in range(6):
+            if rank[s, v] < 10**9:  # video chưa xem
+                assert fid.rank(s, v) == int(rank[s, v])
+
+
+def test_controls_same_relations_local_disjoint_and_reproducible():
+    import random
+
+    from src.eval.explain import Fidelity
+
+    # thêm s2→v0, s2→v1 để vùng tính toán có đủ cạnh watched cho đối chứng của đường cộng tác (3 cạnh)
+    g = toy_graph(watched=torch.tensor([[0, 0, 1, 1, 2, 2, 2], [0, 1, 0, 2, 3, 0, 1]]))
+    fid = Fidelity(toy_model(g), g)
+    p = PathFinder(g).find_paths(0, 2)["P4_collaborative"][0]
+    own = set(fid.keys_of(path_edges_both_directions(p)).tolist())
+    region = set(fid.region_edges(0, 2).tolist())
+    region_keys = {int(fid.key[i]) for i in region}
+    want = sorted([fid.rel[et] for et, _, _ in p.edges] + [fid.rel[rev_type(et)] for et, _, _ in p.edges])
+    ctrl = fid.controls(p, 5, random.Random(1))
+    assert ctrl and [c.tolist() for c in ctrl] == [c.tolist() for c in fid.controls(p, 5, random.Random(1))]
+    for keys in ctrl:
+        ks = keys.tolist()
+        assert not (set(ks) & own)                                  # không đụng cạnh của đường
+        forward = ks[0::2]
+        assert set(forward) <= region_keys                          # cục bộ: trong vùng 2 bước
+        rels = sorted(int(k) // (fid.N * fid.N) for k in ks)
+        assert rels == want                                         # cùng loại quan hệ (cả hai chiều)
+        fid.keep_mask(keys)                                         # mọi cạnh (kể cả chiều ngược) có thật
+
+
+def rev_type(et):
+    from src.eval.explain import rev_type as r
+    return r(et)
+
+
+def test_region_is_exactly_the_computation_graph():
+    """Mọi cạnh NGOÀI vùng đối chứng không đổi điểm khi xóa; mọi cạnh của đường nằm TRONG vùng."""
+    from src.eval.explain import Fidelity
+
+    g = toy_graph()
+    fid = Fidelity(toy_model(g), g)
+    s, v = 0, 2
+    region = set(fid.region_edges(s, v).tolist())
+    base = fid.score(s, v)
+    for i in range(fid.ei.size(1)):
+        if i not in region:
+            keep = torch.ones(fid.ei.size(1), dtype=torch.bool)
+            keep[i] = False
+            assert abs(fid.score(s, v, keep) - base) < 1e-6
+    for paths in PathFinder(g).find_paths(s, v).values():
+        for p in paths:
+            ks = set(fid.keys_of(path_edges_both_directions(p)).tolist())
+            fwd = {int(fid.key[i]) for i in region}
+            assert any(k in fwd for k in ks)
+
+
+def test_matched_controls_replace_anchor_edges_with_same_endpoint():
+    """Đối chứng chặt: cạnh chạm student → cạnh cùng loại khác của CHÍNH student; chạm video → của CHÍNH video."""
+    import random
+
+    from src.eval.explain import Fidelity
+
+    g = toy_graph(watched=torch.tensor([[0, 0, 0, 1, 1, 2, 2, 2], [0, 1, 4, 0, 2, 3, 0, 2]]))
+    fid = Fidelity(toy_model(g), g)
+    p = PathFinder(g).find_paths(0, 2)["P4_collaborative"][0]   # (s0,v′) · (s′,v′) · (s′,v2)
+    S, V = fid.gid("student", 0), fid.gid("video", 2)
+    ctrl = fid.controls(p, 4, random.Random(0), matched=True)
+    assert ctrl
+    for keys in ctrl:
+        fwd = keys.tolist()[0::2]                 # [cạnh thay cạnh 1, cạnh 2, cạnh 3] (chiều xuôi)
+        src = lambda k: (k // fid.N) % fid.N      # noqa: E731
+        dst = lambda k: k % fid.N                 # noqa: E731
+        assert src(fwd[0]) == S                   # cạnh 1 vẫn xuất phát từ CHÍNH student
+        assert dst(fwd[2]) == V                   # cạnh 3 vẫn đi vào CHÍNH video
+        fid.keep_mask(keys)

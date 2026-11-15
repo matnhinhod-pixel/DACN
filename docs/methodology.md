@@ -241,6 +241,15 @@ Tham số: `configs/model_rgcn.yaml → explain`. Code: `src/eval/explain.py`.
 - **Dự đoán trước (để không "hợp lý hóa" sau):** student aggregate = trung bình lịch sử → xóa MỘT đường có thể
   chỉ đổi điểm ít; nếu % faithful thấp, kết luận là "giải thích một đường có fidelity thấp với model aggregate",
   không đổi tiêu chí.
+- **Thay đổi sau smoke-test 10 gợi ý (task 3, 2026-11-15, TRƯỚC khi chạy mẫu đầy đủ):**
+  1. *Sửa lỗi vùng đối chứng:* "vùng 2 bước" ban đầu lấy mọi cạnh có hai đầu trong vùng (`k_hop_subgraph`) — gồm cả
+     cạnh chỉ nối node ở bước 2, KHÔNG ảnh hưởng điểm của 2 lớp R-GCN → đối chứng quá dễ. Sửa: vùng = ĐỒ THỊ TÍNH
+     TOÁN (cạnh có đích ∈ {s, v} ∪ hàng xóm 1 bước); test chứng minh xóa cạnh ngoài vùng không đổi điểm.
+  2. *Thêm đối chứng CHẶT (khớp vị trí), sinh viên chọn:* đối chứng chính vẫn nhặt phần lớn cạnh của NGƯỜI KHÁC
+     (ảnh hưởng ~0 do mean), trong khi đường luôn có cạnh chạm thẳng student/video → đường có thể thắng chỉ vì VỊ
+     TRÍ. Đối chứng chặt: cạnh chạm student ← cạnh cùng loại khác của chính student; chạm video ← của chính video;
+     cạnh giữa ← như đối chứng chính. Đối chứng CHÍNH (chốt trước) giữ làm kết quả chính; đối chứng chặt báo cáo
+     song song. Không đủ cạnh ứng viên → bỏ (không xóa ít cạnh hơn đường).
 - **Kết quả correctness (task 2, 2026-11-15, `make -f tasks.mk explain`):** 500 gợi ý (100 user × top-5) của
   `rgcn_wd0_s42`. 4.213 đường được chọn thử (≤ 3/loại) → `verify_path` sai **0** (kiểm độc lập trên edge_index,
   cả hai chiều, nối liền, đúng điểm đầu/cuối). Gợi ý có ≥ 1 đường: **95,8%** · P1 concept 74,4% · P2 cùng khóa
