@@ -1,11 +1,12 @@
 {
   "model": "course_order",
   "config": "configs/model_rgcn.yaml",
+  "overrides": [],
   "seed": 42,
-  "git": "f17517c-dirty",
-  "date": "2026-11-11",
-  "fit_seconds": 0.06,
-  "total_seconds": 0.87,
+  "git": "1348c54-dirty",
+  "date": "2026-11-15",
+  "fit_seconds": 0.14,
+  "total_seconds": 1.81,
   "n_warm_users": {
     "val": 689,
     "test": 841
@@ -234,5 +235,9 @@
         ]
       }
     }
-  }
+  },
+  "model_config": null,
+  "train_config": null,
+  "train_summary": null,
+  "train_history": null
 }

@@ -104,7 +104,7 @@
 - [x] LightGCN baseline → test R@10 0,0542 (wd 0; lộ lỗi weight_decay → đổi wd 0 cho mọi GNN) (2026-11-14)
 - [x] **Đối chứng homogeneous** (GCN trên cùng graph coi là đồng nhất) → 0,034 vs R-GCN 0,069 (3 seed)
 - [x] Tuning R-GCN — hard negative 0,2 ✅ · next_in_course ❌ · recent_k ❌ · lr/dropout trong nhiễu → CHỐT
-- [ ] Khóa bảng số L1 (mean±std, ≥3 seeds)
+- [x] Khóa bảng số L1 (mean±std, 5 seeds) → `make -f tasks.mk report`, docs/methodology.md (2026-11-15)
 - [ ] Trả lời sơ bộ RQ1–RQ3
 
 ### W06 — Chiều sâu L2: Explainability

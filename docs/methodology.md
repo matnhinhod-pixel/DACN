@@ -121,28 +121,35 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
   0,098 → 0,102 (3/3 seed). **Chốt wd 0 cho MỌI GNN** (một quy trình train chung).
 - **Cấu hình chốt (dùng cho mọi GNN và mọi đối chứng):** h64, 2 lớp, dropout 0,3, lr 0,005, weight_decay 0,
   hard_neg_ratio 0,2, trần 100 epoch + early stopping val R@10 (patience 10), deterministic.
-- **Kết quả sơ bộ (3 seed, test R@10, pool global, cấu hình chốt):**
+## BẢNG L1 — KHÓA 2026-11-15 (5 seed, cấu hình chốt)
+Sinh lại: `make -f tasks.mk report` → `artifacts/report_L1.md` (đầy đủ: 2 pool, val, nhóm user).
+GNN: mean ± std qua seed {42, 1, 2, 3, 4}; baseline xác định chạy 1 lần. Test · pool global · 841 warm user.
 
-  | Model | Test R@10 | Paired R-GCN − model [CI 95%] |
-  |---|---|---|
-  | Course-order | 0,1992 | — |
-  | **R-GCN** (8 quan hệ) | **0,0745 ± 0,011** | — |
-  | LightGCN (ID, chỉ S–V) | 0,0542 ± 0,003 | +0,020 [0,011–0,030] |
-  | Content-based | 0,0466 | — |
-  | R-GCN chỉ student–video (RQ1) | 0,0430 ± 0,008 | +0,032 [0,023–0,041] |
-  | GCN homogeneous (RQ2) | 0,0345 ± 0,006 | +0,040 [0,030–0,050] |
-  | Popularity | 0,0073 | — |
+| Model | R@5 | **R@10** | R@20 | NDCG@10 | HR@10 | R-GCN − model (paired, R@10) [CI 95%] |
+|---|---|---|---|---|---|---|
+| Popularity | 0,0036 | 0,0073 | 0,0139 | 0,0044 | 0,0214 | +0,063 [0,052–0,073] |
+| Content-based | 0,0250 | 0,0466 | 0,1005 | 0,0327 | 0,1296 | +0,023 [0,011–0,036] |
+| **Course-order** | **0,1224** | **0,1992** | **0,3143** | **0,1444** | **0,3163** | **−0,129 [−0,151; −0,107]** |
+| LightGCN | 0,0262±0,0011 | 0,0557±0,0027 | 0,1242±0,0026 | 0,0349±0,0016 | 0,1263±0,0087 | +0,014 [0,006–0,023] |
+| GCN homogeneous (RQ2) | 0,0168±0,0042 | 0,0324±0,0052 | 0,0625±0,0098 | 0,0214±0,0028 | 0,0823±0,0104 | +0,037 [0,029–0,046] |
+| R-GCN chỉ student–video (RQ1) | 0,0187±0,0053 | 0,0388±0,0088 | 0,0730±0,0137 | 0,0242±0,0057 | 0,0918±0,0166 | +0,031 [0,024–0,039] |
+| **R-GCN** | 0,0347±0,0040 | **0,0698±0,0105** | 0,1379±0,0063 | 0,0442±0,0047 | 0,1555±0,0205 | — |
 
-- **RQ1 sơ bộ:** concept + course có ích (R-GCN 0,075 vs chỉ S–V 0,043). Lợi ích có cả ở user không dính
-  cold-item, không chỉ do cold-start (đo ở bản wd 1e-4: 0,070 vs 0,032). Lưu ý: hard negative vẫn dùng
-  `contains` khi train (giữ quy trình train) → chỉ ĐẦU VÀO model khác.
-- **RQ2 sơ bộ:** tách quan hệ có ích rõ (R-GCN 0,075 vs homogeneous 0,035). Giả thuyết cơ chế: mean gộp chung
-  khiến ~17 concept/video lấn át tín hiệu người xem.
-- **RQ1 + RQ2 cùng nhau:** homogeneous trên graph đầy đủ (0,035) còn ≤ chỉ S–V (0,043) → thêm concept/course
-  mà gộp chung quan hệ thì không được gì; thông tin dị thể chỉ có ích khi mô hình hóa theo từng quan hệ.
-- **LightGCN:** trên VAL ngang R-GCN (0,103 vs 0,102) nhưng test thấp hơn rõ — giả thuyết: transductive,
-  lịch sử test thêm cạnh val → nhiều video có E⁽⁰⁾ chưa từng train. Kiểm ở phân tích W05 #10.
-- Mọi con số trên chốt lại bằng 5 seed ở bảng L1 (W05 #8–9).
+Pool `enrolled_courses` (phụ, trần 0,828): R-GCN 0,068 · chỉ S–V 0,064 · LightGCN 0,061 · homogeneous 0,054 ·
+Content-based 0,068 · Course-order 0,171 → trong pool hẹp các GNN sát nhau (pool đã mang sẵn thông tin khóa).
+Val (pool global): R-GCN 0,1038±0,004 ≈ LightGCN 0,1029±0,003 · chỉ S–V 0,059 · homogeneous 0,053 · Course-order 0,216.
+
+- **RQ1 (5 seed):** concept + course CÓ ÍCH — R-GCN 0,070 vs chỉ S–V 0,039, paired +0,031 [0,024–0,039], cả val
+  lẫn test. Có ích cả ở user không dính cold-item (0,072 vs 0,041). Lưu ý: hard negative vẫn dùng `contains`
+  khi train (giữ quy trình train) → chỉ ĐẦU VÀO model khác.
+- **RQ2 (5 seed):** tách quan hệ CÓ ÍCH — R-GCN 0,070 vs homogeneous 0,032, paired +0,037 [0,029–0,046].
+  Giả thuyết cơ chế: mean gộp chung khiến ~17 concept/video lấn át tín hiệu người xem.
+- **RQ1 + RQ2:** homogeneous trên graph đầy đủ (0,032) ≤ chỉ S–V (0,039) → thêm concept/course mà gộp chung quan
+  hệ thì không được gì; thông tin dị thể chỉ có ích khi mô hình hóa theo từng quan hệ.
+- **RQ3 (5 seed): R-GCN THUA Course-order rõ** ở mọi nhóm (test 0,070 vs 0,199; Course-order hơn ở 256 user,
+  R-GCN hơn ở 124). Chi tiết theo nhóm + giải thích: phân tích W05 #10.
+- **LightGCN:** val ngang R-GCN (0,103 vs 0,104), test R-GCN hơn nhỏ nhưng có ý nghĩa (+0,014 [0,006–0,023]).
+  Giả thuyết khoảng cách val→test: kiểm ở W05 #10.
 
 ## Xử lý nhiễu concept
 Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung chung gắn với rất nhiều

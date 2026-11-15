@@ -3,10 +3,10 @@
   "config": "configs/model_rgcn.yaml",
   "overrides": [],
   "seed": 42,
-  "git": "b40be88-dirty",
-  "date": "2026-11-14",
-  "fit_seconds": 0.01,
-  "total_seconds": 2.88,
+  "git": "1348c54-dirty",
+  "date": "2026-11-15",
+  "fit_seconds": 0.02,
+  "total_seconds": 2.9,
   "n_warm_users": {
     "val": 689,
     "test": 841
