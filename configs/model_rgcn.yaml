@@ -60,3 +60,15 @@ eval:
 
 seed: 42
 seeds_for_report: [42, 1, 2, 3, 4]   # 5 seed → mean±std (bảng L1, src/eval/report.py)
+
+# ---- Explainability (W06, thiết kế chốt 2026-11-15 — docs/methodology.md "Explainability") ----
+explain:
+  model_run: rgcn_wd0_s42      # artifacts/<run>/model.pt được giải thích (5 seed ở W06 task 5)
+  phase: test                  # graph lịch sử = graph model DÙNG để ra gợi ý (test: train + val)
+  path_types: [P1_concept, P2_same_course, P3_enrolled, P4_collaborative]
+  n_users: 100                 # warm user test chọn ngẫu nhiên (seed bên dưới)
+  top_k: 5                     # giải thích top-5 gợi ý (pool global, loại video đã xem)
+  paths_per_type: 3            # số đường MỖI loại được thử deletion (chọn ngẫu nhiên, không chọn đường "đẹp")
+  n_random_controls: 10        # số lần xóa cạnh ngẫu nhiên cục bộ cho mỗi đường (đối chứng)
+  faithful_quantile: 0.9       # đường "faithful" nếu Δscore > phân vị 90% của Δscore đối chứng
+  seed: 42

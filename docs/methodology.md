@@ -204,10 +204,43 @@ Kiểm tay 50 cặp concept–video (AI chấm): Sai 34%, chủ yếu từ chung
 video. Bỏ concept có > 100 video (0,5% concept, 40% cạnh covers) → Sai còn 15%. Ngưỡng chọn
 trên chính mẫu đó → kiểm bằng ablation (không lọc / 100 / bỏ covers). Chi tiết: `data_dictionary.md`.
 
-## Explainability (hai mức)
-- **Correctness:** đường giải thích có thật trong train graph.
-- **Fidelity:** deletion test — xóa cạnh trong đường, đo điểm tụt.
-Không tuyên bố "faithful" nếu chưa đo fidelity.
+## Explainability (hai mức) — thiết kế CHỐT 2026-11-15 (W06 task 1, trước khi có số)
+Tham số: `configs/model_rgcn.yaml → explain`. Code: `src/eval/explain.py`.
+
+- **Đối tượng:** top-5 gợi ý (pool global, loại video đã xem) của R-GCN `rgcn_wd0_s42` cho 100 warm user test
+  chọn ngẫu nhiên (seed 42). 5 seed ở task 5.
+- **Graph giải thích = graph lịch sử của giai đoạn đang chấm** (test: train + val) — đúng graph model dùng để
+  ra gợi ý (stub ghi "train graph" → sửa: giải thích trên train graph là giải thích thứ model không nhìn thấy).
+  Chỉ chứa quá khứ → không leakage.
+- **Loại đường (độ dài ≤ 3):**
+
+  | Mã | Đường | Câu giải thích |
+  |---|---|---|
+  | P1 | student –watched→ v′ –covers→ c ←covers– v | "Bạn đã xem v′, cùng concept c" |
+  | P2 | student –watched→ v′ ←contains– k –contains→ v | "Cùng khóa k với v′ bạn đã xem" |
+  | P3 | student –enrolled_in→ k –contains→ v | "Thuộc khóa k bạn đã đăng ký" |
+  | P4 | student –watched→ v′ ←watched– s′ –watched→ v | "Người xem v′ cũng xem video này" |
+
+  P1–P3 dị thể, P4 chỉ hành vi → so fidelity hai nhóm = thêm góc nhìn cho RQ1.
+- **Correctness:** mọi cạnh của đường có thật trong graph lịch sử (kiểm bằng code + test). Báo cáo tỉ lệ gợi ý
+  có ≥ 1 đường mỗi loại.
+- **Fidelity (deletion test):** xóa TOÀN BỘ cạnh của đường, mỗi cạnh XÓA CẢ HAI CHIỀU (xuôi + rev_*; chỉ xóa
+  một chiều → tin vẫn đi qua chiều kia → fidelity bị đánh giá thấp sai), chạy lại encoder, đo:
+  Δscore = điểm trước − sau · Δrank (thứ hạng của v tụt bao nhiêu) · tỉ lệ v rơi khỏi top-5.
+  Chạy lại trên đồ thị con 2 bước quanh {student, v} — PHẢI cho điểm trùng chạy toàn graph (test chứng minh).
+- **Đối chứng (cục bộ, khó):** xóa cùng số cạnh, cùng loại quan hệ, lấy ngẫu nhiên trong vùng 2 bước của student
+  ∪ v (trừ cạnh của chính đường), 10 lần/đường. Đối chứng toàn graph bị loại: cạnh gần như luôn ngoài vùng ảnh
+  hưởng → thắng giả.
+- **Chọn đường để thử:** 3 đường NGẪU NHIÊN mỗi loại / gợi ý (không chọn đường "đẹp" trước → tránh thiên lệch);
+  task 4 mới xếp hạng đường theo Δscore đã đo.
+- **Tiêu chí "faithful" (chốt trước):** một đường faithful nếu Δscore > phân vị 90% Δscore của 10 đối chứng.
+  Báo cáo: % đường faithful theo loại (kỳ vọng ngẫu nhiên = 10%), median (Δscore đường − TB Δscore đối chứng)
+  + bootstrap CI. Chỉ gọi giải thích là "faithful" khi % faithful > 10% có ý nghĩa thống kê.
+- **Sanity (task 6):** lặp lại với model CHƯA train — nếu % faithful tương đương model đã train → phương pháp
+  không phân biệt được, không dùng làm bằng chứng (Adebayo et al., NeurIPS 2018).
+- **Dự đoán trước (để không "hợp lý hóa" sau):** student aggregate = trung bình lịch sử → xóa MỘT đường có thể
+  chỉ đổi điểm ít; nếu % faithful thấp, kết luận là "giải thích một đường có fidelity thấp với model aggregate",
+  không đổi tiêu chí.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
