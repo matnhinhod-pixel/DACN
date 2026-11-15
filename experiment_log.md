@@ -17,12 +17,12 @@
 | 2026-11-14 | rgcn_dp1 | tuning: mốc (hn 0.2), chỉ đổi `model.dropout=0.1` · test = mean 3 seed | 42,1,2 | 0.0377 | 0.0335 | 0.0995 | KHÔNG GIỮ: val R@10 0,1002±0,0039 vs 0,0982 (+0,002, thắng 1/3: −0,001/−0,003/+0,010) → nhiễu. Test R@10 0,0731 |
 | 2026-11-14 | rgcn_dp5 | tuning: mốc (hn 0.2), chỉ đổi `model.dropout=0.5` · test = mean 3 seed | 42,1,2 | 0.0332 | 0.0289 | 0.0860 | KHÔNG GIỮ: val R@10 0,1020±0,005 vs 0,0982 (+0,004, thắng 2/3: −0,006/+0,002/+0,015) → trong 1 std, không đồng đều. Test R@10 0,0678 |
 | 2026-11-14 | gcn_homogeneous | ĐỐI CHỨNG RQ2: cấu hình chốt, chỉ đổi `model.homogeneous=true` (1 quan hệ) · test = mean 3 seed | 42,1,2 | 0.0150 | 0.0143 | 0.0468 | R-GCN THẮNG RÕ: val R@10 0,0445±0,0068 vs 0,0982±0,005 (thua 3/3); test R@10 0,0336±0,007 vs 0,0690±0,010. Paired bootstrap test (TB 3 seed theo user): R-GCN − GCN = +0,035 [0,026–0,046] |
-| 2026-11-15 | rgcn_sv | ĐỐI CHỨNG RQ1: cấu hình chốt, chỉ đổi `model.relations=[watched]` (2 quan hệ: watched + rev) · epochs trần 100 · test = mean 3 seed | 42,1,2 | 0.0163 | 0.0146 | 0.0464 | R-GCN ĐẦY ĐỦ THẮNG RÕ: val R@10 0,0503±0,0097 vs 0,0982 (thua 3/3); test R@10 0,0306±0,009 vs 0,0690±0,010. Paired bootstrap test: +0,038 [0,029–0,048]. User chỉ có GT cold-item (12): 0,000 vs 0,028 |
-| 2026-11-15 | lightgcn | cấu hình chung (wd 1e-4), CHUNG trainer (BPR, hn 0.2, early stop) · test = mean 3 seed | 42,1,2 | 0.0133 | 0.0120 | 0.0392 | YẾU BẤT THƯỜNG: val R@10 0,0515±0,0026; loss đứng 0,41 từ ep ~12 (R-GCN 0,13) → nghi weight_decay |
-| 2026-11-15 | lightgcn_wd0 | như trên, chỉ đổi `train.weight_decay=0` · test = mean 3 seed | 42,1,2 | 0.0258 | 0.0222 | 0.0674 | val R@10 0,1031±0,0044 (×2!) ≈ R-GCN; test R@10 0,0542±0,0026 |
-| 2026-11-15 | rgcn_wd0 | cấu hình chốt, chỉ đổi `train.weight_decay=0` (công bằng: tune cùng biến) · test = mean 3 seed | 42,1,2 | 0.0372 | 0.0315 | 0.0920 | val R@10 0,1022±0,0021 vs 0,0982 (thắng 3/3, +0,004); test R@10 0,0745±0,011 → CHỐT wd 0 cho MỌI GNN (phương án A) |
-| 2026-11-15 | gcn_homogeneous_wd0 | ĐỐI CHỨNG RQ2 chạy lại với cấu hình chốt mới (wd 0) · test = mean 3 seed | 42,1,2 | 0.0168 | 0.0148 | 0.0464 | val 0,0538±0,010 vs R-GCN 0,1022; test 0,0345±0,006 vs 0,0745. Paired test R-GCN − GCN: +0,040 [0,030–0,050] → RQ2 GIỮ |
-| 2026-11-15 | rgcn_sv_wd0 | ĐỐI CHỨNG RQ1 chạy lại với wd 0 (`relations=[watched]`) · test = mean 3 seed | 42,1,2 | 0.0206 | 0.0177 | 0.0535 | val 0,0651±0,003; test 0,0430±0,008. Paired test R-GCN − chỉ S–V: +0,032 [0,023–0,041] → RQ1 GIỮ |
+| 2026-11-14 | rgcn_sv | ĐỐI CHỨNG RQ1: cấu hình chốt, chỉ đổi `model.relations=[watched]` (2 quan hệ: watched + rev) · epochs trần 100 · test = mean 3 seed | 42,1,2 | 0.0163 | 0.0146 | 0.0464 | R-GCN ĐẦY ĐỦ THẮNG RÕ: val R@10 0,0503±0,0097 vs 0,0982 (thua 3/3); test R@10 0,0306±0,009 vs 0,0690±0,010. Paired bootstrap test: +0,038 [0,029–0,048]. User chỉ có GT cold-item (12): 0,000 vs 0,028 |
+| 2026-11-14 | lightgcn | cấu hình chung (wd 1e-4), CHUNG trainer (BPR, hn 0.2, early stop) · test = mean 3 seed | 42,1,2 | 0.0133 | 0.0120 | 0.0392 | YẾU BẤT THƯỜNG: val R@10 0,0515±0,0026; loss đứng 0,41 từ ep ~12 (R-GCN 0,13) → nghi weight_decay |
+| 2026-11-14 | lightgcn_wd0 | như trên, chỉ đổi `train.weight_decay=0` · test = mean 3 seed | 42,1,2 | 0.0258 | 0.0222 | 0.0674 | val R@10 0,1031±0,0044 (×2!) ≈ R-GCN; test R@10 0,0542±0,0026 |
+| 2026-11-14 | rgcn_wd0 | cấu hình chốt, chỉ đổi `train.weight_decay=0` (công bằng: tune cùng biến) · test = mean 3 seed | 42,1,2 | 0.0372 | 0.0315 | 0.0920 | val R@10 0,1022±0,0021 vs 0,0982 (thắng 3/3, +0,004); test R@10 0,0745±0,011 → CHỐT wd 0 cho MỌI GNN (phương án A) |
+| 2026-11-14 | gcn_homogeneous_wd0 | ĐỐI CHỨNG RQ2 chạy lại với cấu hình chốt mới (wd 0) · test = mean 3 seed | 42,1,2 | 0.0168 | 0.0148 | 0.0464 | val 0,0538±0,010 vs R-GCN 0,1022; test 0,0345±0,006 vs 0,0745. Paired test R-GCN − GCN: +0,040 [0,030–0,050] → RQ2 GIỮ |
+| 2026-11-14 | rgcn_sv_wd0 | ĐỐI CHỨNG RQ1 chạy lại với wd 0 (`relations=[watched]`) · test = mean 3 seed | 42,1,2 | 0.0206 | 0.0177 | 0.0535 | val 0,0651±0,003; test 0,0430±0,008. Paired test R-GCN − chỉ S–V: +0,032 [0,023–0,041] → RQ1 GIỮ |
 | 2026-11-14 | content_based | test · pool global · warm · TF-IDF concept (covers lọc ≤100), cosine, phá hòa 1e-6×pop | — | 0.0250 | 0.0256 | 0.0832 | R@10=0,0466 [0,036–0,058]: ~6× popularity, < R-GCN (0,069), ≪ course-order. Pool khóa đăng ký: 0,0677. Lịch sử >20 video: val 0,023 > R-GCN 0,006. Xác định, không cần seed |
 | 2026-11-14 | rgcn_rk5 | mốc (hn 0.2), chỉ đổi `model.recent_k=5` · test = mean 3 seed | 42,1,2 | 0.0227 | 0.0223 | 0.0706 | KHÔNG GIỮ: val R@10 0,0820±0,0032 vs 0,0982±0,005 (thua 3/3). Test R@10 0,0510 |
 | 2026-11-14 | rgcn_rk10 | mốc (hn 0.2), chỉ đổi `model.recent_k=10` · test = mean 3 seed | 42,1,2 | 0.0304 | 0.0258 | 0.0781 | KHÔNG GIỮ: val R@10 0,0929±0,0046 (thua 3/3). Test R@10 0,0613. Nhưng user lịch sử >20: 0,013 → 0,028 (K=10) / 0,039 (K=5) |
@@ -86,17 +86,17 @@
   >20: 0,013 vs 0,022 — nhóm duy nhất GCN hơn). Cơ chế (giả thuyết): aggr mean gộp chung mọi hàng xóm
   của video — ~17 concept/video vs vài người xem → tín hiệu hành vi bị concept "nhấn chìm"; R-GCN lấy
   trung bình RIÊNG từng quan hệ rồi cộng bằng W_r riêng → giữ được tín hiệu người xem. Cần ≥5 seed (W05 #8).
-- **2026-11-15 — Trần epochs 50 → 100.** R-GCN chỉ student–video (graph nhỏ, học chậm) chạm trần 50 cả 3
+- **2026-11-14 — Trần epochs 50 → 100.** R-GCN chỉ student–video (graph nhỏ, học chậm) chạm trần 50 cả 3
   seed (best ep 41/47/44). Nâng trần trong YAML; mọi run trước dừng sớm < 50 → không đổi. Chạy lại: chỉ
   seed 1 thay đổi (0,0418 → 0,0558, best ep 80); seed 42/2 tự dừng ở ep 51/54 → trùng số cũ.
-- **2026-11-15 — RQ1 (sơ bộ, 3 seed): concept + course CÓ ÍCH.** R-GCN đầy đủ (8 quan hệ) test R@10 0,069
+- **2026-11-14 — RQ1 (sơ bộ, 3 seed): concept + course CÓ ÍCH.** R-GCN đầy đủ (8 quan hệ) test R@10 0,069
   vs chỉ student–video 0,031; paired CI [0,029–0,048]. Theo nhóm GT (test): user GT toàn video đã có người
   xem (791) 0,070 vs 0,032 → lợi ích KHÔNG chỉ do cold-start; user có GT cold-item (50) 0,05 vs 0,005 —
   không có nội dung thì video chưa ai xem gần như không thể được gợi ý. Thắng ở mọi nhóm n_history.
   **Kết hợp với RQ2:** chỉ student–video (0,031) ≈ GCN homogeneous trên graph đầy đủ (0,034) → thêm concept
   /course mà GỘP CHUNG quan hệ thì gần như không được gì; lợi ích heterogeneity chỉ hiện ra khi mô hình
   hóa từng quan hệ riêng. Cần 5 seed để chốt.
-- **2026-11-15 — LightGCN lộ lỗ hổng tuning: weight_decay.** LightGCN với cấu hình đã tune cho R-GCN chỉ đạt
+- **2026-11-14 — LightGCN lộ lỗ hổng tuning: weight_decay.** LightGCN với cấu hình đã tune cho R-GCN chỉ đạt
   val 0,052 — loss kẹt 0,41. Nguyên nhân: Adam `weight_decay` (L2 ghép vào gradient) kéo MỌI embedding về 0
   mỗi bước, kể cả node không có trong lô; LightGCN toàn embedding ID nên bị nặng (bài gốc chỉ phạt L2
   embedding trong lô). wd=0 → val 0,103 (×2). Công bằng → thử cùng biến cho R-GCN: 0,098 → 0,102 (3/3).
@@ -105,7 +105,7 @@
   R-GCN mà không tune baseline đã suýt cho kết luận sai (R-GCN ×2 LightGCN).
   Quan sát chưa kiểm: val LightGCN ≈ R-GCN nhưng test LightGCN thấp hơn rõ (0,054 vs 0,075) — giả thuyết:
   lịch sử test có thêm cạnh val → nhiều video mà E⁽⁰⁾ ID chưa từng được train (transductive). Kiểm ở bước 10.
-- **2026-11-15 — Kết quả với cấu hình chốt MỚI (wd 0), 3 seed, test R@10 pool global:**
+- **2026-11-14 — Kết quả với cấu hình chốt MỚI (wd 0), 3 seed, test R@10 pool global:**
   R-GCN 0,0745 · LightGCN 0,0542 · chỉ student–video 0,0430 · GCN homogeneous 0,0345 (Course-order 0,1992).
   Paired bootstrap R-GCN − X: homogeneous +0,040 [0,030–0,050] · chỉ S–V +0,032 [0,023–0,041] ·
   LightGCN +0,020 [0,011–0,030]. RQ1, RQ2 giữ nguyên kết luận. Mới: trên VAL, LightGCN (ID) 0,103 ≫

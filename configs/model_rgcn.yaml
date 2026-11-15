@@ -27,11 +27,11 @@ model:
   recent_k: null
 
 train:
-  # Trần; thực tế dừng bằng early stopping. Nâng 50 → 100 (2026-11-15): R-GCN chỉ student–video chạm
+  # Trần; thực tế dừng bằng early stopping. Nâng 50 → 100 (2026-11-14): R-GCN chỉ student–video chạm
   # trần 50 cả 3 seed. Mọi run trước đều dừng sớm < 50 → kết quả cũ KHÔNG đổi.
   epochs: 100
   lr: 0.005
-  # Đổi 1e-4 → 0 (2026-11-15, chốt với sinh viên): Adam weight_decay kéo MỌI embedding về 0 mỗi bước
+  # Đổi 1e-4 → 0 (2026-11-14, chốt với sinh viên): Adam weight_decay kéo MỌI embedding về 0 mỗi bước
   # → LightGCN (embedding ID) val 0,052 → 0,103; R-GCN 0,098 → 0,102 (3/3 seed). Dùng CHUNG cho mọi GNN.
   weight_decay: 0.0
   loss: bpr              # bpr | bce

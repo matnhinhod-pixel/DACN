@@ -116,7 +116,7 @@ homogeneous (GCN trên cùng graph coi là đồng nhất — tách lợi ích h
 - **Tuning nhẹ (2026-11-14):** lr {0,001; 0,01} và dropout {0,1; 0,5}, mỗi giá trị 3 seed, chọn theo val —
   không giá trị nào thắng rõ (val 0,095–0,102, mốc 0,0982±0,005) → R-GCN không nhạy siêu tham số; khoảng
   cách với Course-order nằm ở cách biểu diễn.
-- **weight_decay (2026-11-15, phát hiện nhờ LightGCN):** Adam weight_decay 1e-4 kéo mọi embedding về 0 mỗi
+- **weight_decay (2026-11-14, phát hiện nhờ LightGCN):** Adam weight_decay 1e-4 kéo mọi embedding về 0 mỗi
   bước → LightGCN (embedding ID) chỉ đạt val 0,052, wd 0 → 0,103. Tune cùng biến cho R-GCN (công bằng):
   0,098 → 0,102 (3/3 seed). **Chốt wd 0 cho MỌI GNN** (một quy trình train chung).
 - **Cấu hình chốt (dùng cho mọi GNN và mọi đối chứng):** h64, 2 lớp, dropout 0,3, lr 0,005, weight_decay 0,

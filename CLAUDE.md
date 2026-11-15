@@ -158,7 +158,7 @@ LightGCN, + GCN homogeneous làm đối chứng.
   tuning lr/dropout trong nhiễu → **cấu hình CHỐT** (h64, 2 lớp, dropout 0.3, lr 0.005, hard_neg 0.2) ·
   `content_based.py` xong (test R@10 0,0466) · **RQ2 sơ bộ: R-GCN 0,069 vs GCN homogeneous 0,034**,
   paired bootstrap +0,035 [0,026–0,046]. Tests **45 pass**.
-- **W05 (2026-11-15):** `model.relations` (RQ1: `[watched]` → test 0,043) · `lightgcn.py` xong (chung Trainer,
+- **W05 (2026-11-14):** `model.relations` (RQ1: `[watched]` → test 0,043) · `lightgcn.py` xong (chung Trainer,
   test đối chiếu PyG) · **weight_decay 1e-4 → 0 cho MỌI GNN** (LightGCN val 0,052 → 0,103; R-GCN 0,098 → 0,102)
   · trần epochs 50 → 100. Test R@10 (3 seed): R-GCN 0,0745 · LightGCN 0,054 · chỉ S–V 0,043 · homogeneous
   0,035. Bảng đầy đủ: `docs/methodology.md`. Tests **48 pass**.

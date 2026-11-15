@@ -13,7 +13,7 @@
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-13):** W04 ĐẠT cổng go/no-go → W05 (hoàn thiện L1)
 - **Việc đang làm dở:** R-GCN prototype xong (thua Course-order) → tiếp: cải thiện từng biến + đối chứng
-- **Cuối ngày 2026-11-15:** W05 xong 8/10 — RQ1 (chỉ S–V 0,043) + LightGCN (0,054) xong; LightGCN lộ
+- **Cuối ngày 2026-11-14:** W05 xong 8/10 — RQ1 (chỉ S–V 0,043) + LightGCN (0,054) xong; LightGCN lộ
   lỗi weight_decay → **chốt wd 0 cho mọi GNN**, đối chứng chạy lại. Test R@10 (3 seed): R-GCN 0,0745 ·
   LightGCN 0,054 · chỉ S–V 0,043 · homogeneous 0,035 · Course-order 0,199. **Ngày mai:** bước 8 (5 seed mọi
   model, chạy nền ~1,5 h) → 9 bảng L1 → 10 phân tích RQ (gồm vì sao LightGCN val ≈ R-GCN mà test thấp hơn).
@@ -101,7 +101,7 @@
 
 ### W05 — Hoàn thiện L1
 - [x] Content-based baseline → test R@10 0,0466 (2026-11-14)
-- [x] LightGCN baseline → test R@10 0,0542 (wd 0; lộ lỗi weight_decay → đổi wd 0 cho mọi GNN) (2026-11-15)
+- [x] LightGCN baseline → test R@10 0,0542 (wd 0; lộ lỗi weight_decay → đổi wd 0 cho mọi GNN) (2026-11-14)
 - [x] **Đối chứng homogeneous** (GCN trên cùng graph coi là đồng nhất) → 0,034 vs R-GCN 0,069 (3 seed)
 - [x] Tuning R-GCN — hard negative 0,2 ✅ · next_in_course ❌ · recent_k ❌ · lr/dropout trong nhiễu → CHỐT
 - [ ] Khóa bảng số L1 (mean±std, ≥3 seeds)
