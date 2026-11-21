@@ -19,6 +19,7 @@ cạnh ngược cho mọi quan hệ) — verify_path đòi CẢ HAI chiều tồ
 
 from __future__ import annotations
 
+import json
 import random
 import sys
 from collections import defaultdict
@@ -308,6 +309,15 @@ def fidelity_of_path(fid: Fidelity, path: Path, n_controls: int, rng: random.Ran
 # ---------------------------------------------------------------------------------------------------
 # CLI: python src/eval/explain.py  → correctness trên top-K gợi ý thật (tham số: model_rgcn.yaml → explain)
 # ---------------------------------------------------------------------------------------------------
+def untrained_like(model, train_graph, seed: int):
+    """Sanity check (Adebayo et al. 2018): CÙNG kiến trúc/config, trọng số KHỞI TẠO NGẪU NHIÊN (không nạp)."""
+    m = type(model)(model.config)
+    torch.manual_seed(seed)
+    m.build(train_graph)
+    m.encoder.eval()
+    return m
+
+
 def load_explain_setup(root):
     """Nạp split, model được giải thích, chọn user mẫu + top-K gợi ý (cùng cách xếp hạng evaluate.py)."""
     import yaml
@@ -329,10 +339,28 @@ def load_explain_setup(root):
     return cfg, ex, sp, g, model, recs
 
 
+def same_sig(df, sig: dict) -> bool:
+    """Chữ ký cấu hình trong file kết quả khớp lần chạy hiện tại? Khóa mới thêm sau (vd 'untrained') mà
+    file cũ thiếu → coi là giá trị mặc định False (file ghi trước khi có khóa đó)."""
+    old = {**{k: False for k in sig}, **json.loads(df["sig"].iloc[0])}
+    return old == sig
+
+
 def binom_sf(k: int, n: int, p: float) -> float:
-    """P(X ≥ k), X ~ Binomial(n, p) — kiểm % faithful có vượt mức ngẫu nhiên p không (không cần scipy)."""
-    from math import comb
-    return float(sum(comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k, n + 1)))
+    """P(X ≥ k), X ~ Binomial(n, p) — kiểm % faithful có vượt mức ngẫu nhiên p không (không cần scipy).
+
+    Tính trong KHÔNG GIAN LOG (lgamma + log-sum-exp): comb(n, i) với n ~ 4.000 vượt giới hạn float
+    (lỗi OverflowError ở lần chạy đầy đủ 2026-11-21 — smoke-test ~100 đường không lộ).
+    """
+    from math import exp, lgamma, log
+    if k <= 0:
+        return 1.0
+    if k > n:
+        return 0.0
+    lp, lq = log(p), log(1 - p)
+    terms = [lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1) + i * lp + (n - i) * lq for i in range(k, n + 1)]
+    m = max(terms)
+    return float(min(1.0, exp(m) * sum(exp(t - m) for t in terms)))
 
 
 def summarize_fidelity(df, q: float, top_k: int, seed: int, ctrl: str = "ctrl") -> "pd.DataFrame":  # noqa: F821
@@ -366,6 +394,38 @@ def summarize_fidelity(df, q: float, top_k: int, seed: int, ctrl: str = "ctrl") 
     return pd.DataFrame(rows)
 
 
+def compare_with_sanity(a, b, q: float, seed: int) -> "pd.DataFrame":  # noqa: F821
+    """% faithful của model đã train (a) vs chưa train (b) trên CÙNG đường; bootstrap theo gợi ý."""
+    import numpy as np
+    import pandas as pd
+
+    assert (a[["user", "video", "kind"]].to_numpy() == b[["user", "video", "kind"]].to_numpy()).all(), \
+        "hai file không cùng đường — không ghép cặp được"
+    rng = np.random.default_rng(seed)
+
+    def faithful(d, col, ncol):
+        thr = d[col].map(lambda c: float(np.quantile(c, q)) if len(c) else np.nan)
+        return (d.delta > thr).astype(float).where(d[ncol] > 0)
+
+    rows = []
+    for col, ncol, name in [("ctrl_deltas", "n_ctrl", "CHÍNH"), ("strict_deltas", "n_strict", "CHẶT")]:
+        fa, fb = faithful(a, col, ncol), faithful(b, col, ncol)
+        m = fa.notna() & fb.notna()
+        d = pd.DataFrame({"rec": a.user.astype(str) + "_" + a.video.astype(str), "kind": a.kind,
+                          "fa": fa, "fb": fb})[m]
+        d["diff"] = d.fa - d.fb
+        for kind, gk in [*d.groupby("kind"), ("TẤT CẢ", d)]:
+            per = gk.groupby("rec")["diff"].agg(["sum", "count"])
+            S, C = per["sum"].to_numpy(), per["count"].to_numpy()
+            idx = rng.integers(0, len(S), size=(2000, len(S)))
+            bs = S[idx].sum(axis=1) / C[idx].sum(axis=1)
+            rows.append({"đối chứng": name, "loại đường": kind, "số đường": len(gk),
+                         "% faithful ĐÃ train": gk.fa.mean(), "% faithful CHƯA train": gk.fb.mean(),
+                         "chênh": gk["diff"].mean(), "CI95 thấp": np.percentile(bs, 2.5),
+                         "CI95 cao": np.percentile(bs, 97.5)})
+    return pd.DataFrame(rows)
+
+
 def main():
     import argparse
     import time
@@ -378,7 +438,26 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="chỉ chạy N gợi ý đầu (smoke-test)")
     ap.add_argument("--no-rank", action="store_true", help="bỏ Δrank (chạy toàn graph, chậm)")
     ap.add_argument("--skip-fidelity", action="store_true", help="chỉ correctness")
+    ap.add_argument("--tag", default="", help="hậu tố file kết quả, vd '_untrained'")
+    ap.add_argument("--untrained", action="store_true",
+                    help="sanity check: GIỮ gợi ý/đường của model đã train, CHẤM bằng model chưa train")
+    ap.add_argument("--save-every", type=int, default=250, help="lưu tạm sau mỗi N đường")
+    ap.add_argument("--stop-after", type=int, default=None, help="(kiểm thử) dừng sau N đường như bị ngắt")
+    ap.add_argument("--compare", action="store_true",
+                    help="so % faithful model đã train vs CHƯA train trên CÙNG đường (cần cả hai parquet)")
     args = ap.parse_args()
+    if args.compare:
+        import yaml
+        ex = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))["explain"]
+        a = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity.parquet")
+        b = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity_untrained.parquet")
+        t = compare_with_sanity(a, b, float(ex["faithful_quantile"]), int(ex["seed"]))
+        md = ("# Sanity check W06 — model ĐÃ train vs CHƯA train (Adebayo et al. 2018), CÙNG đường/đối chứng\n\n"
+              "% faithful = Δscore > phân vị 90% đối chứng. Chênh = train − chưa train, ghép cặp theo đường; CI 95% "
+              "bootstrap theo GỢI Ý (các đường của một gợi ý không độc lập).\n\n" + md_table(t) + "\n")
+        (ROOT / "artifacts" / "explain_W06_sanity.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
     torch.set_num_threads(1)
     cfg, ex, sp, g, model, recs = load_explain_setup(ROOT)
     recs = recs[:args.limit] if args.limit else recs
@@ -410,27 +489,63 @@ def main():
     if args.skip_fidelity:
         return
 
-    # ---- FIDELITY (deletion test) ----
-    fid = Fidelity(model, g)
-    rng = random.Random(int(ex["seed"]))
-    base = {}
-    rows, t0 = [], time.time()
-    for j, (i, p) in enumerate(chosen):
+    # ---- FIDELITY (deletion test) — lưu dần + chạy tiếp được ----
+    # Mỗi đường có RNG RIÊNG (seed chung, chỉ số đường) → chạy tiếp sau khi ngắt cho kết quả Y HỆT chạy một mạch.
+    out_pq = ROOT / "artifacts" / f"explain_fidelity{args.tag}.parquet"
+    part = ROOT / "artifacts" / f"explain_fidelity{args.tag}.partial.parquet"
+    sig = {"model_run": ex["model_run"], "n_paths": len(chosen), "limit": args.limit, "no_rank": args.no_rank,
+           "seed": int(ex["seed"]), "n_ctrl": int(ex["n_random_controls"]), "untrained": args.untrained}
+    if args.untrained:
+        # gợi ý + đường đã chọn ở trên (từ model ĐÃ train) giữ nguyên; chỉ đổi model dùng để chấm điểm
+        model = untrained_like(model, sp["graphs"]["train"], int(ex["seed"]))
+        print("  [sanity] chấm bằng R-GCN CHƯA train (cùng kiến trúc, khởi tạo seed "
+              f"{ex['seed']}) trên CÙNG gợi ý/đường", flush=True)
+    rows, done_all = [], False
+    if out_pq.exists():
+        old = pd.read_parquet(out_pq)
+        if len(old) == len(chosen) and same_sig(old, sig):
+            rows, done_all = old.drop(columns=["sig"]).to_dict("records"), True
+            print(f"  [đã có] {out_pq.name} đủ {len(rows)} đường, khớp cấu hình → chỉ tổng hợp lại", flush=True)
+    if not done_all and part.exists():
+        old = pd.read_parquet(part)
+        if len(old) and same_sig(old, sig):
+            rows = old.drop(columns=["sig"]).to_dict("records")
+            print(f"  [chạy tiếp] đã có {len(rows)}/{len(chosen)} đường trong {part.name}", flush=True)
+        else:
+            print(f"  [bỏ] {part.name} không khớp cấu hình hiện tại → chạy lại từ đầu", flush=True)
+
+    def save(rs, path):
+        d = pd.DataFrame(rs)
+        d["sig"] = json.dumps(sig, sort_keys=True)
+        d.to_parquet(path, index=False)
+
+    fid = None if done_all else Fidelity(model, g)
+    base, t0, start = {}, time.time(), len(rows)
+    for j in range(start, len(chosen)):
+        i, p = chosen[j]
         s, v, pos = recs[i]
         if (s, v) not in base:
             base[(s, v)] = fid.score(s, v)
+        rng = random.Random(int(ex["seed"]) * 1_000_003 + j)
         row = fidelity_of_path(fid, p, int(ex["n_random_controls"]), rng, base[(s, v)], with_rank=not args.no_rank)
         row["rank_before"] = pos
         rows.append(row)
-        if (j + 1) % 250 == 0:
-            el = time.time() - t0
-            print(f"  fidelity {j + 1}/{len(chosen)} · {el:.0f}s · còn ~{el / (j + 1) * (len(chosen) - j - 1):.0f}s",
-                  flush=True)
+        if args.stop_after and j + 1 >= args.stop_after:
+            print(f"  [kiểm thử] dừng ở {j + 1} như bị ngắt", flush=True)
+            return
+        if (j + 1) % args.save_every == 0:
+            save(rows, part)
+            el, done = time.time() - t0, j + 1 - start
+            print(f"  fidelity {j + 1}/{len(chosen)} · {el:.0f}s · còn ~{el / done * (len(chosen) - j - 1):.0f}s"
+                  " · đã lưu", flush=True)
+    if not done_all:
+        save(rows, out_pq)
+        part.unlink(missing_ok=True)
     df = pd.DataFrame(rows)
-    df.to_parquet(ROOT / "artifacts" / "explain_fidelity.parquet", index=False)
     q, k, sd = float(ex["faithful_quantile"]), int(ex["top_k"]), int(ex["seed"])
     summ, strict = summarize_fidelity(df, q, k, sd), summarize_fidelity(df, q, k, sd, ctrl="strict")
-    md = (f"# Fidelity W06 — tự sinh bởi `src/eval/explain.py`\n\n"
+    md = (f"# Fidelity W06{args.tag} — tự sinh bởi `src/eval/explain.py`"
+          + (" · SANITY: model CHƯA train" if args.untrained else "") + "\n\n"
           f"Model `{ex['model_run']}` · {ex['phase']} · {len(recs)} gợi ý · {len(df)} đường (≤ "
           f"{ex['paths_per_type']} ngẫu nhiên/loại/gợi ý) · {ex['n_random_controls']} đối chứng cục bộ/đường.\n"
           f"Faithful = Δscore > phân vị {ex['faithful_quantile']:.0%} Δscore đối chứng (ngẫu nhiên ⇒ "
@@ -439,7 +554,7 @@ def main():
           + md_table(summ)
           + "\n\n## Đối chứng CHẶT (khớp vị trí, thêm sau smoke-test): cạnh chạm student/video ← cạnh cùng loại "
             "khác của CHÍNH student/video đó\n\n" + md_table(strict) + "\n")
-    (ROOT / "artifacts" / "explain_W06.md").write_text(md, encoding="utf-8")
+    (ROOT / "artifacts" / f"explain_W06{args.tag}.md").write_text(md, encoding="utf-8")
     print("\n" + md + f"\n({time.time() - t0:.0f}s)")
 
 

@@ -109,7 +109,8 @@
 ### W06 — Chiều sâu L2: Explainability
 - [x] Thiết kế giải thích (P1–P4, tiêu chí faithful chốt trước) → docs/methodology.md (2026-11-15)
 - [x] Path explanation (correctness: đường có thật trong graph LỊCH SỬ) → 4.213 đường, sai 0; 95,8% gợi ý có đường
-- [ ] Fidelity test (xóa cạnh → điểm tụt bao nhiêu)
+- [x] Fidelity test (xóa cạnh → điểm tụt bao nhiêu) → 63% faithful (chính) / 34% (chặt) (2026-11-21)
+- [x] Sanity check model CHƯA train → 43% / 27% → phần do học được: +20,6 / +6,5 điểm % (partial fidelity)
 - [ ] Mỗi gợi ý có path + điểm fidelity
 - [ ] Tự hỏi: L1+L2 đã vững chưa? → nếu có + còn ≥1.5 tuần, đặt gạch L3
 

@@ -257,3 +257,20 @@ def test_matched_controls_replace_anchor_edges_with_same_endpoint():
         assert src(fwd[0]) == S                   # cạnh 1 vẫn xuất phát từ CHÍNH student
         assert dst(fwd[2]) == V                   # cạnh 3 vẫn đi vào CHÍNH video
         fid.keep_mask(keys)
+
+
+def test_untrained_like_same_architecture_different_weights():
+    """Sanity check (Adebayo 2018): cùng kiến trúc + quan hệ, trọng số khởi tạo lại (không copy model gốc)."""
+    from src.eval.explain import untrained_like
+
+    g = toy_graph()
+    m = toy_model(g)
+    with torch.no_grad():
+        for p in m.encoder.parameters():
+            p.add_(1.0)                       # "model đã train" giả: lệch hẳn khỏi khởi tạo
+    u = untrained_like(m, g, seed=0)
+    assert u.edge_types == m.edge_types and u is not m
+    sa, sb = m.encoder.state_dict(), u.encoder.state_dict()
+    assert sa.keys() == sb.keys() and all(sa[k].shape == sb[k].shape for k in sa)
+    assert any(not torch.allclose(sa[k], sb[k]) for k in sa)
+    assert not u.encoder.training

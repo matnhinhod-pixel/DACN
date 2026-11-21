@@ -257,6 +257,34 @@ Tham số: `configs/model_rgcn.yaml → explain`. Code: `src/eval/explain.py`.
   P2 rất nhiều → chọn ngẫu nhiên 3 đường là cần thiết. 21 gợi ý (4,2%) không có đường ≤ 3 bước nào → model
   gợi ý qua tín hiệu xa hơn (embedding học được); giải thích bằng đường KHÔNG phủ được các gợi ý này.
 
+### Kết quả fidelity + sanity check (W06 task 3 + 6, 2026-11-21)
+`make -f tasks.mk explain` (+ `--untrained --no-rank --tag _untrained`, + `--compare`) → `artifacts/explain_W06*.md`.
+500 gợi ý · 4.213 đường · 10 đối chứng chính + 10 đối chứng chặt mỗi đường · R-GCN `rgcn_wd0_s42`.
+
+| % faithful (Δscore > phân vị 90% đối chứng) | Đã train | **Chưa train** (sanity) | Chênh [CI 95%, bootstrap theo gợi ý] |
+|---|---|---|---|
+| Đối chứng CHÍNH — tất cả | 63,3% | **42,6%** | **+20,6 điểm %** [18,1–23,2] |
+| · P1 concept / P2 cùng khóa | 61,9% / 56,9% | 45,8% / 34,9% | +16,1 / +22,0 |
+| · P3 đăng ký / P4 cộng tác | 70,9% / 67,4% | 47,7% / 46,0% | +23,3 / +21,4 |
+| Đối chứng CHẶT (khớp vị trí) — tất cả | 33,6% | **27,1%** | **+6,5 điểm %** [4,2–8,8] |
+
+Xóa MỘT đường → gợi ý rơi khỏi top-5 ở 31% trường hợp (median Δrank 0).
+
+**Đọc kết quả (đúng tiêu chí đã chốt trước + sanity check cũng đã chốt trước):**
+1. Theo tiêu chí chốt trước, % faithful 63% ≫ 10% (p ≈ 0) → "đạt". NHƯNG sanity check cho thấy **mức 10% là
+   ngưỡng so sánh SAI**: model CHƯA train đã đạt 43% — vì đối chứng cục bộ gần như không đổi điểm (mean trên nhiều
+   hàng xóm), nên bất kỳ đường nào chạm thẳng student/video cũng "thắng" nhờ VỊ TRÍ/cấu trúc graph.
+2. Phần thật sự đến từ điều model ĐÃ HỌC = chênh với model chưa train: **+20,6 điểm %** (đối chứng chính), CI không
+   chứa 0 → giải thích có phản ánh cơ chế học được, có ý nghĩa thống kê, ở MỌI loại đường.
+3. Với đối chứng chặt (loại bỏ lợi thế vị trí), chênh chỉ còn **+6,5 điểm %** — có ý nghĩa nhưng NHỎ.
+4. **Kết luận trung thực:** giải thích bằng một đường có **fidelity một phần (partial fidelity)**: vượt model ngẫu
+   nhiên có ý nghĩa, nhưng phần lớn hiệu ứng xóa cạnh đến từ cấu trúc graph và vị trí cạnh, không phải từ lập luận
+   riêng của model. KHÔNG gọi là "faithful" không điều kiện. Khớp dự đoán trước: student aggregate = trung bình
+   lịch sử → một đường chỉ là một phần nhỏ của lý do.
+5. P3 (khóa đã đăng ký) có % faithful cao nhất ở cả hai đối chứng → ứng viên tốt nhất cho câu giải thích ở demo.
+- Lỗi phát hiện khi chạy đầy đủ (đã sửa, không đổi số đo): `binom_sf` tràn số với n ≈ 4.000 → tính trong không gian
+  log; chữ ký cấu hình của file cũ thiếu khóa `untrained` → coi là False. Dữ liệu đo được lưu trước bước tổng hợp.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
 - **Một học kỳ** (thu 2020, 3 tháng) → kết luận không tự động tổng quát sang học kỳ khác.

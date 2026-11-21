@@ -123,6 +123,13 @@
 - **2026-11-15 — W06 task 1–2: thiết kế + correctness.** Thiết kế chốt TRƯỚC khi có số (methodology.md). Correctness
   trên 500 gợi ý R-GCN s42 (100 user × top-5, test): 4.213 đường thử, `verify_path` sai 0; 95,8% gợi ý có ≥ 1 đường
   (P1 74% · P2 94% · P3 84% · P4 93%); 4,2% gợi ý không có đường ≤ 3 bước. 9 giây.
+- **2026-11-21 — W06 task 3 + 6: fidelity + sanity check.** Chạy nền `nohup setsid` + lưu dần (lần 2026-11-15 bị
+  ngắt ở 30%, mất vì chưa lưu dần). 4.213 đường × (10 đối chứng chính + 10 chặt); ~70 phút; sanity (model chưa
+  train, cùng đường) chạy song song. % faithful: đã train 63,3% (chính) / 33,6% (chặt) · chưa train 42,6% / 27,1%
+  → chênh +20,6 [18,1–23,2] / +6,5 [4,2–8,8] điểm %. **Mức 10% (tiêu chí chốt trước) là ngưỡng sai — sanity check
+  lộ ra**; kết luận: partial fidelity. Xóa một đường → rơi khỏi top-5 31%. Lỗi khi tổng hợp: `binom_sf` tràn số
+  (n ≈ 4.000) → log-space; chữ ký file cũ thiếu khóa `untrained` → một lần chạy nhầm từ đầu, đã dừng sau ~5 phút
+  và xóa file tạm; số đo không đổi.
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.
