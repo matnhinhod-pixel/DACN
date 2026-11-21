@@ -394,6 +394,126 @@ def summarize_fidelity(df, q: float, top_k: int, seed: int, ctrl: str = "ctrl") 
     return pd.DataFrame(rows)
 
 
+# ---------------------------------------------------------------------------------------------------
+# Task 4 — đường giải thích TỐT NHẤT mỗi gợi ý (theo Δscore ĐÃ ĐO) + câu giải thích
+# ---------------------------------------------------------------------------------------------------
+TEMPLATES = {
+    "P1_concept": "Gợi ý «{v}» vì bạn đã xem «{vp}» — cùng concept «{c}».",
+    "P2_same_course": "Gợi ý «{v}» vì nó cùng khóa «{k}» với «{vp}» bạn đã xem.",
+    "P3_enrolled": "Gợi ý «{v}» vì nó thuộc khóa «{k}» bạn đã đăng ký.",
+    "P4_collaborative": "Gợi ý «{v}» vì người học khác cũng xem «{vp}» như bạn đã xem video này.",
+}
+
+
+def load_names(root) -> dict:
+    """Tên hiển thị theo index graph (tên gốc tiếng Trung — dịch để W07). Video: 2 tầng cuối của title_path."""
+    import pandas as pd
+
+    nd = root / "data/interim/nodes"
+    v = pd.read_parquet(nd / "video.parquet").sort_values("idx")
+
+    def short(tp, t):
+        parts = [p.strip() for p in str(tp).split("/") if p.strip()]
+        s = " / ".join(dict.fromkeys(parts[-2:])) if parts else str(t)
+        return s if len(s) <= 60 else s[:57] + "…"
+
+    return {"video": [short(a, b) for a, b in zip(v.title_path, v.title)],
+            "concept": pd.read_parquet(nd / "concept.parquet").sort_values("idx").concept_name.tolist(),
+            "course": pd.read_parquet(nd / "course.parquet").sort_values("idx").name.tolist()}
+
+
+def describe(path: Path, names: dict) -> str:
+    via = dict(path.via)
+    return TEMPLATES[path.kind].format(
+        v=names["video"][path.video], vp=names["video"][via["video"]] if "video" in via else "",
+        c=names["concept"][via["concept"]] if "concept" in via else "",
+        k=names["course"][via["course"]] if "course" in via else "")
+
+
+def best_paths(df, q: float) -> "pd.DataFrame":  # noqa: F821
+    """Mỗi gợi ý (user, video): đường có Δscore lớn nhất + nó có faithful (chính / chặt) không."""
+    import numpy as np
+
+    d = df.copy()
+    d["faithful"] = d.delta > d.ctrl_deltas.map(lambda c: float(np.quantile(c, q)) if len(c) else np.inf)
+    d["faithful_strict"] = d.delta > d.strict_deltas.map(lambda c: float(np.quantile(c, q)) if len(c) else np.inf)
+    d["has_strict"] = d.n_strict > 0
+    d["beat_main"] = [int((np.asarray(c) < x).sum()) for c, x in zip(d.ctrl_deltas, d.delta)]
+    d["beat_strict"] = [int((np.asarray(c) < x).sum()) for c, x in zip(d.strict_deltas, d.delta)]
+    return d.loc[d.groupby(["user", "video"]).delta.idxmax()].reset_index(drop=True)
+
+
+def best_summary(best_a, best_b, n_recs: int) -> "pd.DataFrame":  # noqa: F821
+    """Đường tốt nhất: model đã train vs chưa train (cùng cách chọn → trừ hiệu ứng chọn lọc)."""
+    import numpy as np
+    import pandas as pd
+
+    rows = []
+    for name, b in [("ĐÃ train", best_a), ("CHƯA train (sanity)", best_b)]:
+        s = b[b.has_strict]
+        row = {"model": name, "gợi ý có đường": f"{len(b)}/{n_recs}",
+               "% faithful (chính)": b.faithful.mean(), "% faithful (chặt)": s.faithful_strict.mean(),
+               **{f"loại = {k}": float((b.kind == k).mean()) for k in PATH_TYPES}}
+        if "rank_after" in b:  # Δscore > 0 nhưng thứ hạng KHÔNG tụt: đường đẩy cả nhóm video xuống, không riêng v
+            row["% Δscore>0 mà hạng không tụt"] = float(((b.delta > 0) & (b.rank_after <= b.rank_before)).mean())
+        rows.append(row)
+    # chênh ghép cặp theo gợi ý (cùng gợi ý, cùng cách chọn) + CI bootstrap
+    m = best_a.merge(best_b, on=["user", "video"], suffixes=("_a", "_b"))
+    rng = np.random.default_rng(42)
+    for col, label in [("faithful", "chính"), ("faithful_strict", "chặt")]:
+        mm = m if col == "faithful" else m[m.has_strict_a & m.has_strict_b]
+        d = (mm[col + "_a"].astype(float) - mm[col + "_b"].astype(float)).to_numpy()
+        bs = d[rng.integers(0, len(d), size=(2000, len(d)))].mean(axis=1)
+        rows.append({"model": f"CHÊNH (train − chưa train), {label}", "gợi ý có đường": f"{len(d)} cặp",
+                     f"% faithful ({label})": d.mean(),
+                     "CI95": f"[{np.percentile(bs, 2.5):.3f}; {np.percentile(bs, 97.5):.3f}]"})
+    return pd.DataFrame(rows).fillna("")
+
+
+def write_best(ex: dict, recs: list, chosen: list, md_table) -> None:
+    """Ghép kết quả fidelity với đường đã chọn (dựng lại, xác định theo seed) → artifacts/explain_examples_W06.md."""
+    import pandas as pd
+
+    q = float(ex["faithful_quantile"])
+    a = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity.parquet")
+    b = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity_untrained.parquet")
+    for d in (a, b):
+        assert len(d) == len(chosen) and all(
+            (r.user, r.video, r.kind) == (p.student, p.video, p.kind) for r, (_, p) in zip(d.itertuples(), chosen)), \
+            "kết quả fidelity không khớp danh sách đường dựng lại — cấu hình explain đã đổi?"
+    a["path"] = [p for _, p in chosen]
+    best_a, best_b = best_paths(a, q), best_paths(b, q)
+    names = load_names(ROOT)
+    summ = best_summary(best_a, best_b, len(recs))
+
+    # mọi gợi ý (kể cả gợi ý không có đường) theo thứ tự user → vị trí trong top-K
+    bmap = {(r.user, r.video): r for r in best_a.itertuples()}
+    lines = []
+    for s, v, pos in recs:
+        r = bmap.get((s, v))
+        head = f"- **user {s} · #{pos}** — "
+        if r is None:
+            lines.append(head + f"«{names['video'][v]}»: không có đường ≤ 3 bước → gợi ý dựa trên tín hiệu xa hơn, "
+                         "KHÔNG giải thích được bằng đường.")
+            continue
+        warn = "" if r.faithful and (r.faithful_strict or not r.has_strict) else " ⚠ độ tin cậy thấp"
+        strict = f"{r.beat_strict}/{len(r.strict_deltas)} đối chứng chặt" if r.has_strict else "không có đối chứng chặt"
+        lines.append(head + describe(r.path, names)
+                     + f"  \n  *Bằng chứng:* xóa đường này làm điểm giảm {r.delta:.3f} — lớn hơn {r.beat_main}/"
+                     f"{len(r.ctrl_deltas)} đối chứng chính, {strict}; thứ hạng #{pos} → #{r.rank_after}.{warn}")
+    n_ex = 4 * int(ex["top_k"])
+    md = ("# Giải thích gợi ý W06 — tự sinh bởi `src/eval/explain.py --best`\n\n"
+          f"Model `{ex['model_run']}` · {ex['phase']} · {len(recs)} gợi ý. Mỗi gợi ý: đường có Δscore ĐO ĐƯỢC lớn nhất "
+          f"trong ≤ {ex['paths_per_type']} đường ngẫu nhiên/loại. Chọn theo Δscore rồi kiểm faithful trên cùng dữ liệu "
+          "→ thiên lệch chọn lọc → áp DÙNG cách chọn cho model CHƯA train làm mốc: chỉ phần CHÊNH là đáng tin.\n\n"
+          "## Thống kê đường tốt nhất\n\n" + md_table(summ)
+          + f"\n\n## Ví dụ ({n_ex} gợi ý đầu — 4 user × top-{ex['top_k']}; tên gốc tiếng Trung, dịch ở W07)\n\n"
+          + "\n".join(lines[:n_ex]) + "\n")
+    (ROOT / "artifacts" / "explain_examples_W06.md").write_text(md, encoding="utf-8")
+    best_a.drop(columns=["path"]).to_parquet(ROOT / "artifacts" / "explain_best.parquet", index=False)
+    print(md)
+
+
 def compare_with_sanity(a, b, q: float, seed: int) -> "pd.DataFrame":  # noqa: F821
     """% faithful của model đã train (a) vs chưa train (b) trên CÙNG đường; bootstrap theo gợi ý."""
     import numpy as np
@@ -443,6 +563,8 @@ def main():
                     help="sanity check: GIỮ gợi ý/đường của model đã train, CHẤM bằng model chưa train")
     ap.add_argument("--save-every", type=int, default=250, help="lưu tạm sau mỗi N đường")
     ap.add_argument("--stop-after", type=int, default=None, help="(kiểm thử) dừng sau N đường như bị ngắt")
+    ap.add_argument("--best", action="store_true",
+                    help="task 4: đường tốt nhất mỗi gợi ý + câu giải thích (cần parquet đã train + chưa train)")
     ap.add_argument("--compare", action="store_true",
                     help="so % faithful model đã train vs CHƯA train trên CÙNG đường (cần cả hai parquet)")
     args = ap.parse_args()
@@ -487,6 +609,9 @@ def main():
     print(f"  đường được chọn thử (≤ {ex['paths_per_type']}/loại): {n_checked} · verify_path SAI: {n_bad}")
     assert n_bad == 0, "có đường giải thích KHÔNG có thật trong graph lịch sử"
     if args.skip_fidelity:
+        return
+    if args.best:
+        write_best(ex, recs, chosen, md_table)
         return
 
     # ---- FIDELITY (deletion test) — lưu dần + chạy tiếp được ----

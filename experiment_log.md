@@ -130,6 +130,11 @@
   lộ ra**; kết luận: partial fidelity. Xóa một đường → rơi khỏi top-5 31%. Lỗi khi tổng hợp: `binom_sf` tràn số
   (n ≈ 4.000) → log-space; chữ ký file cũ thiếu khóa `untrained` → một lần chạy nhầm từ đầu, đã dừng sau ~5 phút
   và xóa file tạm; số đo không đổi.
+- **2026-11-21 — W06 task 4: đường tốt nhất + câu giải thích (`explain.py --best`, từ parquet, không chạy lại).**
+  Đường tốt nhất (max Δscore/gợi ý): faithful 95,0% (chính) / 88,6% (chặt) — nhưng model chưa train cùng cách chọn
+  đạt 88,5% / 78,8% → thiên lệch chọn lọc lớn; chênh +6,5 [3,8–9,4] (chính) · +5,5 [−0,4; 11,5] (chặt, 253 cặp).
+  Loại chọn nhiều nhất: P3 45%, P2 37%. 40,5% đường tốt nhất: Δscore > 0 mà hạng không tụt → P2/P3 giải thích
+  "vì sao khóa này", không phải "vì sao video này". Ví dụ: artifacts/explain_examples_W06.md.
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

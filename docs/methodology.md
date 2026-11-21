@@ -282,6 +282,27 @@ Xóa MỘT đường → gợi ý rơi khỏi top-5 ở 31% trường hợp (med
    riêng của model. KHÔNG gọi là "faithful" không điều kiện. Khớp dự đoán trước: student aggregate = trung bình
    lịch sử → một đường chỉ là một phần nhỏ của lý do.
 5. P3 (khóa đã đăng ký) có % faithful cao nhất ở cả hai đối chứng → ứng viên tốt nhất cho câu giải thích ở demo.
+
+### Đường giải thích tốt nhất + câu giải thích (W06 task 4, 2026-11-21) — `explain.py --best`
+→ `artifacts/explain_examples_W06.md` (bảng + 20 ví dụ). Mỗi gợi ý: đường có Δscore ĐO ĐƯỢC lớn nhất (≤ 12 đường).
+
+| Đường tốt nhất | % faithful (chính) | % faithful (chặt) | Loại được chọn nhiều nhất |
+|---|---|---|---|
+| Đã train | 95,0% | 88,6% | P3 đăng ký 45% · P2 cùng khóa 37% · P4 10% · P1 8% |
+| Chưa train (mốc chọn lọc) | 88,5% | 78,8% | P3 37% · P2 33% · P1 16% · P4 14% |
+| **Chênh (ghép cặp theo gợi ý)** | **+6,5** [3,8–9,4] | +5,5 [−0,4; 11,5] (253 cặp) | |
+
+- **Thiên lệch chọn lọc rất lớn:** chọn đường có Δ lớn nhất rồi kiểm faithful trên cùng dữ liệu → model CHƯA train cũng
+  đạt 89%. Con số 95% một mình KHÔNG có nghĩa; chỉ phần chênh +6,5 điểm % (CI không chứa 0, đối chứng chính) là bằng
+  chứng. Với đối chứng chặt, chênh +5,5 nhưng CI chứa 0 → chưa đủ bằng chứng.
+- **Δscore ≠ Δrank:** 40,5% đường tốt nhất làm điểm GIẢM nhưng thứ hạng KHÔNG tụt (vd xóa cạnh đăng ký khóa: mọi video
+  trong khóa cùng giảm, video khác giảm nhiều hơn → hạng của v còn tăng). → Đường P2/P3 giải thích "vì sao KHÓA này",
+  không giải thích "vì sao VIDEO này trong khóa". Câu giải thích phải nói đúng phạm vi đó ở demo.
+- Câu giải thích (mẫu tiếng Việt, tên gốc tiếng Trung — dịch ở W07) kèm bằng chứng: Δscore, số đối chứng bị vượt
+  (chính/chặt), thứ hạng trước → sau; gắn "⚠ độ tin cậy thấp" khi không vượt phân vị 90% của cả hai đối chứng.
+  4,2% gợi ý không có đường → ghi rõ "không giải thích được bằng đường".
+- Quan sát định tính: có ví dụ concept chung chung (vd video "导学" — giới thiệu — được nối qua concept «基类对象»)
+  → nhiễu concept (15% sai sau lọc) vẫn lộ ra trong câu giải thích.
 - Lỗi phát hiện khi chạy đầy đủ (đã sửa, không đổi số đo): `binom_sf` tràn số với n ≈ 4.000 → tính trong không gian
   log; chữ ký cấu hình của file cũ thiếu khóa `untrained` → coi là False. Dữ liệu đo được lưu trước bước tổng hợp.
 

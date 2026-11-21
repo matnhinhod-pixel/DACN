@@ -274,3 +274,24 @@ def test_untrained_like_same_architecture_different_weights():
     assert sa.keys() == sb.keys() and all(sa[k].shape == sb[k].shape for k in sa)
     assert any(not torch.allclose(sa[k], sb[k]) for k in sa)
     assert not u.encoder.training
+
+
+def test_best_path_is_max_delta_and_description_names_the_path():
+    """Task 4: đường tốt nhất = Δscore lớn nhất của gợi ý; câu giải thích nêu đúng node trung gian."""
+    import pandas as pd
+
+    from src.eval.explain import best_paths, describe
+
+    g = toy_graph()
+    p = PathFinder(g).find_paths(0, 2)
+    paths = p["P1_concept"] + p["P2_same_course"]
+    df = pd.DataFrame({"user": 0, "video": 2, "kind": [x.kind for x in paths], "delta": [0.1, 0.9, 0.5],
+                       "ctrl_deltas": [[0.0] * 10] * 3, "strict_deltas": [[0.0] * 10, [], [1.0] * 10],
+                       "n_strict": [10, 0, 10], "rank_after": [1, 3, 2], "rank_before": 1})
+    df["path"] = paths
+    b = best_paths(df, 0.9)
+    assert len(b) == 1 and b.delta.iloc[0] == 0.9 and b.kind.iloc[0] == "P2_same_course"
+    assert bool(b.faithful.iloc[0]) and not bool(b.has_strict.iloc[0])
+    names = {"video": [f"V{i}" for i in range(6)], "concept": ["C0", "C1", "C2"], "course": ["K0", "K1"]}
+    assert describe(paths[0], names) == "Gợi ý «V2» vì bạn đã xem «V0» — cùng concept «C0»."
+    assert "«K0»" in describe(paths[1], names) and "«V0»" in describe(paths[1], names)

@@ -111,7 +111,8 @@
 - [x] Path explanation (correctness: đường có thật trong graph LỊCH SỬ) → 4.213 đường, sai 0; 95,8% gợi ý có đường
 - [x] Fidelity test (xóa cạnh → điểm tụt bao nhiêu) → 63% faithful (chính) / 34% (chặt) (2026-11-21)
 - [x] Sanity check model CHƯA train → 43% / 27% → phần do học được: +20,6 / +6,5 điểm % (partial fidelity)
-- [ ] Mỗi gợi ý có path + điểm fidelity
+- [x] Mỗi gợi ý có path + điểm fidelity → đường tốt nhất theo Δscore + câu giải thích (95,8% gợi ý có đường);
+      sau trừ thiên lệch chọn lọc: +6,5 điểm % (chính); 40% đường giảm điểm mà hạng không tụt (2026-11-21)
 - [ ] Tự hỏi: L1+L2 đã vững chưa? → nếu có + còn ≥1.5 tuần, đặt gạch L3
 
 ### W07–W08 — Demo và khép kín (Pha 4)
