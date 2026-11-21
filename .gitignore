@@ -10,8 +10,10 @@ data/processed/
 # ===== Artifacts train (tải từ Kaggle về, không commit) =====
 artifacts/*/model.pt
 artifacts/*/embeddings.pt
-artifacts/*/per_user_*.parquet   # metric từng user — dữ liệu dẫn xuất, tái tạo bằng run.py
-artifacts/*.log                  # log chạy nền (explain_run*.log) — không phải kết quả
+# metric từng user — dữ liệu dẫn xuất, tái tạo bằng run.py
+artifacts/*/per_user_*.parquet
+# log chạy nền (explain_run*.log) — không phải kết quả
+artifacts/*.log
 # giữ lại metrics.json để đối chiếu nếu muốn (bỏ dấu # dòng dưới nếu muốn commit)
 # artifacts/
 
