@@ -12,7 +12,7 @@
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
-- **Việc đang làm dở:** không — bắt đầu W06 (path explanation + fidelity)
+- **Việc đang làm dở (2026-11-22):** W06 task 5 — độ vững explainability qua seed (chạy nền) → rồi cổng tự hỏi cuối W06
 - **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
   RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
   trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
@@ -113,6 +113,9 @@
 - [x] Sanity check model CHƯA train → 43% / 27% → phần do học được: +20,6 / +6,5 điểm % (partial fidelity)
 - [x] Mỗi gợi ý có path + điểm fidelity → đường tốt nhất theo Δscore + câu giải thích (95,8% gợi ý có đường);
       sau trừ thiên lệch chọn lọc: +6,5 điểm % (chính); 40% đường giảm điểm mà hạng không tụt (2026-11-21)
+- [x] Lệnh chạy lại (`tasks.mk`: explain → explain-sanity → explain-compare → explain-best) + tổng kết L2 cho báo cáo
+      (docs/methodology.md) + CLAUDE.md mục 8 (2026-11-22)
+- [ ] Độ vững qua seed: fidelity + sanity check R-GCN seed 1–4 (50 user, bỏ Δrank) — đang chạy (2026-11-22)
 - [ ] Tự hỏi: L1+L2 đã vững chưa? → nếu có + còn ≥1.5 tuần, đặt gạch L3
 
 ### W07–W08 — Demo và khép kín (Pha 4)

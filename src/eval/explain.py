@@ -318,14 +318,22 @@ def untrained_like(model, train_graph, seed: int):
     return m
 
 
-def load_explain_setup(root):
-    """Nạp split, model được giải thích, chọn user mẫu + top-K gợi ý (cùng cách xếp hạng evaluate.py)."""
+def load_explain_setup(root, run: str | None = None, n_users: int | None = None):
+    """Nạp split, model được giải thích, chọn user mẫu + top-K gợi ý (cùng cách xếp hạng evaluate.py).
+
+    run / n_users: ghi đè `explain.model_run` / `explain.n_users` (task 5 — độ vững qua seed). Mẫu user và RNG
+    chọn đường vẫn theo `explain.seed` → giữa các seed model chỉ MODEL đổi.
+    """
     import yaml
 
     from src.eval.analysis import load_gnn, ranks_and_topk
 
     cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
     ex = cfg["explain"]
+    if run:
+        ex["model_run"] = run
+    if n_users:
+        ex["n_users"] = n_users
     sp = torch.load(root / cfg["splits_dir"] / "split.pt", weights_only=False)
     g = sp["graphs"][ex["phase"]]
     model, _ = load_gnn(root / "artifacts" / ex["model_run"], sp["graphs"]["train"])
@@ -470,13 +478,13 @@ def best_summary(best_a, best_b, n_recs: int) -> "pd.DataFrame":  # noqa: F821
     return pd.DataFrame(rows).fillna("")
 
 
-def write_best(ex: dict, recs: list, chosen: list, md_table) -> None:
-    """Ghép kết quả fidelity với đường đã chọn (dựng lại, xác định theo seed) → artifacts/explain_examples_W06.md."""
+def write_best(ex: dict, recs: list, chosen: list, md_table, tag: str = "") -> None:
+    """Ghép kết quả fidelity với đường đã chọn (dựng lại, xác định theo seed) → artifacts/explain_examples_W06{tag}.md."""
     import pandas as pd
 
     q = float(ex["faithful_quantile"])
-    a = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity.parquet")
-    b = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity_untrained.parquet")
+    a = pd.read_parquet(ROOT / "artifacts" / f"explain_fidelity{tag}.parquet")
+    b = pd.read_parquet(ROOT / "artifacts" / f"explain_fidelity{tag}_untrained.parquet")
     for d in (a, b):
         assert len(d) == len(chosen) and all(
             (r.user, r.video, r.kind) == (p.student, p.video, p.kind) for r, (_, p) in zip(d.itertuples(), chosen)), \
@@ -509,8 +517,8 @@ def write_best(ex: dict, recs: list, chosen: list, md_table) -> None:
           "## Thống kê đường tốt nhất\n\n" + md_table(summ)
           + f"\n\n## Ví dụ ({n_ex} gợi ý đầu — 4 user × top-{ex['top_k']}; tên gốc tiếng Trung, dịch ở W07)\n\n"
           + "\n".join(lines[:n_ex]) + "\n")
-    (ROOT / "artifacts" / "explain_examples_W06.md").write_text(md, encoding="utf-8")
-    best_a.drop(columns=["path"]).to_parquet(ROOT / "artifacts" / "explain_best.parquet", index=False)
+    (ROOT / "artifacts" / f"explain_examples_W06{tag}.md").write_text(md, encoding="utf-8")
+    best_a.drop(columns=["path"]).to_parquet(ROOT / "artifacts" / f"explain_best{tag}.parquet", index=False)
     print(md)
 
 
@@ -567,21 +575,24 @@ def main():
                     help="task 4: đường tốt nhất mỗi gợi ý + câu giải thích (cần parquet đã train + chưa train)")
     ap.add_argument("--compare", action="store_true",
                     help="so % faithful model đã train vs CHƯA train trên CÙNG đường (cần cả hai parquet)")
+    ap.add_argument("--run", default=None, help="ghi đè explain.model_run (vd rgcn_wd0_s1 — task 5)")
+    ap.add_argument("--n-users", type=int, default=None, help="ghi đè explain.n_users")
     args = ap.parse_args()
+    # --compare / --best đọc cặp file theo tag GỐC: explain_fidelity{tag}.parquet + {tag}_untrained.parquet
     if args.compare:
         import yaml
         ex = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))["explain"]
-        a = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity.parquet")
-        b = pd.read_parquet(ROOT / "artifacts" / "explain_fidelity_untrained.parquet")
+        a = pd.read_parquet(ROOT / "artifacts" / f"explain_fidelity{args.tag}.parquet")
+        b = pd.read_parquet(ROOT / "artifacts" / f"explain_fidelity{args.tag}_untrained.parquet")
         t = compare_with_sanity(a, b, float(ex["faithful_quantile"]), int(ex["seed"]))
         md = ("# Sanity check W06 — model ĐÃ train vs CHƯA train (Adebayo et al. 2018), CÙNG đường/đối chứng\n\n"
               "% faithful = Δscore > phân vị 90% đối chứng. Chênh = train − chưa train, ghép cặp theo đường; CI 95% "
               "bootstrap theo GỢI Ý (các đường của một gợi ý không độc lập).\n\n" + md_table(t) + "\n")
-        (ROOT / "artifacts" / "explain_W06_sanity.md").write_text(md, encoding="utf-8")
+        (ROOT / "artifacts" / f"explain_W06{args.tag}_sanity.md").write_text(md, encoding="utf-8")
         print(md)
         return
     torch.set_num_threads(1)
-    cfg, ex, sp, g, model, recs = load_explain_setup(ROOT)
+    cfg, ex, sp, g, model, recs = load_explain_setup(ROOT, args.run, args.n_users)
     recs = recs[:args.limit] if args.limit else recs
     finder = PathFinder(g)
     kinds = tuple(ex["path_types"])
@@ -611,7 +622,7 @@ def main():
     if args.skip_fidelity:
         return
     if args.best:
-        write_best(ex, recs, chosen, md_table)
+        write_best(ex, recs, chosen, md_table, args.tag)
         return
 
     # ---- FIDELITY (deletion test) — lưu dần + chạy tiếp được ----
@@ -622,9 +633,11 @@ def main():
            "seed": int(ex["seed"]), "n_ctrl": int(ex["n_random_controls"]), "untrained": args.untrained}
     if args.untrained:
         # gợi ý + đường đã chọn ở trên (từ model ĐÃ train) giữ nguyên; chỉ đổi model dùng để chấm điểm
-        model = untrained_like(model, sp["graphs"]["train"], int(ex["seed"]))
+        # khởi tạo bằng seed TRAIN của chính run đó (= điểm xuất phát trước khi train; s42 → 42 như cũ)
+        init_seed = int(json.loads((ROOT / "artifacts" / ex["model_run"] / "metrics.json").read_text())["seed"])
+        model = untrained_like(model, sp["graphs"]["train"], init_seed)
         print("  [sanity] chấm bằng R-GCN CHƯA train (cùng kiến trúc, khởi tạo seed "
-              f"{ex['seed']}) trên CÙNG gợi ý/đường", flush=True)
+              f"{init_seed}) trên CÙNG gợi ý/đường", flush=True)
     rows, done_all = [], False
     if out_pq.exists():
         old = pd.read_parquet(out_pq)

@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline report analysis explain test api clean
+.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -30,8 +30,25 @@ report:        ## Tổng hợp bảng L1 từ artifacts (5 seed) → artifacts/r
 analysis:      ## Phân tích RQ1–RQ3 từ model.pt đã train (không train lại) → artifacts/analysis_W05.md
 	python src/eval/analysis.py
 
-explain:       ## Giải thích top-K gợi ý R-GCN: correctness (+ fidelity từ W06 task 3)
-	python src/eval/explain.py
+# W06 — chạy theo thứ tự: explain → explain-sanity → explain-compare → explain-best.
+# Mỗi bước fidelity ~1 giờ CPU, lưu dần + chạy tiếp được (chạy lại cùng lệnh sau khi bị ngắt).
+# Seed khác: make -f tasks.mk explain RUN=rgcn_wd0_s1 TAG=_s1 EXPLAIN_ARGS="--n-users 50 --no-rank"
+RUN ?=
+TAG ?=
+EXPLAIN_ARGS ?=
+EXPLAIN = python src/eval/explain.py $(if $(RUN),--run $(RUN)) $(EXPLAIN_ARGS)
+
+explain:       ## W06: correctness + fidelity (deletion test) → artifacts/explain_W06<TAG>.md
+	$(EXPLAIN) --tag "$(TAG)"
+
+explain-sanity: ## W06: sanity check — CÙNG đường, chấm bằng model CHƯA train (bỏ Δrank)
+	$(EXPLAIN) --untrained --no-rank --tag "$(TAG)_untrained"
+
+explain-compare: ## W06: % faithful đã train vs chưa train → artifacts/explain_W06<TAG>_sanity.md
+	python src/eval/explain.py --compare --tag "$(TAG)"
+
+explain-best:  ## W06: đường tốt nhất + câu giải thích → artifacts/explain_examples_W06<TAG>.md
+	$(EXPLAIN) --best --tag "$(TAG)"
 
 test:          ## Chạy toàn bộ test (BẮT BUỘC: leakage phải pass)
 	pytest -v

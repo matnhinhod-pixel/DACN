@@ -45,7 +45,9 @@ Stub có chủ đích:
 - `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
-- `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py` — **36 pass** (2026-11-13).
+- `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py`,
+  `tests/test_explain.py` — **63 pass** (2026-11-22).
+- Mọi stub ở trên ĐÃ được điền (mức C) trừ `src/serving/` (W07).
 
 ## 4. Quy ước làm việc
 
@@ -168,8 +170,19 @@ LightGCN, + GCN homogeneous làm đối chứng.
   homogeneous 0,0324 · Course-order 0,1992. **RQ1 CÓ · RQ2 CÓ** (5/5 seed, val + test) · **RQ3 KHÔNG**: 77% GT
   nằm phía trước trong cùng khóa → Course-order (10 video kế tiếp) gần như trúng trọn; R-GCN không biết vị trí
   hiện tại trong khóa. R-GCN ≈ LightGCN trên val; hơn trên test nhờ student inductive (user có lịch sử mới).
-- **Việc tiếp theo (W06 — Explainability, L2):** `src/eval/explain.py` — đường giải thích có thật trong graph
-  lịch sử (correctness) + deletion test (fidelity). Không gọi "faithful" khi chưa đo fidelity.
+- **W06 — Explainability, L2 (2026-11-15 → 11-22):** `src/eval/explain.py` (thiết kế chốt TRƯỚC khi có số:
+  `docs/methodology.md` mục Explainability). Đường P1 concept · P2 cùng khóa · P3 khóa đăng ký · P4 cộng tác (≤ 3 bước)
+  trên graph lịch sử của giai đoạn. Lệnh: `make -f tasks.mk explain` → `explain-sanity` → `explain-compare` →
+  `explain-best` (seed khác: `RUN=rgcn_wd0_s1 TAG=_s1 EXPLAIN_ARGS="--n-users 50 --no-rank"`). Fidelity ~1 giờ CPU/lần,
+  lưu dần + chạy tiếp được; chạy nền bằng `nohup setsid` (phiên Claude kết thúc giết tiến trình con).
+  - Correctness: 4.213 đường, **0 sai**; 95,8% gợi ý có đường.
+  - Fidelity (xóa đường, cả hai chiều): % faithful 63% (đối chứng chính) / 34% (chặt, khớp vị trí). **Sanity check
+    (model CHƯA train) đã 43% / 27%** → ngưỡng 10% so sánh sai; phần học được = **+20,6 / +6,5 điểm %** (CI không chứa 0)
+    → **partial fidelity**, KHÔNG gọi "faithful" không điều kiện.
+  - Đường tốt nhất (Δscore lớn nhất) 95% nhưng chưa train cũng 89% (thiên lệch chọn lọc) → chỉ phần chênh +6,5 là bằng
+    chứng. P2/P3 giải thích "vì sao KHÓA này", không phải "vì sao VIDEO này" (40% giảm điểm mà hạng không tụt).
+  - Tests **63 pass** (thêm `tests/test_explain.py`). Task 5 (độ vững qua seed 1–4): đang chạy.
+- **Việc tiếp theo:** cổng tự hỏi cuối W06 (L1 + L2 vững → L3 hay sang W07 demo FastAPI + dịch tên tiếng Trung).
 
 ## 9. Tài liệu nền sâu hơn
 

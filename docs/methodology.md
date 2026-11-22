@@ -306,7 +306,30 @@ Xóa MỘT đường → gợi ý rơi khỏi top-5 ở 31% trường hợp (med
 - Lỗi phát hiện khi chạy đầy đủ (đã sửa, không đổi số đo): `binom_sf` tràn số với n ≈ 4.000 → tính trong không gian
   log; chữ ký cấu hình của file cũ thiếu khóa `untrained` → coi là False. Dữ liệu đo được lưu trước bước tổng hợp.
 
+### Độ vững qua seed (W06 task 5) — ĐANG CHẠY
+R-GCN seed 1–4, 50 user × top-5 (tập con của 100 user seed 42), bỏ Δrank. Lệnh: xem `tasks.mk` (`RUN=`, `TAG=`).
+
+### Tổng kết Explainability (L2) — đoạn cho báo cáo
+Hệ thống giải thích mỗi gợi ý bằng một **đường có thật trong graph lịch sử** nối sinh viên với video được gợi ý
+(qua concept chung, khóa chung, khóa đã đăng ký, hoặc người học tương tự). Hai câu hỏi được tách riêng và đo riêng:
+
+1. **Đúng (correctness) — ĐẠT trọn:** 100% đường được kiểm độc lập trên graph (0/4.213 sai); 95,8% gợi ý có ít nhất
+   một đường ≤ 3 bước. 4,2% còn lại được ghi rõ là "không giải thích được bằng đường".
+2. **Trung thành với model (fidelity) — ĐẠT MỘT PHẦN:** xóa đường khỏi graph làm điểm giảm nhiều hơn xóa cạnh ngẫu nhiên
+   cùng loại ở 63% đường. Nhưng một model CHƯA train cũng đạt 43% trên cùng đường — phần lớn hiệu ứng đến từ cấu trúc
+   graph (đường chạm thẳng sinh viên/video), không từ điều model học. Phần thực sự do model học được là +20,6 điểm %
+   (CI 95% [18,1–23,2]); với đối chứng khớp vị trí chỉ còn +6,5 [4,2–8,8]. Đường giải thích tốt nhất mỗi gợi ý vượt
+   mốc chọn lọc +6,5 điểm % [3,8–9,4].
+
+**Kết luận:** giải thích bằng đường của R-GCN là **đúng** và **có fidelity một phần** — tốt hơn ngẫu nhiên có ý nghĩa
+thống kê, nhưng một đường chỉ là một phần nhỏ của lý do (student = trung bình lịch sử, đúng như dự đoán trước). Đường
+qua khóa học (P2/P3) giải thích tốt "vì sao khóa này" hơn "vì sao video này". Bài học phương pháp: **nếu không có
+sanity check với model chưa train, kết quả 63% (và 95% cho đường tốt nhất) sẽ bị báo cáo quá mức** — ngưỡng ngẫu nhiên
+10% chốt trước là ngưỡng so sánh sai.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
+- **Explainability đo trên 100 user × top-5 của một model (seed 42)**; độ vững qua seed: xem task 5. Giải thích là
+  MỘT đường, đo bằng xóa cạnh (deletion) — không đo được tương tác giữa nhiều đường, không phải giải thích nhân quả.
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
 - **Một học kỳ** (thu 2020, 3 tháng) → kết luận không tự động tổng quát sang học kỳ khác.
   Học kỳ xuân (danh mục chỉ 114 video) để dành thí nghiệm phụ.
