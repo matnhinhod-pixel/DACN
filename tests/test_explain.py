@@ -295,3 +295,37 @@ def test_best_path_is_max_delta_and_description_names_the_path():
     names = {"video": [f"V{i}" for i in range(6)], "concept": ["C0", "C1", "C2"], "course": ["K0", "K1"]}
     assert describe(paths[0], names) == "Gợi ý «V2» vì bạn đã xem «V0» — cùng concept «C0»."
     assert "«K0»" in describe(paths[1], names) and "«V0»" in describe(paths[1], names)
+
+
+def fake_fid(n_rec, deltas, seed_offset=0):
+    """Kết quả fidelity giả: mỗi gợi ý 2 đường, đối chứng = 10 số 0..0,9 (phân vị 90% = 0,81)."""
+    import pandas as pd
+    rows = [{"user": r, "video": 100 + r, "kind": k, "delta": deltas[(2 * r + j + seed_offset) % len(deltas)],
+             "ctrl_deltas": [i / 10 for i in range(10)], "strict_deltas": [i / 10 for i in range(10)],
+             "n_ctrl": 10, "n_strict": 10}
+            for r in range(n_rec) for j, k in enumerate(["P1_concept", "P3_enrolled"])]
+    return pd.DataFrame(rows)
+
+
+def test_seed_table_zero_when_identical_positive_when_trained_wins():
+    """Task 5: đã train ≡ chưa train → chênh 0, không seed nào CI > 0; đã train luôn thắng → chênh 1."""
+    from src.eval.explain import seed_table
+
+    same = fake_fid(40, [0.0, 1.0])
+    t = seed_table({42: (same, same.copy()), 1: (same, same.copy())}, 0.9, 42)
+    assert (t.loc[:1, "CHÍNH chênh"] == 0).all() and (t.loc[:1, "tốt nhất chênh"] == 0).all()
+    assert t["CHÍNH CI thấp"].iloc[-1] == "0/2 seed CI > 0"
+    win, lose = fake_fid(40, [1.0]), fake_fid(40, [0.0])
+    t = seed_table({42: (win, lose), 1: (win, lose), 2: (win, lose)}, 0.9, 42)
+    assert (t.loc[:2, "CHÍNH chênh"] == 1).all() and (t.loc[:2, "CHẶT chênh"] == 1).all()
+    assert t["CHÍNH CI thấp"].iloc[-1] == "3/3 seed CI > 0" and t["số đường"].iloc[-1] == "240 (tổng)"
+
+
+def test_sample_users_smaller_sample_is_subset():
+    """Task 5: 50 user (seed khác) là TẬP CON của 100 user (seed 42) → so sánh cùng user được."""
+    from src.eval.explain import sample_users
+
+    sp = {"warm": {"test": torch.arange(0, 3000, 3)}}
+    small = set(sample_users(sp, {"phase": "test", "seed": 42, "n_users": 50}).tolist())
+    big = sample_users(sp, {"phase": "test", "seed": 42, "n_users": 100})
+    assert len(small) == 50 and small <= set(big.tolist()) and bool((big[1:] > big[:-1]).all())

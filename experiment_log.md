@@ -135,6 +135,12 @@
   đạt 88,5% / 78,8% → thiên lệch chọn lọc lớn; chênh +6,5 [3,8–9,4] (chính) · +5,5 [−0,4; 11,5] (chặt, 253 cặp).
   Loại chọn nhiều nhất: P3 45%, P2 37%. 40,5% đường tốt nhất: Δscore > 0 mà hạng không tụt → P2/P3 giải thích
   "vì sao khóa này", không phải "vì sao video này". Ví dụ: artifacts/explain_examples_W06.md.
+- **2026-11-22 → 11-24 — W06 task 5: độ vững explainability qua seed (`explain.py --seeds`).** R-GCN seed 1–4 × (đã
+  train + chưa train), 50 user × top-5 (tập con của 100 user seed 42), bỏ Δrank; 8 lần chạy, 3 song song, ~47 phút/lần.
+  Tiêu chí chốt TRƯỚC khi có số (≥ 4/5 seed CI > 0). Bị dừng theo yêu cầu ở 750/~2.130 đường (11-22) → chạy tiếp từ file
+  tạm (11-24), không chạy lại. Chênh % faithful đã train − chưa train: **+19,7 ± 2,3 (chính) · +8,0 ± 1,7 (chặt), 5/5
+  seed CI > 0** → partial fidelity VỮNG; đường tốt nhất +5,2 ± 2,9, chỉ 3/5. Seed 42 cắt 50 user (+21,0 / +8,5) khớp
+  100 user (+20,6 / +6,5).
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.

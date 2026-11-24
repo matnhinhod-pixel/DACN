@@ -318,6 +318,14 @@ def untrained_like(model, train_graph, seed: int):
     return m
 
 
+def sample_users(sp: dict, ex: dict) -> torch.Tensor:
+    """n_users warm user ngẫu nhiên (seed explain.seed), đã sắp xếp. n nhỏ hơn → TẬP CON của mẫu n lớn
+    (cùng hoán vị, lấy phần đầu) → so sánh được seed 42 (100 user) với seed khác (50 user)."""
+    warm = sp["warm"][ex["phase"]].long().sort().values
+    gen = torch.Generator().manual_seed(int(ex["seed"]))
+    return warm[torch.randperm(len(warm), generator=gen)[:int(ex["n_users"])]].sort().values
+
+
 def load_explain_setup(root, run: str | None = None, n_users: int | None = None):
     """Nạp split, model được giải thích, chọn user mẫu + top-K gợi ý (cùng cách xếp hạng evaluate.py).
 
@@ -337,9 +345,7 @@ def load_explain_setup(root, run: str | None = None, n_users: int | None = None)
     sp = torch.load(root / cfg["splits_dir"] / "split.pt", weights_only=False)
     g = sp["graphs"][ex["phase"]]
     model, _ = load_gnn(root / "artifacts" / ex["model_run"], sp["graphs"]["train"])
-    warm = sp["warm"][ex["phase"]].long().sort().values
-    gen = torch.Generator().manual_seed(int(ex["seed"]))
-    users = warm[torch.randperm(len(warm), generator=gen)[:int(ex["n_users"])]].sort().values
+    users = sample_users(sp, ex)
     _, top = ranks_and_topk(model, g, users)
     # (user, video, thứ hạng trước khi xóa = vị trí trong top-K, 1..K)
     recs = [(int(u), int(v), j + 1) for u, row in zip(users.tolist(), top[:, :int(ex["top_k"])].tolist())
@@ -554,6 +560,40 @@ def compare_with_sanity(a, b, q: float, seed: int) -> "pd.DataFrame":  # noqa: F
     return pd.DataFrame(rows)
 
 
+def seed_table(pairs: dict, q: float, seed: int) -> "pd.DataFrame":  # noqa: F821
+    """Task 5 — độ vững qua seed. pairs: {seed model: (df đã train, df chưa train)} trên CÙNG đường.
+
+    Mỗi seed: chênh % faithful (train − chưa train) đối chứng chính / chặt + CI (bootstrap theo gợi ý, như
+    compare_with_sanity) + chênh của đường TỐT NHẤT (ghép cặp theo gợi ý). Dòng cuối: mean ± std qua seed và số
+    seed có CI > 0 (kết luận "partial fidelity" chỉ giữ nếu dấu ổn định qua seed).
+    """
+    import numpy as np
+    import pandas as pd
+
+    rows = []
+    for s, (a, b) in pairs.items():
+        t = compare_with_sanity(a, b, q, seed).set_index(["đối chứng", "loại đường"])
+        m = best_paths(a, q).merge(best_paths(b, q), on=["user", "video"], suffixes=("_a", "_b"))
+        d = (m.faithful_a.astype(float) - m.faithful_b.astype(float)).to_numpy()
+        bs = d[np.random.default_rng(seed).integers(0, len(d), size=(2000, len(d)))].mean(axis=1)
+        row = {"seed": s, "số đường": int(t.loc[("CHÍNH", "TẤT CẢ"), "số đường"])}
+        for c in ("CHÍNH", "CHẶT"):
+            r = t.loc[(c, "TẤT CẢ")]
+            row |= {f"{c} đã train": r["% faithful ĐÃ train"], f"{c} chưa train": r["% faithful CHƯA train"],
+                    f"{c} chênh": r["chênh"], f"{c} CI thấp": r["CI95 thấp"], f"{c} CI cao": r["CI95 cao"]}
+        row |= {"tốt nhất chênh": d.mean(), "tốt nhất CI thấp": np.percentile(bs, 2.5),
+                "tốt nhất CI cao": np.percentile(bs, 97.5)}
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    num = df.drop(columns=["seed"])
+    summ = {"seed": "mean ± std", **{c: f"{num[c].mean():.3f} ± {num[c].std(ddof=1):.3f}" for c in num.columns}}
+    for c in ("CHÍNH", "CHẶT", "tốt nhất"):
+        summ[f"{c} CI thấp"] = f"{int((df[f'{c} CI thấp'] > 0).sum())}/{len(df)} seed CI > 0"
+        summ[f"{c} CI cao"] = ""
+    summ["số đường"] = f"{int(num['số đường'].sum())} (tổng)"
+    return pd.concat([df.astype(object), pd.DataFrame([summ])], ignore_index=True)
+
+
 def main():
     import argparse
     import time
@@ -577,7 +617,33 @@ def main():
                     help="so % faithful model đã train vs CHƯA train trên CÙNG đường (cần cả hai parquet)")
     ap.add_argument("--run", default=None, help="ghi đè explain.model_run (vd rgcn_wd0_s1 — task 5)")
     ap.add_argument("--n-users", type=int, default=None, help="ghi đè explain.n_users")
+    ap.add_argument("--seeds", action="store_true",
+                    help="task 5: bảng độ vững qua seed từ explain_fidelity_s{seed}[_untrained].parquet "
+                         "(seed 42 = file gốc, cắt về CÙNG --n-users user, mặc định 50)")
     args = ap.parse_args()
+    if args.seeds:
+        import yaml
+        cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+        ex = cfg["explain"] | {"n_users": args.n_users or 50}
+        sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+        keep = set(sample_users(sp, ex).tolist())
+        pairs = {}
+        for s in cfg["seeds_for_report"]:
+            tag = "" if f"rgcn_wd0_s{s}" == ex["model_run"] else f"_s{s}"
+            a, b = (pd.read_parquet(ROOT / "artifacts" / f"explain_fidelity{tag}{u}.parquet") for u in ("", "_untrained"))
+            a, b = a[a.user.isin(keep)].reset_index(drop=True), b[b.user.isin(keep)].reset_index(drop=True)
+            assert a.user.nunique() >= 0.9 * len(keep), f"seed {s}: thiếu user mẫu — file chạy với n_users khác?"
+            pairs[s] = (a, b)
+        t = seed_table(pairs, float(ex["faithful_quantile"]), int(ex["seed"]))
+        md = (f"# Độ vững explainability qua seed (W06 task 5) — tự sinh bởi `src/eval/explain.py --seeds`\n\n"
+              f"R-GCN `rgcn_wd0_s{{seed}}` · {ex['phase']} · CÙNG {len(keep)} user × top-{ex['top_k']} (mẫu seed "
+              f"{ex['seed']}; seed 42 cắt từ 100 user) · ≤ {ex['paths_per_type']} đường/loại/gợi ý · "
+              f"{ex['n_random_controls']} đối chứng. Chênh = % faithful đã train − chưa train (sanity, khởi tạo bằng "
+              "seed train của run), CI 95% bootstrap theo gợi ý. 'tốt nhất' = đường Δscore lớn nhất mỗi gợi ý.\n\n"
+              + md_table(t) + "\n")
+        (ROOT / "artifacts" / "explain_W06_seeds.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
     # --compare / --best đọc cặp file theo tag GỐC: explain_fidelity{tag}.parquet + {tag}_untrained.parquet
     if args.compare:
         import yaml

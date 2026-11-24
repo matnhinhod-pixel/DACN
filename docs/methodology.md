@@ -306,8 +306,30 @@ Xóa MỘT đường → gợi ý rơi khỏi top-5 ở 31% trường hợp (med
 - Lỗi phát hiện khi chạy đầy đủ (đã sửa, không đổi số đo): `binom_sf` tràn số với n ≈ 4.000 → tính trong không gian
   log; chữ ký cấu hình của file cũ thiếu khóa `untrained` → coi là False. Dữ liệu đo được lưu trước bước tổng hợp.
 
-### Độ vững qua seed (W06 task 5) — ĐANG CHẠY
-R-GCN seed 1–4, 50 user × top-5 (tập con của 100 user seed 42), bỏ Δrank. Lệnh: xem `tasks.mk` (`RUN=`, `TAG=`).
+### Độ vững qua seed (W06 task 5, 2026-11-24) — ĐẠT tiêu chí chốt trước
+R-GCN seed 1–4, 50 user × top-5 (tập con của 100 user seed 42), bỏ Δrank. Lệnh: xem `tasks.mk` (`RUN=`, `TAG=`);
+bảng: `explain.py --seeds` → `artifacts/explain_W06_seeds.md` (seed 42 cắt về CÙNG 50 user). Chỉ model đổi giữa các
+seed: mẫu user + RNG chọn đường + đối chứng theo `explain.seed`; model chưa train khởi tạo bằng seed train của run.
+
+**Tiêu chí đọc (chốt 2026-11-22, TRƯỚC khi có số):**
+- "Partial fidelity" **vững** nếu chênh (đối chứng CHÍNH) > 0 với CI không chứa 0 ở **≥ 4/5 seed**; nếu < 4/5 → ghi
+  kết luận chỉ đúng cho seed 42.
+- Đối chứng CHẶT và đường tốt nhất: báo cáo số seed có CI > 0, KHÔNG đổi kết luận chính (mẫu 50 user nhỏ → CI rộng).
+- Báo cáo mean ± std qua 5 seed như bảng L1; không bỏ seed nào.
+
+**Kết quả** (`artifacts/explain_W06_seeds.md`; 250 gợi ý × 5 seed, 10.562 đường):
+
+| % faithful | Đã train | Chưa train | **Chênh (mean ± std)** | Seed có CI > 0 |
+|---|---|---|---|---|
+| Đối chứng CHÍNH | 62,4 ± 1,4 | 42,8 ± 2,6 | **+19,7 ± 2,3** (min +16,4 · max +22,0) | **5/5** |
+| Đối chứng CHẶT | 32,2 ± 2,4 | 24,2 ± 1,3 | **+8,0 ± 1,7** (min +5,0 · max +9,1) | **5/5** |
+| Đường tốt nhất (chính) | — | — | +5,2 ± 2,9 (min +2,8 · max +9,9) | 3/5 |
+
+- **Partial fidelity VỮNG qua seed:** chênh đối chứng chính dương có ý nghĩa ở cả 5 seed (tiêu chí ≥ 4/5 → ĐẠT); đối chứng
+  chặt cũng 5/5 → kết luận không phải đặc thù của seed 42. Seed 42 trên 50 user (+21,0 / +8,5) khớp kết quả 100 user
+  (+20,6 / +6,5) → mẫu 50 user đủ đại diện.
+- Đường tốt nhất: chênh luôn dương nhưng CI chứa 0 ở seed 3, 4 → bằng chứng "chọn đường Δ lớn nhất có thêm giá trị" là
+  YẾU (đúng như dự kiến với 250 gợi ý/seed). Không đổi kết luận chính.
 
 ### Tổng kết Explainability (L2) — đoạn cho báo cáo
 Hệ thống giải thích mỗi gợi ý bằng một **đường có thật trong graph lịch sử** nối sinh viên với video được gợi ý
@@ -319,7 +341,8 @@ Hệ thống giải thích mỗi gợi ý bằng một **đường có thật tr
    cùng loại ở 63% đường. Nhưng một model CHƯA train cũng đạt 43% trên cùng đường — phần lớn hiệu ứng đến từ cấu trúc
    graph (đường chạm thẳng sinh viên/video), không từ điều model học. Phần thực sự do model học được là +20,6 điểm %
    (CI 95% [18,1–23,2]); với đối chứng khớp vị trí chỉ còn +6,5 [4,2–8,8]. Đường giải thích tốt nhất mỗi gợi ý vượt
-   mốc chọn lọc +6,5 điểm % [3,8–9,4].
+   mốc chọn lọc +6,5 điểm % [3,8–9,4]. **Vững qua 5 seed model:** +19,7 ± 2,3 (chính) và +8,0 ± 1,7 (chặt), CI > 0 ở
+   5/5 seed; riêng lợi ích của "đường tốt nhất" chỉ có ý nghĩa ở 3/5 seed.
 
 **Kết luận:** giải thích bằng đường của R-GCN là **đúng** và **có fidelity một phần** — tốt hơn ngẫu nhiên có ý nghĩa
 thống kê, nhưng một đường chỉ là một phần nhỏ của lý do (student = trung bình lịch sử, đúng như dự đoán trước). Đường
@@ -328,7 +351,8 @@ sanity check với model chưa train, kết quả 63% (và 95% cho đường t�
 10% chốt trước là ngưỡng so sánh sai.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
-- **Explainability đo trên 100 user × top-5 của một model (seed 42)**; độ vững qua seed: xem task 5. Giải thích là
+- **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
+  thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là
   MỘT đường, đo bằng xóa cạnh (deletion) — không đo được tương tác giữa nhiều đường, không phải giải thích nhân quả.
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
 - **Một học kỳ** (thu 2020, 3 tháng) → kết luận không tự động tổng quát sang học kỳ khác.

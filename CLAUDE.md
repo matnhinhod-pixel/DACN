@@ -46,7 +46,7 @@ Stub có chủ đích:
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
 - `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py`,
-  `tests/test_explain.py` — **63 pass** (2026-11-22).
+  `tests/test_explain.py` — **65 pass** (2026-11-24).
 - Mọi stub ở trên ĐÃ được điền (mức C) trừ `src/serving/` (W07).
 
 ## 4. Quy ước làm việc
@@ -181,7 +181,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
     → **partial fidelity**, KHÔNG gọi "faithful" không điều kiện.
   - Đường tốt nhất (Δscore lớn nhất) 95% nhưng chưa train cũng 89% (thiên lệch chọn lọc) → chỉ phần chênh +6,5 là bằng
     chứng. P2/P3 giải thích "vì sao KHÓA này", không phải "vì sao VIDEO này" (40% giảm điểm mà hạng không tụt).
-  - Tests **63 pass** (thêm `tests/test_explain.py`). Task 5 (độ vững qua seed 1–4): đang chạy.
+  - **Vững qua 5 seed** (2026-11-24, `explain.py --seeds` → artifacts/explain_W06_seeds.md; seed 1–4: 50 user, bỏ Δrank):
+    chênh +19,7 ± 2,3 (chính) / +8,0 ± 1,7 (chặt), CI > 0 ở **5/5 seed** · đường tốt nhất +5,2 ± 2,9, chỉ 3/5.
+  - Tests **65 pass** (thêm `tests/test_explain.py`).
 - **Việc tiếp theo:** cổng tự hỏi cuối W06 (L1 + L2 vững → L3 hay sang W07 demo FastAPI + dịch tên tiếng Trung).
 
 ## 9. Tài liệu nền sâu hơn
