@@ -12,7 +12,8 @@
 - **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
-- **Việc đang làm dở (2026-11-24):** W06 task 10 — cổng tự hỏi cuối W06 (task 5 xong: partial fidelity vững 5/5 seed)
+- **Tuần/Pha (cập nhật 2026-11-24):** **W06 XONG — L2 đạt (partial fidelity, vững 5/5 seed)** → W07 (demo FastAPI)
+- **Việc đang làm dở (2026-11-24):** không — bắt đầu W07; L3 để sau demo (hướng A)
 - **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
   RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
   trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
@@ -117,7 +118,9 @@
       (docs/methodology.md) + CLAUDE.md mục 8 (2026-11-22)
 - [x] Độ vững qua seed: fidelity + sanity check R-GCN seed 1–4 (50 user, bỏ Δrank) → chênh +19,7 ± 2,3 (chính) /
       +8,0 ± 1,7 (chặt), 5/5 seed CI > 0 → partial fidelity VỮNG (2026-11-24)
-- [ ] Tự hỏi: L1+L2 đã vững chưa? → nếu có + còn ≥1.5 tuần, đặt gạch L3
+- [x] Tự hỏi: L1+L2 đã vững chưa? → CÓ (L1 khóa 5 seed; L2 partial fidelity vững 5/5 seed), sớm ~2 tuần, còn ~6 tuần
+      → cổng ĐẠT. **Chốt hướng A (2026-11-24):** W07 demo TRƯỚC (lõi end-to-end), L3 SAU, có giới hạn thời gian
+      (L3 là thứ cắt đầu tiên nếu trễ)
 
 ### W07–W08 — Demo và khép kín (Pha 4)
 - [ ] FastAPI: `/recommend`, `/profile` (nạp model tĩnh, CPU)

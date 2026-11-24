@@ -184,7 +184,10 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - **Vững qua 5 seed** (2026-11-24, `explain.py --seeds` → artifacts/explain_W06_seeds.md; seed 1–4: 50 user, bỏ Δrank):
     chênh +19,7 ± 2,3 (chính) / +8,0 ± 1,7 (chặt), CI > 0 ở **5/5 seed** · đường tốt nhất +5,2 ± 2,9, chỉ 3/5.
   - Tests **65 pass** (thêm `tests/test_explain.py`).
-- **Việc tiếp theo:** cổng tự hỏi cuối W06 (L1 + L2 vững → L3 hay sang W07 demo FastAPI + dịch tên tiếng Trung).
+- **W06 XONG — cổng cuối W06 ĐẠT (2026-11-24):** L1 + L2 vững, sớm ~2 tuần. Sinh viên chọn **hướng A**: W07 demo
+  TRƯỚC, L3 SAU (giới hạn thời gian; L3 cắt đầu tiên nếu trễ).
+- **Việc tiếp theo (W07):** `src/serving/` (recommender, db, api) — nạp model tĩnh CPU, `/recommend` (top-5 + câu giải
+  thích có bằng chứng fidelity), `/profile`; dịch tên tiếng Trung; `tests/test_api.py`.
 
 ## 9. Tài liệu nền sâu hơn
 
