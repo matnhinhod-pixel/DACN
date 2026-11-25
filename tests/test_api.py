@@ -25,8 +25,9 @@ def test_health():
 
 @pytest.fixture(scope="module")
 def rec():
-    from src.serving.recommender import ServingRecommender
-    return ServingRecommender(ROOT)
+    """DÙNG CHUNG đối tượng API đã cache → test kiểm đúng thứ API phục vụ, không nạp model 2 lần."""
+    from src.serving.api import get_recommender
+    return get_recommender()
 
 
 @needs_model
@@ -105,3 +106,47 @@ def test_db_profile_queries_match_graph_for_one_student(rec, db):
     assert len(db.history(sid, limit=2)) == min(2, len(h)) and db.n_history(sid) == len(h)
     assert all(r["n_videos"] >= 1 for r in db.concepts_seen(sid))
     assert all(r["enroll_ts"] < rec.cutoff for r in db.enrolled_courses(sid))
+
+
+# ---------- endpoint (W07 việc 3) ----------
+@needs_model
+def test_recommend_endpoint_k_items_with_explanations_same_as_recommender(rec):
+    sid = rec.student_ids[int(torch_users(rec, 3)[1])]
+    r = client.get("/recommend", params={"student_id": sid, "k": 7})
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["recommendations"]) == 7 and body["has_history"] and "warning" not in body
+    assert all("explanations" in x and "explained" in x for x in body["recommendations"])
+    assert [x["video_idx"] for x in body["recommendations"]] == \
+        [x["video_idx"] for x in rec.top_k(sid, 7)["recommendations"]]
+    assert len(client.get("/recommend", params={"student_id": sid}).json()["recommendations"]) == \
+        int(rec.cfg["default_k"])
+
+
+@needs_model
+def test_recommend_errors_and_cold_student_warning(rec):
+    assert client.get("/recommend", params={"student_id": "U_khong_ton_tai"}).status_code == 404
+    sid = rec.student_ids[0]
+    for k in (0, int(rec.cfg["max_k"]) + 1):
+        assert client.get("/recommend", params={"student_id": sid, "k": k}).status_code == 422
+    cold = (rec.n_history == 0).nonzero().flatten()
+    body = client.get("/recommend", params={"student_id": rec.student_ids[int(cold[0])]}).json()
+    assert body["has_history"] is False and "warning" in body
+
+
+@needs_model
+def test_profile_endpoint_history_before_cutoff(rec):
+    u = int(torch_users(rec, 3)[2])
+    sid = rec.student_ids[u]
+    body = client.get("/profile", params={"student_id": sid, "limit": 200}).json()
+    assert body["n_history"] == int(rec.n_history[u]) == len(body["history"])
+    assert all(h["ts"] < rec.cutoff for h in body["history"])
+    assert "concept yếu" not in str(body).lower() and isinstance(body["concepts_seen"], list)
+    assert client.get("/profile", params={"student_id": "U_khong_ton_tai"}).status_code == 404
+
+
+@needs_model
+def test_students_endpoint_only_students_with_history(rec):
+    body = client.get("/students", params={"limit": 15}).json()
+    assert len(body["students"]) == 15 and body["n_with_history"] == int((rec.n_history > 0).sum())
+    assert all(s["n_history"] > 0 for s in body["students"])

@@ -127,9 +127,11 @@
       lệch so với W06), đường giải thích qua verify_path; khởi động 4,5 s · 14 ms/request · RAM 572 MB
 - [x] `src/serving/db.py` (2026-11-25): DuckDB in-memory chỉ đọc trên Parquet; mọi view cắt theo CÙNG mốc graph phục vụ
       (t_val) — test: lịch sử DB = cạnh watched graph cho MỌI student (lùi mốc 1 ngày → lệch 1.228 dòng → test fail)
-- [ ] FastAPI: `/recommend`, `/profile` (nạp model tĩnh, CPU)
+- [x] FastAPI (2026-11-25): `/recommend` (top-K + đường, cảnh báo khi không có lịch sử) · `/profile` (lịch sử trước
+      mốc, khóa, concept đã học) · `/students` (mẫu đều, chỉ user có lịch sử) · 404/422 · nạp lười (~3,6 s lần đầu,
+      ~25 ms/request qua HTTP). `make -f tasks.mk api` chạy thật OK
 - [ ] Frontend tối giản (Top-5 + giải thích) — KÌM, không làm hơn mức demo
-- [ ] `test_api.py`
+- [x] `test_api.py` — 10 test: serving = evaluate, DB cắt mốc (chống leakage), endpoint + mã lỗi (2026-11-25)
 - [ ] E2E test (dữ liệu → graph → model → API → UI)
 
 ### W09 — Chiều sâu khoa học (Pha 5) — phần chấm điểm cao nhất
