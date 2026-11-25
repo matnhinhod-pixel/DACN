@@ -130,6 +130,10 @@
 - [x] FastAPI (2026-11-25): `/recommend` (top-K + đường, cảnh báo khi không có lịch sử) · `/profile` (lịch sử trước
       mốc, khóa, concept đã học) · `/students` (mẫu đều, chỉ user có lịch sử) · 404/422 · nạp lười (~3,6 s lần đầu,
       ~25 ms/request qua HTTP). `make -f tasks.mk api` chạy thật OK
+- [x] Câu mẫu P4 sửa + gộp concept trùng khi hiển thị (Unicode \p{P}; bớt 237/25.315) (2026-11-25)
+- [x] Dịch tên tiếng Trung — cách a, AI dịch sẵn (2026-11-25): `src/serving/translations_vi.csv` 468 đoạn, nhãn
+      "dịch máy (Claude)", mảnh concept nhiễu đánh dấu `[mảnh]`; 20 sinh viên demo: 1.048 chuỗi, 0 còn chữ Hán;
+      thứ hạng KHÔNG đổi (test). `make -f tasks.mk translate-export / translate-check`
 - [ ] Frontend tối giản (Top-5 + giải thích) — KÌM, không làm hơn mức demo
 - [x] `test_api.py` — 10 test: serving = evaluate, DB cắt mốc (chống leakage), endpoint + mã lỗi (2026-11-25)
 - [ ] E2E test (dữ liệu → graph → model → API → UI)

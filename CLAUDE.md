@@ -46,7 +46,7 @@ Stub có chủ đích:
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
 - `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py`,
-  `tests/test_explain.py`, `tests/test_api.py` — **75 pass** (2026-11-25).
+  `tests/test_explain.py`, `tests/test_api.py` — **78 pass** (2026-11-25).
 - Mọi stub ở trên ĐÃ được điền (mức C) trừ `src/serving/` (W07).
 
 ## 4. Quy ước làm việc
@@ -186,8 +186,10 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - Tests **65 pass** (thêm `tests/test_explain.py`).
 - **W06 XONG — cổng cuối W06 ĐẠT (2026-11-24):** L1 + L2 vững, sớm ~2 tuần. Sinh viên chọn **hướng A**: W07 demo
   TRƯỚC, L3 SAU (giới hạn thời gian; L3 cắt đầu tiên nếu trễ).
-- **Việc tiếp theo (W07):** `src/serving/` (recommender, db, api) — nạp model tĩnh CPU, `/recommend` (top-5 + câu giải
-  thích có bằng chứng fidelity), `/profile`; dịch tên tiếng Trung; `tests/test_api.py`.
+- **W07 (2026-11-25):** `src/serving/` xong — `recommender.py` (top-K = evaluate, 0/100 lệch W06), `db.py` (DuckDB
+  chỉ đọc, cắt theo mốc graph phục vụ t_val — chống leakage), `api.py` (/recommend, /profile, /students; nạp lười),
+  `translate.py` + `translations_vi.csv` (468 đoạn dịch máy, chỉ hiển thị; 20 sinh viên demo dịch 100%).
+- **Việc tiếp theo (W07):** frontend tối giản (1 trang HTML) → E2E test → (tùy chọn) fidelity tính sẵn cho user demo.
 
 ## 9. Tài liệu nền sâu hơn
 

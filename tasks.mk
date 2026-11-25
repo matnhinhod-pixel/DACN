@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best test api clean
+.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best translate-export translate-check test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -49,6 +49,12 @@ explain-compare: ## W06: % faithful đã train vs chưa train → artifacts/expl
 
 explain-best:  ## W06: đường tốt nhất + câu giải thích → artifacts/explain_examples_W06<TAG>.md
 	$(EXPLAIN) --best --tag "$(TAG)"
+
+translate-export: ## W07: thêm đoạn tiếng Trung CHƯA dịch (sinh viên demo) vào src/serving/translations_vi.csv
+	python src/serving/translate.py export
+
+translate-check: ## W07: báo số đoạn còn trống / trùng trong bảng dịch
+	python src/serving/translate.py check
 
 test:          ## Chạy toàn bộ test (BẮT BUỘC: leakage phải pass)
 	pytest -v

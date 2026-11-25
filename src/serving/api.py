@@ -45,6 +45,15 @@ def local_time(ts: int) -> str:
     return datetime.fromtimestamp(int(ts), get_tz()).isoformat(timespec="minutes")
 
 
+def translated(rows: list[dict], field: str) -> list[dict]:
+    """Thêm `<field>_zh` = tên gốc; `<field>` = bản dịch (thiếu → giữ gốc). Chỉ hiển thị."""
+    tr = get_recommender().tr
+    for r in rows:
+        r[field + "_zh"] = r[field]
+        r[field] = tr(r[field])[0]
+    return rows
+
+
 def check_student(student_id: str) -> int:
     from src.serving.recommender import UnknownStudent
     try:
@@ -76,17 +85,20 @@ def recommend(student_id: str, k: int | None = Query(None, ge=1)):
 @app.get("/profile")
 def profile(student_id: str, limit: int = Query(20, ge=1, le=200)):
     """Lịch sử học (trước mốc) + khóa đăng ký + concept đã học, cho UI hiển thị."""
+    from src.serving.translate import SOURCE
     check_student(student_id)
     db, r = get_db(), get_recommender()
-    hist = db.history(student_id, limit)
+    hist = translated(translated(db.history(student_id, limit), "title"), "course_name")
     for h in hist:
         h["time"] = local_time(h["ts"])
-    courses = db.enrolled_courses(student_id)
+    courses = translated(db.enrolled_courses(student_id), "name")
     for c in courses:
         c["time"] = local_time(c["enroll_ts"])
     n = db.n_history(student_id)
     return {"student_id": student_id, "as_of": local_time(r.cutoff), "has_history": n > 0, "n_history": n,
-            "history": hist, "enrolled_courses": courses, "concepts_seen": db.concepts_seen(student_id),
+            "history": hist, "enrolled_courses": courses,
+            "concepts_seen": translated(db.concepts_seen(student_id), "concept_name"),
+            "translation": f"tên hiển thị: {SOURCE} — trường *_zh là tên gốc",
             "note": "concepts_seen = concept của video đã xem (không đo mức hiểu: dữ liệu không có đúng/sai)."}
 
 

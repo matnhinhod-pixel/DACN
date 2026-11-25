@@ -367,6 +367,10 @@ sanity check với model chưa train, kết quả 63% (và 95% cho đường t�
 - **Múi giờ:** ranh giới cửa sổ cắt theo giờ người học (Asia/Shanghai, `configs/data.yaml`).
   `ts` lưu Unix giây nên split không phụ thuộc múi giờ.
 
+- **Tên hiển thị ở demo là BẢN DỊCH MÁY** (Claude, 468 đoạn, `src/serving/translations_vi.csv`) — chỉ cho tên
+  xuất hiện với 20 sinh viên demo + mọi khóa; có thể sai ở thuật ngữ / concept nhiễu (đánh dấu `[mảnh]`). Chỉ đổi
+  hiển thị: graph, model, thứ hạng, mọi số đo KHÔNG phụ thuộc bản dịch.
+
 ## Ngoài phạm vi
 Online learning, retraining tự động, A/B test, feedback loop, LMS thật, dữ liệu
 người dùng thật, khẳng định nhân quả lên điểm số, gợi ý document làm target, LLM.

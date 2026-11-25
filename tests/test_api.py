@@ -168,3 +168,49 @@ def test_concepts_seen_merges_trailing_punctuation_variants(rec, db):
         keys = [key(r["concept_name"]) for r in rows]
         assert len(keys) == len(set(keys))
         assert all(len(r["variants"]) >= 1 and r["n_videos"] >= 1 for r in rows)
+
+
+# ---------- bản dịch hiển thị (W07 ưu tiên 2) ----------
+def test_translator_keeps_numbering_and_falls_back_to_original():
+    from src.serving.translate import Translator, needed_segments
+
+    tr = Translator({"比例的显著性检验": "Kiểm định ý nghĩa cho tỉ lệ", "空": "  "})
+    assert tr("7.4 比例的显著性检验 / Video") == ("7.4 Kiểm định ý nghĩa cho tỉ lệ / Video", True)
+    assert tr("Programming In C") == ("Programming In C", True)          # không có chữ Hán → giữ
+    assert tr("1.2 未翻译 / 比例的显著性检验") == ("1.2 未翻译 / Kiểm định ý nghĩa cho tỉ lệ", False)  # thiếu → gốc
+    assert tr("空") == ("空", False) and tr(None) == (None, True)          # bản dịch trống = chưa dịch
+    assert needed_segments("7.4 比例的显著性检验 / Video / 3-1 绪论") == ["比例的显著性检验", "绪论"]
+
+
+def test_translation_table_complete_and_unique():
+    from src.serving.translate import read_rows
+    rows = read_rows()
+    assert rows and all(r["vi"].strip() and r["source"] for r in rows)
+    assert len(rows) == len({r["zh"] for r in rows})
+
+
+@needs_model
+def test_demo_students_fully_translated_and_ranking_unchanged(rec):
+    """Mọi tên hiển thị của sinh viên demo đã dịch (lệch → chạy `translate.py export` rồi dịch phần mới);
+    bản dịch CHỈ đổi hiển thị: thứ hạng = khung đánh giá, tên gốc giữ ở *_zh."""
+    import re
+
+    import torch
+
+    from src.eval.analysis import ranks_and_topk
+    cjk = re.compile(r"[㐀-鿿]")
+    sids = [s["student_id"] for s in client.get("/students", params={"limit": int(rec.cfg["demo_students"])}
+                                                ).json()["students"]]
+    for sid in sids:
+        body = client.get("/recommend", params={"student_id": sid}).json()
+        prof = client.get("/profile", params={"student_id": sid}).json()
+        shown = [x["title"] for x in body["recommendations"]]
+        shown += [e["text"] for x in body["recommendations"] for e in x["explanations"]]
+        shown += [h["title"] for h in prof["history"]] + [c["concept_name"] for c in prof["concepts_seen"]]
+        shown += [c["name"] for c in prof["enrolled_courses"]]
+        assert not [t for t in shown if t and cjk.search(t)], sid
+        assert all(x["translated"] and x["title_zh"] == rec.names_zh["video"][x["video_idx"]]
+                   for x in body["recommendations"])
+        u = rec.index_of(sid)
+        _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([u]))
+        assert [x["video_idx"] for x in body["recommendations"]] == top[0, :len(body["recommendations"])].tolist()

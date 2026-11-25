@@ -27,6 +27,7 @@ from src.eval.analysis import load_gnn  # noqa: E402
 from src.eval.explain import PATH_TYPES, PathFinder, describe, load_names, sample_paths, verify_path  # noqa: E402
 from src.graph.sampling import CandidatePools  # noqa: E402
 from src.graph.schema import WATCHED  # noqa: E402
+from src.serving.translate import SOURCE, Translator  # noqa: E402
 
 
 class UnknownStudent(KeyError):
@@ -53,7 +54,10 @@ class ServingRecommender:
         ids = json.loads((self.root / cfg["processed_dir"] / "id_maps.json").read_text(encoding="utf-8"))
         self.student_ids, self.video_ids = ids["student"], ids["video"]
         self.student_idx = {s: i for i, s in enumerate(self.student_ids)}
-        self.names = load_names(self.root)
+        # tên GỐC (tiếng Trung) + tên HIỂN THỊ (đã dịch nếu có trong translations_vi.csv, thiếu → giữ gốc)
+        self.names_zh = load_names(self.root)
+        self.tr = Translator.load()
+        self.names = {k: [self.tr(x)[0] for x in v] for k, v in self.names_zh.items()}
         self.finder = PathFinder(self.graph)
         self.n_history = torch.bincount(self.graph[WATCHED].edge_index[0], minlength=len(self.student_ids))
 
@@ -83,7 +87,8 @@ class ServingRecommender:
         for kind in PATH_TYPES:
             for p in chosen[kind]:
                 assert verify_path(self.graph, p), "đường giải thích không có thật trong graph lịch sử"
-                out.append({"kind": kind, "text": describe(p, self.names), "n_paths_of_kind": len(paths[kind]),
+                out.append({"kind": kind, "text": describe(p, self.names), "text_zh": describe(p, self.names_zh),
+                            "via": dict(p.via), "n_paths_of_kind": len(paths[kind]),
                             "fidelity": "chưa đo (W06: partial fidelity — xem docs/methodology.md)"})
         return out
 
@@ -98,9 +103,11 @@ class ServingRecommender:
         for pos, (v, sc) in enumerate(zip(top, scores), start=1):
             ex = self.explanations(s, v)
             recs.append({"rank": pos, "video_id": self.video_ids[v], "video_idx": v,
-                         "title": self.names["video"][v], "score": sc, "explanations": ex,
+                         "title": self.names["video"][v], "title_zh": self.names_zh["video"][v],
+                         "translated": self.tr(self.names_zh["video"][v])[1], "score": sc, "explanations": ex,
                          "explained": bool(ex)})
         n_hist = int(self.n_history[s])
         return {"student_id": student_id, "model": self.cfg["model_run"], "phase": self.cfg["phase"],
                 "pool": self.cfg["pool"], "k": k, "has_history": n_hist > 0, "n_history": n_hist,
+                "translation": SOURCE,
                 "recommendations": recs}

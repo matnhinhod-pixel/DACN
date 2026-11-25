@@ -81,3 +81,4 @@ serving:
   default_k: 5
   max_k: 20
   paths_per_type: 1            # đường giải thích trả về MỖI loại (chọn ngẫu nhiên xác định theo (student, video))
+  demo_students: 20            # số sinh viên demo (/students, mẫu đều) — phạm vi bản dịch translations_vi.csv
