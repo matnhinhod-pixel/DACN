@@ -13,7 +13,7 @@
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
 - **Tuần/Pha (cập nhật 2026-11-24):** **W06 XONG — L2 đạt (partial fidelity, vững 5/5 seed)** → W07 (demo FastAPI)
-- **Việc đang làm dở (2026-11-24):** không — bắt đầu W07; L3 để sau demo (hướng A)
+- **Việc đang làm dở (2026-11-25):** W07 frontend trong `frontend/` — CHỜ chọn công nghệ (đề xuất HTML + JS thuần; README ghi Next.js → React → Streamlit) → rồi E2E test → (tùy chọn) fidelity tính sẵn cho user demo
 - **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
   RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
   trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
