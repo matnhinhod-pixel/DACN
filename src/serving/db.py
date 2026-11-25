@@ -64,8 +64,19 @@ class ServingDB:
             WHERE e.user_id = ? ORDER BY e.enroll_ts, e.course_id""", [user_id])
 
     def concepts_seen(self, user_id: str, top: int = 10) -> list[dict]:
-        """Concept phủ bởi các video đã xem, theo số video. KHÔNG phải 'concept yếu': không có dữ liệu đúng/sai."""
-        return self.rows("""
-            SELECT cv.concept, cv.concept_name, count(DISTINCT h.ccid) AS n_videos
-            FROM history h JOIN covers cv USING (ccid) WHERE h.user_id = ?
-            GROUP BY 1, 2 ORDER BY n_videos DESC, cv.concept LIMIT ?""", [user_id, int(top)])
+        r"""Concept phủ bởi các video đã xem, theo số video. KHÔNG phải 'concept yếu': không có dữ liệu đúng/sai.
+
+        GỘP KHI HIỂN THỊ các biến thể chỉ khác hoa/thường + dấu câu/khoảng trắng CUỐI ('itemset' / 'itemset.' /
+        'itemset ' / '函数调用，'; dấu câu = Unicode \p{P}, gồm cả dấu toàn khoảng tiếng Trung) — nhiễu concept
+        từ W02: 25.315 concept → bớt 237 khi hiển thị. Graph/model KHÔNG đổi.
+        Tên chuẩn hóa rỗng (vd '$ ') → giữ tên gốc. Hiển thị biến thể ngắn nhất; `variants` = mọi id gốc.
+        """
+        return self.rows(r"""
+            WITH n AS (
+                SELECT h.ccid, cv.concept, trim(cv.concept_name) AS name,
+                       coalesce(nullif(regexp_replace(lower(trim(cv.concept_name)), '[\s\p{P}]+$', ''), ''),
+                                cv.concept_name) AS key
+                FROM history h JOIN covers cv USING (ccid) WHERE h.user_id = ?)
+            SELECT (list(name ORDER BY length(name), name))[1] AS concept_name, count(DISTINCT ccid) AS n_videos,
+                   list(DISTINCT concept ORDER BY concept) AS variants
+            FROM n GROUP BY key ORDER BY n_videos DESC, key LIMIT ?""", [user_id, int(top)])

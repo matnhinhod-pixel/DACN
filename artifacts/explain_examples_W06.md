@@ -29,7 +29,7 @@ Model `rgcn_wd0_s42` · test · 500 gợi ý. Mỗi gợi ý: đường có Δsc
   *Bằng chứng:* xóa đường này làm điểm giảm 0.156 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #2 → #2.
 - **user 46 · #3** — Gợi ý «派生类的构造和析构 / 派生类的复制构造函数» vì bạn đã xem «抽象类» — cùng concept «基类对象».  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.198 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #3 → #3.
-- **user 46 · #4** — Gợi ý «模板 / 类模板» vì người học khác cũng xem «链表 / 链表的概念与结点类模板» như bạn đã xem video này.  
+- **user 46 · #4** — Gợi ý «模板 / 类模板» vì những người cũng đã xem «链表 / 链表的概念与结点类模板» như bạn đã xem video này.  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.180 — lớn hơn 10/10 đối chứng chính, 9/10 đối chứng chặt; thứ hạng #4 → #4.
 - **user 46 · #5** — Gợi ý «运算符重载 / 运算符重载的规则» vì nó cùng khóa «C++编程训练营» với «综合实例 / 第八章综合实例» bạn đã xem.  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.422 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #5 → #12.
@@ -37,9 +37,9 @@ Model `rgcn_wd0_s42` · test · 500 gợi ý. Mỗi gợi ý: đường có Δsc
   *Bằng chứng:* xóa đường này làm điểm giảm 0.819 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #1 → #13.
 - **user 70 · #2** — Gợi ý «4.3 敏捷开发过程 / 讲课视频» vì nó cùng khóa «软件工程» với «5.2 项目沟通管理 / 讲课视频» bạn đã xem.  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.747 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #2 → #12.
-- **user 70 · #3** — Gợi ý «6.3 团队协作工具Tower / Tower工具介绍（1）» vì người học khác cũng xem «5.3 软件项目计划 / 讲课视频» như bạn đã xem video này.  
+- **user 70 · #3** — Gợi ý «6.3 团队协作工具Tower / Tower工具介绍（1）» vì những người cũng đã xem «5.3 软件项目计划 / 讲课视频» như bạn đã xem video này.  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.363 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #3 → #4.
-- **user 70 · #4** — Gợi ý «3.3 白盒测试方法 / 基本概念» vì người học khác cũng xem «5.3 软件项目计划 / 讲课视频» như bạn đã xem video này.  
+- **user 70 · #4** — Gợi ý «3.3 白盒测试方法 / 基本概念» vì những người cũng đã xem «5.3 软件项目计划 / 讲课视频» như bạn đã xem video này.  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.439 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #4 → #6.
 - **user 70 · #5** — Gợi ý «4.1 软件过程 / 讲课视频» vì nó cùng khóa «软件工程» với «5.2 项目沟通管理 / 讲课视频» bạn đã xem.  
   *Bằng chứng:* xóa đường này làm điểm giảm 0.603 — lớn hơn 10/10 đối chứng chính, 10/10 đối chứng chặt; thứ hạng #5 → #17.

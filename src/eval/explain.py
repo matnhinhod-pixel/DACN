@@ -415,7 +415,7 @@ TEMPLATES = {
     "P1_concept": "Gợi ý «{v}» vì bạn đã xem «{vp}» — cùng concept «{c}».",
     "P2_same_course": "Gợi ý «{v}» vì nó cùng khóa «{k}» với «{vp}» bạn đã xem.",
     "P3_enrolled": "Gợi ý «{v}» vì nó thuộc khóa «{k}» bạn đã đăng ký.",
-    "P4_collaborative": "Gợi ý «{v}» vì người học khác cũng xem «{vp}» như bạn đã xem video này.",
+    "P4_collaborative": "Gợi ý «{v}» vì những người cũng đã xem «{vp}» như bạn đã xem video này.",
 }
 
 

@@ -150,3 +150,21 @@ def test_students_endpoint_only_students_with_history(rec):
     body = client.get("/students", params={"limit": 15}).json()
     assert len(body["students"]) == 15 and body["n_with_history"] == int((rec.n_history > 0).sum())
     assert all(s["n_history"] > 0 for s in body["students"])
+
+
+@needs_model
+def test_concepts_seen_merges_trailing_punctuation_variants(rec, db):
+    """Gộp khi hiển thị: biến thể chỉ khác dấu câu/khoảng trắng cuối → MỘT dòng; mọi id gốc còn trong variants."""
+    import unicodedata
+
+    def key(name):  # cùng định nghĩa với SQL: bỏ khoảng trắng + dấu câu Unicode (\\p{P}) ở CUỐI
+        k = name.lower().strip()
+        while k and (k[-1].isspace() or unicodedata.category(k[-1]).startswith("P")):
+            k = k[:-1]
+        return k or name
+
+    for u in torch_users(rec, 30).tolist():
+        rows = db.concepts_seen(rec.student_ids[u], 50)
+        keys = [key(r["concept_name"]) for r in rows]
+        assert len(keys) == len(set(keys))
+        assert all(len(r["variants"]) >= 1 and r["n_videos"] >= 1 for r in rows)
