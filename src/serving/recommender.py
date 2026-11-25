@@ -44,6 +44,8 @@ class ServingRecommender:
 
         sp = torch.load(self.root / cfg["splits_dir"] / "split.pt", weights_only=False)
         self.graph = sp["graphs"][self.cfg["phase"]]
+        # mốc thời gian của graph phục vụ (split.history_graph): test → t_val, val → t_train. db.py cắt CÙNG mốc.
+        self.cutoff = int(sp[{"test": "t_val", "val": "t_train"}[self.cfg["phase"]]])
         self.model, self.meta = load_gnn(self.root / "artifacts" / self.cfg["model_run"], sp["graphs"]["train"])
         self.model.prepare(self.graph)  # embedding một lần
         self.pools = CandidatePools(self.graph)

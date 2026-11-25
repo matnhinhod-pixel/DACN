@@ -46,7 +46,7 @@ Stub có chủ đích:
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
 - `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py`,
-  `tests/test_explain.py`, `tests/test_api.py` — **68 pass** (2026-11-25).
+  `tests/test_explain.py`, `tests/test_api.py` — **70 pass** (2026-11-25).
 - Mọi stub ở trên ĐÃ được điền (mức C) trừ `src/serving/` (W07).
 
 ## 4. Quy ước làm việc

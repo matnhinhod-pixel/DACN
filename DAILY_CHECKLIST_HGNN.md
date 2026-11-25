@@ -125,6 +125,8 @@
 ### W07–W08 — Demo và khép kín (Pha 4)
 - [x] `src/serving/recommender.py` (2026-11-25): nạp model tĩnh + graph lịch sử test, top-K trùng evaluate (0/100 user
       lệch so với W06), đường giải thích qua verify_path; khởi động 4,5 s · 14 ms/request · RAM 572 MB
+- [x] `src/serving/db.py` (2026-11-25): DuckDB in-memory chỉ đọc trên Parquet; mọi view cắt theo CÙNG mốc graph phục vụ
+      (t_val) — test: lịch sử DB = cạnh watched graph cho MỌI student (lùi mốc 1 ngày → lệch 1.228 dòng → test fail)
 - [ ] FastAPI: `/recommend`, `/profile` (nạp model tĩnh, CPU)
 - [ ] Frontend tối giản (Top-5 + giải thích) — KÌM, không làm hơn mức demo
 - [ ] `test_api.py`
