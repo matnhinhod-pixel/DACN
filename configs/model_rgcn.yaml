@@ -72,3 +72,12 @@ explain:
   n_random_controls: 10        # số lần xóa cạnh ngẫu nhiên cục bộ cho mỗi đường (đối chứng)
   faithful_quantile: 0.9       # đường "faithful" nếu Δscore > phân vị 90% của Δscore đối chứng
   seed: 42
+
+# ---- Serving / demo (W07) — API nạp model TĨNH, không train ----
+serving:
+  model_run: rgcn_wd0_s42      # model phục vụ (cùng model đã giải thích ở W06)
+  phase: test                  # graph lịch sử = "hiện tại" của demo (train + val); cạnh test = tương lai, KHÔNG nạp
+  pool: global                 # cùng pool chính với bảng L1
+  default_k: 5
+  max_k: 20
+  paths_per_type: 1            # đường giải thích trả về MỖI loại (chọn ngẫu nhiên xác định theo (student, video))
