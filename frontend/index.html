@@ -135,6 +135,8 @@ function renderRecs(rec) {
   $("warning").classList.toggle("d-none", !rec.warning);
   for (const r of rec.recommendations) {
     const card = el("div", "card rec-card shadow-sm mb-3");
+    card.dataset.videoId = r.video_id;  // E2E test so khớp theo id (không theo chữ hiển thị)
+    card.dataset.explained = r.explained;
     const body = el("div", "card-body");
     const head = el("div", "d-flex gap-3 align-items-start");
     head.append(el("span", "rank", r.rank));
@@ -204,6 +206,7 @@ async function load(sid) {
                                            getJSON(`/profile?student_id=${q}&limit=10`)]);
     last = { rec, prof };
     render();
+    document.body.dataset.loaded = sid;  // E2E test: biết trang đã vẽ xong cho sinh viên nào
   } catch (err) {
     showError(`Lỗi gọi API — ${err.message}`);
   }

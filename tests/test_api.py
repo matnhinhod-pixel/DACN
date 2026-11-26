@@ -235,3 +235,85 @@ def test_frontend_never_injects_api_text_as_html():
     js = html.split("<script>", 1)[1].split("</script>", 1)[0]  # chỉ CODE (chú thích HTML được nhắc tên API)
     assert "textContent" in js
     assert "innerHTML" not in js and "insertAdjacentHTML" not in js and "document.write" not in js
+
+
+# ---------- E2E (W07, 2026-11-26): split.pt → model → API (uvicorn thật) → UI (Chromium headless) ----------
+# KHÔNG chạy lại ETL/train (nhiều phút; đã có test leakage/split/rgcn riêng). Skip nếu thiếu Chromium/model.
+import shutil  # noqa: E402
+
+CHROMIUM = next((shutil.which(b) for b in ("chromium", "chromium-browser", "google-chrome") if shutil.which(b)), None)
+needs_browser = pytest.mark.skipif(CHROMIUM is None, reason="không có Chromium/Chrome")
+
+
+@pytest.fixture(scope="module")
+def live_server():
+    """uvicorn THẬT trên cổng trống; làm nóng (nạp model) trước khi trình duyệt vào."""
+    import socket
+    import subprocess
+    import sys
+    import time
+    import urllib.request
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "src.serving.api:app", "--host", "127.0.0.1",
+                             "--port", str(port)], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(base + "/health", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.5)
+        urllib.request.urlopen(base + "/students?limit=1", timeout=60)  # nạp model một lần
+        yield base
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def render_dom(url: str) -> str:
+    """DOM SAU khi JavaScript chạy xong (fetch API + vẽ)."""
+    import subprocess
+    out = subprocess.run([CHROMIUM, "--headless=new", "--no-sandbox", "--disable-gpu", "--virtual-time-budget=20000",
+                          "--dump-dom", url], capture_output=True, text=True, timeout=90)
+    return out.stdout
+
+
+def cards(dom: str) -> list[tuple[str, str]]:
+    import re
+    return re.findall(r'data-video-id="([^"]+)" data-explained="(true|false)"', dom)
+
+
+@needs_model
+@needs_browser
+def test_e2e_ui_shows_same_top5_as_evaluation(rec, live_server):
+    import re
+
+    import torch
+
+    from src.eval.analysis import ranks_and_topk
+    sid = "U_11810580"
+    dom = render_dom(f"{live_server}/?student={sid}")
+    assert f'data-loaded="{sid}"' in dom, "trang chưa vẽ xong / lỗi JS"
+    assert 'id="error" class="alert alert-danger d-none"' in dom  # không có lỗi hiển thị
+    _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([rec.index_of(sid)]))
+    want = [rec.video_ids[v] for v in top[0, :5].tolist()]
+    got = cards(dom)
+    assert [v for v, _ in got] == want and all(e == "true" for _, e in got)
+    rec_part = dom.split('id="recs"', 1)[1].split("</section>", 1)[0]
+    assert not re.search(r"[㐀-鿿]", rec_part), "tắt tên gốc mà vẫn còn chữ Hán trong gợi ý"
+    assert re.search(r"[㐀-鿿]", render_dom(f"{live_server}/?student={sid}&zh=1").split('id="recs"', 1)[1])
+
+
+@needs_model
+@needs_browser
+def test_e2e_ui_unexplained_and_cold_student(rec, live_server):
+    dom = render_dom(f"{live_server}/?student=U_100203")  # ca kém đã biết: 0/5 có đường
+    assert [e for _, e in cards(dom)] == ["false"] * 5 and "Không có đường ≤ 3 bước" in dom
+    cold = rec.student_ids[int((rec.n_history == 0).nonzero()[0])]
+    dom = render_dom(f"{live_server}/?student={cold}")
+    assert f'data-loaded="{cold}"' in dom and "chưa có lịch sử" in dom
+    assert 'id="warning" class="alert alert-warning d-none"' not in dom  # cảnh báo HIỆN

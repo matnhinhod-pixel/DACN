@@ -46,7 +46,7 @@ Stub có chủ đích:
 - `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
 - `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
 - `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py`,
-  `tests/test_explain.py`, `tests/test_api.py` — **80 pass** (2026-11-26).
+  `tests/test_explain.py`, `tests/test_api.py` — **82 pass** (2026-11-26; E2E cần Chromium).
 - Mọi stub ở trên ĐÃ được điền (mức C) trừ `src/serving/` (W07).
 
 ## 4. Quy ước làm việc
@@ -191,7 +191,8 @@ LightGCN, + GCN homogeneous làm đối chứng.
   `translate.py` + `translations_vi.csv` (468 đoạn dịch máy, chỉ hiển thị; 20 sinh viên demo dịch 100%).
 - **Frontend (2026-11-26):** `frontend/index.html` (HTML + JS thuần + Bootstrap vendor, offline) phục vụ tại `/` bởi
   `api.py` (mount CUỐI file). `make -f tasks.mk api` → http://127.0.0.1:8000/ (`?student=…&zh=1`).
-- **Việc tiếp theo (W07):** E2E test → (tùy chọn) fidelity tính sẵn cho user demo.
+- **E2E (2026-11-26):** `tests/test_api.py -k e2e` — uvicorn thật + Chromium headless; UI top-5 = evaluate.
+- **Việc tiếp theo (W07):** (tùy chọn) fidelity tính sẵn cho user demo → W08 / L3 (hướng A).
 
 ## 9. Tài liệu nền sâu hơn
 
