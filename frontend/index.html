@@ -1,0 +1,246 @@
+<!doctype html>
+<!--
+  Demo W07 (2026-11-26) — HTML + JS thuần + Bootstrap 5.3.3 (lưu trong vendor/, chạy offline).
+  FastAPI phục vụ trang tại "/" (cùng origin với API → không cần CORS): make -f tasks.mk api → http://127.0.0.1:8000/
+  Trang KHÔNG chứa logic gợi ý/dịch: chỉ hiển thị JSON của /students, /recommend, /profile.
+  Dữ liệu chèn bằng textContent (không innerHTML) → tên lạ không phá được trang.
+-->
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gợi ý video học tiếp — R-GCN</title>
+  <link rel="stylesheet" href="vendor/bootstrap.min.css">
+  <style>
+    body { background: #f4f6fb; }
+    .brand { font-weight: 700; letter-spacing: .2px; }
+    .rec-card { border: 0; border-left: 4px solid var(--bs-primary); }
+    .rank { width: 2.4rem; height: 2.4rem; border-radius: 50%; display: inline-flex; align-items: center;
+            justify-content: center; font-weight: 700; background: var(--bs-primary); color: #fff; flex: none; }
+    .why { font-size: .92rem; }
+    .kind-P1_concept { background: #6f42c1 !important; }
+    .kind-P2_same_course { background: #0d6efd !important; }
+    .kind-P3_enrolled { background: #198754 !important; }
+    .kind-P4_collaborative { background: #fd7e14 !important; }
+    .zh { color: #6c757d; font-size: .85rem; }
+    .tag { font-weight: 500; }
+    .small-muted { font-size: .82rem; color: #6c757d; }
+    footer { font-size: .82rem; }
+  </style>
+</head>
+<body>
+<nav class="navbar bg-white shadow-sm mb-4">
+  <div class="container-xl flex-wrap gap-2">
+    <span class="navbar-brand brand">🎓 Gợi ý video học tiếp <span class="text-primary">· R-GCN</span></span>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <label class="d-flex align-items-center gap-2 mb-0">
+        <span class="small-muted text-nowrap">Sinh viên</span>
+        <select id="student" class="form-select form-select-sm" style="min-width: 15rem" disabled>
+          <option>Đang tải…</option>
+        </select>
+      </label>
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" id="showZh">
+        <label class="form-check-label small-muted" for="showZh">Hiện tên gốc (tiếng Trung)</label>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<main class="container-xl">
+  <div id="error" class="alert alert-danger d-none"></div>
+  <div id="warning" class="alert alert-warning d-none"></div>
+
+  <div class="row g-4">
+    <section class="col-lg-8">
+      <div class="d-flex justify-content-between align-items-baseline mb-2">
+        <h5 class="mb-0">Top-5 gợi ý</h5>
+        <span id="meta" class="small-muted"></span>
+      </div>
+      <div id="recs"><div class="text-muted">Chọn một sinh viên…</div></div>
+    </section>
+
+    <aside class="col-lg-4">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body">
+          <h6 class="card-title mb-1">Hồ sơ học tập</h6>
+          <div id="profileHead" class="small-muted mb-3"></div>
+          <div class="fw-semibold small mb-1">Khóa đã đăng ký</div>
+          <ul id="courses" class="list-unstyled small mb-3"></ul>
+          <div class="fw-semibold small mb-1">Concept đã học <span class="small-muted">(theo số video)</span></div>
+          <div id="concepts" class="d-flex flex-wrap gap-1 mb-2"></div>
+          <div class="small-muted mb-3">Không đo mức hiểu: dữ liệu không có kết quả đúng/sai.</div>
+          <div class="fw-semibold small mb-1">Xem gần đây</div>
+          <ol id="history" class="small ps-3 mb-0"></ol>
+        </div>
+      </div>
+      <div class="card shadow-sm border-0">
+        <div class="card-body small">
+          <h6 class="card-title">Đọc giải thích thế nào?</h6>
+          <div class="mb-1"><span class="badge kind-P1_concept">Concept</span> cùng concept với video bạn đã xem</div>
+          <div class="mb-1"><span class="badge kind-P2_same_course">Cùng khóa</span> cùng khóa với video bạn đã xem</div>
+          <div class="mb-1"><span class="badge kind-P3_enrolled">Đăng ký</span> thuộc khóa bạn đã đăng ký</div>
+          <div class="mb-2"><span class="badge kind-P4_collaborative">Cộng tác</span> người học tương tự đã xem</div>
+          <div class="small-muted">Mọi đường đều có thật trong lịch sử (đã kiểm). Mức trung thành với model
+            (fidelity) chỉ ở mức <b>một phần</b> (W06): đường giải thích là một phần lý do, không phải toàn bộ.
+            Đường "khóa" giải thích vì sao <i>khóa</i> này hơn là vì sao <i>video</i> này.</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="container-xl text-muted py-4">
+  <span id="footer">Research prototype — dữ liệu MOOCCubeX (CS, thu 2020).</span>
+  Tên hiển thị là <b>bản dịch máy</b>; bật "Hiện tên gốc" để xem tiếng Trung.
+</footer>
+
+<script>
+"use strict";
+const KIND = { P1_concept: "Concept", P2_same_course: "Cùng khóa", P3_enrolled: "Đăng ký",
+               P4_collaborative: "Cộng tác" };
+const $ = (id) => document.getElementById(id);
+let last = null;  // { rec, prof } — vẽ lại khi bật/tắt tên gốc, không gọi lại API
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+
+// tên hiển thị + (tùy chọn) tên gốc bên dưới
+function named(obj, field, tag = "div", cls = "") {
+  const box = el(tag, cls);
+  box.append(el("span", "", obj[field] ?? ""));
+  const zh = obj[field + "_zh"];
+  if ($("showZh").checked && zh && zh !== obj[field]) box.append(el("div", "zh", zh));
+  return box;
+}
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
+  return body;
+}
+
+function showError(msg) { $("error").textContent = msg; $("error").classList.toggle("d-none", !msg); }
+
+function renderRecs(rec) {
+  const box = $("recs");
+  box.replaceChildren();
+  $("meta").textContent = `model ${rec.model} · pool ${rec.pool} · mốc ${rec.as_of}`;
+  $("warning").textContent = rec.warning ?? "";
+  $("warning").classList.toggle("d-none", !rec.warning);
+  for (const r of rec.recommendations) {
+    const card = el("div", "card rec-card shadow-sm mb-3");
+    const body = el("div", "card-body");
+    const head = el("div", "d-flex gap-3 align-items-start");
+    head.append(el("span", "rank", r.rank));
+    const title = named(r, "title", "div", "fw-semibold");
+    const sub = el("div", "small-muted", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`);
+    const col = el("div", "flex-grow-1"); col.append(title, sub);
+    head.append(col);
+    body.append(head);
+
+    const why = el("ul", "list-unstyled why mt-2 mb-0");
+    if (!r.explained) {
+      why.append(el("li", "text-muted fst-italic",
+        "Không có đường ≤ 3 bước trong lịch sử → gợi ý dựa trên tín hiệu xa hơn, không giải thích được bằng đường."));
+    }
+    for (const e of r.explanations) {
+      const li = el("li", "d-flex gap-2 align-items-start mb-1");
+      li.append(el("span", `badge kind-${e.kind} mt-1`, KIND[e.kind] ?? e.kind));
+      const t = el("div");
+      t.append(el("div", "", e.text));
+      if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
+      t.append(el("div", "small-muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên)`));
+      li.append(t);
+      why.append(li);
+    }
+    body.append(why);
+    if (r.explained) {  // fidelity: một dòng/card (API ghi ở từng đường; nội dung như nhau)
+      body.append(el("div", "small-muted mt-2 border-top pt-2", `Fidelity: ${r.explanations[0].fidelity}`));
+    }
+    card.append(body);
+    box.append(card);
+  }
+}
+
+function renderProfile(p) {
+  $("profileHead").textContent =
+    `${p.student_id} · ${p.n_history} video đã xem trước ${p.as_of}`;
+  $("courses").replaceChildren(...(p.enrolled_courses.length
+    ? p.enrolled_courses.map((c) => named(c, "name", "li", "mb-1"))
+    : [el("li", "text-muted", "— không có (trước mốc) —")]));
+  $("concepts").replaceChildren(...(p.concepts_seen.length
+    ? p.concepts_seen.map((c) => {
+        const b = el("span", "badge text-bg-light border tag",
+          `${c.concept_name} · ${c.n_videos}`);
+        if ($("showZh").checked) b.title = c.concept_name_zh;
+        return b;
+      })
+    : [el("span", "text-muted small", "—")]));
+  $("history").replaceChildren(...p.history.slice(0, 10).map((h) => {
+    const li = named(h, "title", "li", "mb-1");
+    li.append(el("div", "small-muted", `${h.time} · ${h.course_name ?? ""}`));
+    return li;
+  }));
+}
+
+function render() {
+  if (!last) return;
+  renderRecs(last.rec);
+  renderProfile(last.prof);
+}
+
+async function load(sid) {
+  showError("");
+  $("recs").replaceChildren(el("div", "text-muted", "Đang tính gợi ý…"));
+  try {
+    const q = encodeURIComponent(sid);
+    const [rec, prof] = await Promise.all([getJSON(`/recommend?student_id=${q}`),
+                                           getJSON(`/profile?student_id=${q}&limit=10`)]);
+    last = { rec, prof };
+    render();
+  } catch (err) {
+    showError(`Lỗi gọi API — ${err.message}`);
+  }
+}
+
+async function init() {
+  try {
+    const s = await getJSON("/students?limit=20");
+    const sel = $("student");
+    sel.replaceChildren(...s.students.map((x) => {
+      const o = el("option", "", `${x.student_id} · ${x.n_history} video`);
+      o.value = x.student_id;
+      return o;
+    }));
+    // ?student=<id> mở thẳng một sinh viên (kể cả ngoài 20 mẫu) · ?zh=1 bật tên gốc — để trình bày / E2E test
+    const qs = new URLSearchParams(location.search);
+    const want = qs.get("student");
+    if (want && !s.students.some((x) => x.student_id === want)) {
+      const o = el("option", "", `${want} · (ngoài mẫu demo)`); o.value = want; sel.prepend(o);
+    }
+    if (want) sel.value = want;
+    if (qs.get("zh") === "1") $("showZh").checked = true;
+    sel.disabled = false;
+    $("footer").textContent = `Research prototype — MOOCCubeX (CS, thu 2020) · ${s.students.length} sinh viên demo ` +
+      `(lấy đều trong ${s.n_with_history}/${s.n_total} sinh viên có lịch sử).`;
+    sel.addEventListener("change", () => {
+      history.replaceState(null, "", `?student=${encodeURIComponent(sel.value)}`);
+      load(sel.value);
+    });
+    await load(sel.value);
+  } catch (err) {
+    showError(`Không kết nối được API — chạy "make -f tasks.mk api" rồi tải lại trang. (${err.message})`);
+  }
+}
+
+$("showZh").addEventListener("change", render);
+init();
+</script>
+</body>
+</html>

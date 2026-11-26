@@ -13,7 +13,7 @@
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
 - **Tuần/Pha (cập nhật 2026-11-24):** **W06 XONG — L2 đạt (partial fidelity, vững 5/5 seed)** → W07 (demo FastAPI)
-- **Việc đang làm dở (2026-11-25):** W07 frontend trong `frontend/` — CHỜ chọn công nghệ (đề xuất HTML + JS thuần; README ghi Next.js → React → Streamlit) → rồi E2E test → (tùy chọn) fidelity tính sẵn cho user demo
+- **Việc đang làm dở (2026-11-26):** W07 E2E test (frontend xong) → (tùy chọn) fidelity tính sẵn cho user demo
 - **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
   RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
   trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
@@ -134,7 +134,9 @@
 - [x] Dịch tên tiếng Trung — cách a, AI dịch sẵn (2026-11-25): `src/serving/translations_vi.csv` 468 đoạn, nhãn
       "dịch máy (Claude)", mảnh concept nhiễu đánh dấu `[mảnh]`; 20 sinh viên demo: 1.048 chuỗi, 0 còn chữ Hán;
       thứ hạng KHÔNG đổi (test). `make -f tasks.mk translate-export / translate-check`
-- [ ] Frontend tối giản (Top-5 + giải thích) — KÌM, không làm hơn mức demo
+- [x] Frontend tối giản (2026-11-26): `frontend/index.html` — HTML + JS thuần + Bootstrap 5.3.3 (vendor/, offline),
+      FastAPI phục vụ tại `/` (cùng origin, không CORS); top-5 + đường (badge P1–P4), hồ sơ, nút tên gốc,
+      `?student=&zh=1`; 20 sinh viên demo: 92/100 gợi ý có đường (U_100203 = ca kém, GIỮ để trung thực)
 - [x] `test_api.py` — 10 test: serving = evaluate, DB cắt mốc (chống leakage), endpoint + mã lỗi (2026-11-25)
 - [ ] E2E test (dữ liệu → graph → model → API → UI)
 

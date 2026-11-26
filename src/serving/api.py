@@ -9,17 +9,21 @@ W07 việc 3 (2026-11-25):
 - /profile: lịch sử TRƯỚC mốc của graph phục vụ + khóa đăng ký + concept đã học (KHÔNG có "concept yếu":
   dữ liệu không có đúng/sai).
 - /students: vài student_id CÓ lịch sử để UI chọn (614/4.845 student không có lịch sử trong graph test).
+- "/" (2026-11-26): trang demo frontend/index.html (mount ở CUỐI file, sau mọi route API).
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 from functools import lru_cache
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 
 app = FastAPI(title="HGNN Learning Recommender")
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 
 @lru_cache(maxsize=1)
@@ -113,3 +117,10 @@ def students(limit: int = Query(20, ge=1, le=200)):
     pick = has[torch.linspace(0, len(has) - 1, min(limit, len(has))).long()].tolist()
     return {"n_with_history": len(has), "n_total": len(r.student_ids), "sampling": "đều theo chỉ số",
             "students": [{"student_id": r.student_ids[i], "n_history": int(n[i])} for i in pick]}
+
+
+# ---- Frontend demo (W07, 2026-11-26) — PHẢI ở CUỐI file ----
+# Route API ở trên được khớp TRƯỚC; mọi đường dẫn khác ("/", "/vendor/...") rơi vào thư mục frontend/.
+# Cùng origin với API → không cần CORS. Không có frontend/ (máy khác, CI) → API vẫn chạy bình thường.
+if FRONTEND.exists():
+    app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

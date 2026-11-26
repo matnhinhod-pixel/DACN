@@ -214,3 +214,24 @@ def test_demo_students_fully_translated_and_ranking_unchanged(rec):
         u = rec.index_of(sid)
         _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([u]))
         assert [x["video_idx"] for x in body["recommendations"]] == top[0, :len(body["recommendations"])].tolist()
+
+
+# ---------- frontend (W07, 2026-11-26) ----------
+def test_frontend_served_at_root_without_shadowing_api():
+    """'/' = trang demo; mount ở CUỐI nên route API KHÔNG bị nuốt (/health vẫn JSON). Không cần data/."""
+    r = client.get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "Gợi ý video học tiếp" in r.text and "vendor/bootstrap.min.css" in r.text
+    css = client.get("/vendor/bootstrap.min.css")
+    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
+    h = client.get("/health")
+    assert h.headers["content-type"].startswith("application/json") and h.json() == {"status": "ok"}
+    assert client.get("/khong-ton-tai").status_code == 404
+
+
+def test_frontend_never_injects_api_text_as_html():
+    """Dữ liệu API chèn bằng textContent → tên video/concept lạ không thành HTML/script."""
+    html = (ROOT / "frontend/index.html").read_text(encoding="utf-8")
+    js = html.split("<script>", 1)[1].split("</script>", 1)[0]  # chỉ CODE (chú thích HTML được nhắc tên API)
+    assert "textContent" in js
+    assert "innerHTML" not in js and "insertAdjacentHTML" not in js and "document.write" not in js
