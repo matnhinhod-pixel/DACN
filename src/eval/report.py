@@ -1,6 +1,7 @@
 """report.py — Tổng hợp bảng L1 từ artifacts (KHÔNG chạy lại model).
 
     python src/eval/report.py                    # in bảng + ghi artifacts/report_L1.md
+    python src/eval/report.py --ablation         # W09: ablation quan hệ → artifacts/report_W09_ablation.md
 
 Đọc artifacts/<run>/metrics.json (mean theo user, mỗi seed) và per_user_<phase>.parquet
 (metric từng user) của các run đã chạy bằng src/train/run.py, rồi tính:
@@ -96,17 +97,20 @@ def paired_bootstrap(seeds: list[int]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+GROUPS = {
+    "lịch sử 1–5 video": lambda u: u.n_history <= 5,
+    "lịch sử 6–10": lambda u: (u.n_history > 5) & (u.n_history <= 10),
+    "lịch sử 11–20": lambda u: (u.n_history > 10) & (u.n_history <= 20),
+    "lịch sử >20": lambda u: u.n_history > 20,
+    "GT có video chưa ai xem": lambda u: u.n_gt_cold_item > 0,
+    "GT toàn video đã có người xem": lambda u: u.n_gt_cold_item == 0,
+    "có khóa đăng ký": lambda u: u.has_enrollment,
+    "không có khóa đăng ký": lambda u: ~u.has_enrollment.astype(bool),
+}
+
+
 def group_table(seeds: list[int]) -> pd.DataFrame:
-    groups = {
-        "lịch sử 1–5 video": lambda u: u.n_history <= 5,
-        "lịch sử 6–10": lambda u: (u.n_history > 5) & (u.n_history <= 10),
-        "lịch sử 11–20": lambda u: (u.n_history > 10) & (u.n_history <= 20),
-        "lịch sử >20": lambda u: u.n_history > 20,
-        "GT có video chưa ai xem": lambda u: u.n_gt_cold_item > 0,
-        "GT toàn video đã có người xem": lambda u: u.n_gt_cold_item == 0,
-        "có khóa đăng ký": lambda u: u.has_enrollment,
-        "không có khóa đăng ký": lambda u: ~u.has_enrollment.astype(bool),
-    }
+    groups = GROUPS
     users = {m: per_user(m, seeds) for m in RUNS}
     base = users[REFERENCE]
     rows = []
@@ -151,8 +155,152 @@ def to_markdown(seeds, summ, pair, grp) -> str:
     return "\n".join(out) + "\n"
 
 
+# ---------------- W09 — ablation quan hệ (thiết kế + tiêu chí chốt trước: docs/methodology.md) ----------------
+ABL_REF = "R-GCN đầy đủ"
+ABLATION = {
+    ABL_REF: "rgcn_wd0_s{seed}",
+    "bỏ covers": "rgcn_nocovers_wd0_s{seed}",
+    "bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
+    "bỏ contains": "rgcn_nocontains_wd0_s{seed}",
+    "chỉ S–V (bỏ cả ba)": "rgcn_sv_wd0_s{seed}",
+    "không lọc concept (degree)": "rgcn_nofilter_wd0_s{seed}",
+}
+LOO = ["bỏ covers", "bỏ enrolled_in", "bỏ contains"]
+MIN_SEEDS = 4  # tiêu chí chốt trước: CI > 0 ở ≥ 4/5 seed, trên CẢ val lẫn test
+
+
+def user_r10(pattern: str, seed: int, phase: str) -> pd.DataFrame:
+    d = run_dirs(pattern, [seed])[0]
+    return pd.read_parquet(d / f"per_user_{phase}.parquet").query("scope == 'global'").set_index("user")
+
+
+def ablation_available(seeds: list[int]) -> dict:
+    """Cấu hình đã chạy ĐỦ mọi seed (thiếu → bỏ qua, ghi chú trong báo cáo)."""
+    ok = {}
+    for name, pat in ABLATION.items():
+        try:
+            run_dirs(pat, seeds)
+            ok[name] = pat
+        except FileNotFoundError:
+            pass
+    return ok
+
+
+def ablation_summary(runs: dict, seeds: list[int]) -> pd.DataFrame:
+    rows = []
+    ref = None
+    for name, pat in runs.items():
+        res = [json.loads((d / "metrics.json").read_text())["results"] for d in run_dirs(pat, seeds)]
+        row = {"cấu hình": name}
+        for phase in ("test", "val"):
+            for m in ("recall@10", "ndcg@10"):
+                v = np.array([r[phase]["global"][m] for r in res])
+                row[f"{phase} {m}"] = fmt(v.mean(), v.std(ddof=1))
+                row[f"_{phase}_{m}"] = v.mean()
+        if name == ABL_REF:
+            ref = row
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    df["Δ test R@10 (so với đầy đủ)"] = [f"{r - ref['_test_recall@10']:+.4f}" for r in df["_test_recall@10"]]
+    return df[[c for c in df.columns if not c.startswith("_")]], df
+
+
+def ablation_criterion(runs: dict, seeds: list[int]) -> pd.DataFrame:
+    """Mỗi seed, mỗi phase: d(user) = R@10 đầy đủ − biến thể; bootstrap theo user → CI95. Đếm seed CI > 0 / < 0."""
+    rows = []
+    for name, pat in runs.items():
+        if name == ABL_REF:
+            continue
+        row = {"cấu hình": name}
+        cnt = {}
+        for phase in ("val", "test"):
+            pos = neg = 0
+            means = []
+            for s in seeds:
+                a = user_r10(ABLATION[ABL_REF], s, phase)["recall@10"]
+                b = user_r10(pat, s, phase)["recall@10"]
+                assert a.index.equals(b.index), "khác tập user — không ghép cặp được"
+                d = (a - b).to_numpy()
+                bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
+                lo, hi = np.percentile(bs, [2.5, 97.5])
+                pos += lo > 0
+                neg += hi < 0
+                means.append(d.mean())
+            cnt[phase] = (pos, neg)
+            row[f"{phase}: chênh TB"] = f"{np.mean(means):+.4f}"
+            row[f"{phase}: seed CI>0 (đầy đủ hơn)"] = f"{pos}/{len(seeds)}"
+            row[f"{phase}: seed CI<0 (biến thể hơn)"] = f"{neg}/{len(seeds)}"
+        if all(cnt[p][0] >= MIN_SEEDS for p in cnt):
+            verdict = "CÓ đóng góp riêng" if name in LOO else "đầy đủ HƠN có ý nghĩa"
+        elif all(cnt[p][1] >= MIN_SEEDS for p in cnt):
+            verdict = "biến thể HƠN có ý nghĩa"
+        else:
+            verdict = "không thấy khác biệt ổn định"
+        row["kết luận (≥4/5 seed, val + test)"] = verdict
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def ablation_groups(runs: dict, seeds: list[int]) -> pd.DataFrame:
+    users = {}
+    for name, pat in runs.items():
+        frames = [user_r10(pat, s, "test") for s in seeds]
+        u = frames[0][["n_history", "n_gt", "n_gt_cold_item", "has_enrollment"]].copy()
+        u["recall@10"] = pd.concat([f["recall@10"] for f in frames], axis=1).mean(axis=1)
+        users[name] = u
+    base = users[ABL_REF]
+    rows = []
+    for g, f in GROUPS.items():
+        mask = f(base).to_numpy()
+        row = {"nhóm (test, global, R@10)": g, "số user": int(mask.sum())}
+        for name, u in users.items():
+            row[name] = u["recall@10"].to_numpy()[mask].mean()
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def ablation_report(seeds: list[int]) -> str:
+    runs = ablation_available(seeds)
+    missing = [n for n in ABLATION if n not in runs]
+    shown, raw = ablation_summary(runs, seeds)
+    crit = ablation_criterion(runs, seeds)
+    grp = ablation_groups(runs, seeds)
+    out = ["# W09 — Ablation quan hệ · tự sinh bởi `src/eval/report.py --ablation`\n",
+           f"Seeds {seeds}; mean ± std qua seed; pool global; warm user. Tiêu chí chốt trước (docs/methodology.md): "
+           f"chênh R@10 (đầy đủ − biến thể) có CI95 bootstrap theo user ({BOOT} lần) > 0 ở ≥ {MIN_SEEDS}/{len(seeds)} "
+           "seed trên CẢ val lẫn test.\n"]
+    if missing:
+        out.append(f"\n> Chưa đủ run, bỏ qua: {', '.join(missing)}\n")
+    out += ["\n## Bảng chính\n", md_table(shown), "\n\n## Áp tiêu chí (từng seed, ghép cặp theo user)\n",
+            md_table(crit)]
+    r = raw.set_index("cấu hình")["_test_recall@10"]
+    if all(n in r for n in LOO + ["chỉ S–V (bỏ cả ba)"]):
+        drops = {n: r[ABL_REF] - r[n] for n in LOO}
+        total = r[ABL_REF] - r["chỉ S–V (bỏ cả ba)"]
+        out.append("\n\n## Trùng lặp thông tin (test R@10, TB qua seed)\n")
+        out.append("\n".join(f"- giảm khi {n}: {v:+.4f}" for n, v in drops.items()))
+        out.append(f"\n- **tổng 3 lần bỏ-một: {sum(drops.values()):+.4f}** vs **bỏ cả ba (→ chỉ S–V): {total:+.4f}**")
+        gap = sum(drops.values()) - total
+        std_ref = float(raw.set_index("cấu hình").loc[ABL_REF, "test recall@10"].split("±")[1])
+        out.append("\n- Đọc: tổng < bỏ cả ba ⇒ quan hệ mang thông tin TRÙNG nhau (gánh thay nhau khi bỏ một) · "
+                   "tổng ≈ bỏ cả ba ⇒ đóng góp gần như độc lập · tổng > bỏ cả ba ⇒ BỔ TRỢ: giá trị của một quan hệ "
+                   "phụ thuộc quan hệ khác (vd enrolled_in chỉ tới được video qua contains), nên bỏ một làm hỏng cả tổ hợp.")
+        out.append(f"\n- Chênh (tổng − bỏ cả ba) = {gap:+.4f}; std test R@10 của model đầy đủ qua seed = {std_ref:.4f} "
+                   + ("→ chênh NHỎ HƠN nhiễu giữa seed: không kết luận chắc về tương tác." if abs(gap) < std_ref
+                      else "→ chênh lớn hơn nhiễu giữa seed."))
+    out += ["\n\n## Theo nhóm user (test · global · R@10, TB qua seed) — mô tả, không đổi kết luận chính\n",
+            md_table(grp)]
+    return "\n".join(out) + "\n"
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    if "--ablation" in sys.argv:
+        seeds = [int(s) for s in cfg["seeds_for_report"]]
+        md = ablation_report(seeds)
+        (ROOT / "artifacts" / "report_W09_ablation.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
     seeds = [int(s) for s in (sys.argv[1].split(",") if len(sys.argv) > 1 else cfg["seeds_for_report"])]
     summ, pair, grp = summary_table(seeds), paired_bootstrap(seeds), group_table(seeds)
     md = to_markdown(seeds, summ, pair, grp)

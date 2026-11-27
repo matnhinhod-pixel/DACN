@@ -13,7 +13,7 @@
 - **Tầng tham vọng đang ở:** L1 (Nền)
 - **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
 - **Tuần/Pha (cập nhật 2026-11-24):** **W06 XONG — L2 đạt (partial fidelity, vững 5/5 seed)** → W07 (demo FastAPI)
-- **Việc đang làm dở (2026-11-26):** W07 gần xong — còn (tùy chọn) fidelity tính sẵn cho user demo
+- **Việc đang làm dở (2026-11-27):** W09 — ablation XONG; tiếp: error analysis + cold-start theo ablation, kiểm định
 - **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
   RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
   trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
@@ -143,9 +143,11 @@
       Thử đảo thứ tự hiển thị → test FAIL. Không chạy lại ETL/train (đã có test riêng). Skip nếu thiếu Chromium
 
 ### W09 — Chiều sâu khoa học (Pha 5) — phần chấm điểm cao nhất
-- [ ] Ablation: concept edges — không lọc / lọc degree >100 / bỏ hẳn covers
-- [ ] Ablation: bỏ prerequisite / bỏ course
-- [ ] So sánh prerequisite thủ công vs dự đoán
+- [x] Ablation concept (2026-11-27): không lọc 0,0683 vs lọc 0,0698 → không khác biệt ổn định (lọc giữ vì chất lượng
+      giải thích); bỏ hẳn covers 0,0614 → không thấy đóng góp riêng (0/5 val, 2/5 test)
+- [x] Ablation bỏ từng quan hệ (2026-11-27): **bỏ contains 0,0438 — CÓ đóng góp riêng** (5/5 val, 4/5 test) · bỏ
+      enrolled_in 0,0656 — không ổn định · prerequisite: KHÔNG có trong graph (Vòng 2) → bỏ khỏi W09
+- [~] So sánh prerequisite thủ công vs dự đoán — BỎ (nhãn 0,31%, không trong graph) → hướng mở rộng Vòng 2
 - [ ] Error analysis + cold-start analysis
 - [ ] Kiểm định thống kê (≥5 seeds, paired test / bootstrap CI)
 - [ ] (Nếu đạt) trình bày L3 như "hướng mở rộng đã thử nghiệm"

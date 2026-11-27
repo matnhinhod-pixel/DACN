@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best translate-export translate-check test api clean
+.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter translate-export translate-check test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -23,6 +23,25 @@ baseline:      ## Chạy baseline Popularity + Course-order qua khung đánh gi�
 	python src/train/run.py --model popularity   --config configs/model_rgcn.yaml
 	python src/train/run.py --model course_order --config configs/model_rgcn.yaml
 	python src/train/run.py --model content_based --config configs/model_rgcn.yaml
+
+# W09 ablation (thiết kế: docs/methodology.md "W09 — Ablation quan hệ"). 1 run ≈ 2,5 phút CPU; chạy nền khi nhiều seed.
+ABL_SEEDS ?= 42 1 2 3 4
+ablation:      ## W09-A: bỏ từng quan hệ (covers / enrolled_in / contains) × ABL_SEEDS → artifacts/rgcn_no*_wd0_s*
+	for s in $(ABL_SEEDS); do \
+	  python src/train/run.py --model rgcn --seed $$s --tag nocovers_wd0_s$$s --no-log --set 'model.relations=[watched, enrolled_in, contains]' && \
+	  python src/train/run.py --model rgcn --seed $$s --tag noenroll_wd0_s$$s --no-log --set 'model.relations=[watched, covers, contains]' && \
+	  python src/train/run.py --model rgcn --seed $$s --tag nocontains_wd0_s$$s --no-log --set 'model.relations=[watched, covers, enrolled_in]' || exit 1; \
+	done
+
+ABL_DIR = data/processed/ablation_nofilter
+ablation-graph: ## W09-B: graph + split KHÔNG lọc concept vào $(ABL_DIR) (không ghi đè graph chính)
+	python src/etl/build_graph.py --max-concept-degree none --out-dir $(ABL_DIR)
+	python src/graph/split.py --processed-dir $(ABL_DIR) --splits-dir $(ABL_DIR)/splits
+
+ablation-nofilter: ## W09-B: R-GCN trên graph không lọc concept × ABL_SEEDS → artifacts/rgcn_nofilter_wd0_s*
+	for s in $(ABL_SEEDS); do \
+	  python src/train/run.py --model rgcn --seed $$s --tag nofilter_wd0_s$$s --no-log --set splits_dir=$(ABL_DIR)/splits || exit 1; \
+	done
 
 report:        ## Tổng hợp bảng L1 từ artifacts (5 seed) → artifacts/report_L1.md
 	python src/eval/report.py

@@ -192,7 +192,12 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Frontend (2026-11-26):** `frontend/index.html` (HTML + JS thuần + Bootstrap vendor, offline) phục vụ tại `/` bởi
   `api.py` (mount CUỐI file). `make -f tasks.mk api` → http://127.0.0.1:8000/ (`?student=…&zh=1`).
 - **E2E (2026-11-26):** `tests/test_api.py -k e2e` — uvicorn thật + Chromium headless; UI top-5 = evaluate.
-- **Việc tiếp theo (W07):** (tùy chọn) fidelity tính sẵn cho user demo → W08 / L3 (hướng A).
+- **W09 ablation (2026-11-27):** `make -f tasks.mk ablation` / `ablation-graph` / `ablation-nofilter`, bảng
+  `python src/eval/report.py --ablation` → artifacts/report_W09_ablation.md. Test R@10: đầy đủ 0,0698 · **bỏ contains
+  0,0438 (đóng góp riêng duy nhất đạt tiêu chí)** · bỏ covers 0,0614 · bỏ enrolled 0,0656 · không lọc concept 0,0683
+  (không khác biệt). Giả thuyết "covers cứu video cold" SAI. Prerequisite không có trong graph → bỏ khỏi W09.
+- **Việc tiếp theo (W09):** error analysis + cold-start theo ablation → kiểm định → (nếu còn thời gian) L3 vị trí trong khóa.
+  Giao diện dashboard `frontend/index.html` CHƯA commit (chờ sinh viên duyệt).
 
 ## 9. Tài liệu nền sâu hơn
 

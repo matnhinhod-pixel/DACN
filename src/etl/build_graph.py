@@ -59,10 +59,21 @@ def edge_sql(src_t: str, src_col: str, dst_t: str, dst_col: str, table: str,
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/graph.yaml")
+    # W09 ablation lọc concept: dựng graph biến thể vào thư mục KHÁC, KHÔNG ghi đè graph chính.
+    # Không truyền → giữ nguyên hành vi cũ (graph.yaml, data/processed/).
+    parser.add_argument("--max-concept-degree", default=None,
+                        help="ghi đè graph.yaml: số nguyên, hoặc 'none' = không lọc")
+    parser.add_argument("--out-dir", default=None, help="nơi ghi hetero_graph.pt (mặc định processed_dir)")
     args = parser.parse_args()
     cfg = yaml.safe_load(open(args.config, encoding="utf-8"))
     interim, processed = Path(cfg["interim_dir"]), Path(cfg["processed_dir"])
     max_deg = cfg.get("max_concept_degree")
+    if args.max_concept_degree is not None:
+        max_deg = None if args.max_concept_degree.lower() == "none" else int(args.max_concept_degree)
+    out_dir = Path(args.out_dir) if args.out_dir else processed
+    out_dir.mkdir(parents=True, exist_ok=True)
+    assert out_dir.resolve() != processed.resolve() or args.max_concept_degree is None, \
+        "biến thể ablation KHÔNG được ghi đè graph chính — dùng --out-dir khác"
 
     id_maps = json.loads((processed / "id_maps.json").read_text(encoding="utf-8"))
     con = duckdb.connect()
@@ -111,7 +122,7 @@ def main():
         assert torch.unique(ei, dim=1).size(1) == ei.size(1), f"{et}: có cạnh trùng"
     print("  [ok] không mất cạnh · validate() · không cạnh trùng")
 
-    out = processed / "hetero_graph.pt"
+    out = out_dir / "hetero_graph.pt"  # id_maps vẫn đọc từ processed (id ổn định qua ablation)
     torch.save(data, out)
 
     covered = torch.unique(data[COVERS].edge_index[1]).numel()
@@ -125,7 +136,7 @@ def main():
         "reverse_edges": "chưa thêm — thêm sau split (chống leakage)",
         "file_mb": round(out.stat().st_size / 2**20, 2),
     }
-    (processed / "hetero_graph_stats.json").write_text(
+    (out_dir / "hetero_graph_stats.json").write_text(
         json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
     print(data)
     print(json.dumps(stats, ensure_ascii=False, indent=2))

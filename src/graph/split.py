@@ -145,12 +145,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/split.yaml")
     parser.add_argument("--graph-config", default="configs/graph.yaml")
+    # W09 ablation: đọc graph biến thể / ghi split vào thư mục KHÁC (không truyền → như cũ)
+    parser.add_argument("--processed-dir", default=None, help="ghi đè split.yaml: nơi có hetero_graph.pt")
+    parser.add_argument("--splits-dir", default=None, help="ghi đè split.yaml: nơi ghi split.pt")
     args = parser.parse_args()
     cfg = yaml.safe_load(open(args.config, encoding="utf-8"))
     gcfg = yaml.safe_load(open(args.graph_config, encoding="utf-8"))
     assert abs(cfg["train_ratio"] + cfg["val_ratio"] + cfg["test_ratio"] - 1) < 1e-9
 
-    processed, out = Path(cfg["processed_dir"]), Path(cfg["splits_dir"])
+    processed = Path(args.processed_dir or cfg["processed_dir"])
+    out = Path(args.splits_dir or cfg["splits_dir"])
+    assert (args.splits_dir is None) or out.resolve() != Path(cfg["splits_dir"]).resolve(), \
+        "split biến thể KHÔNG được ghi đè split chính"
     out.mkdir(parents=True, exist_ok=True)
     full = torch.load(processed / "hetero_graph.pt", weights_only=False)
     w = full[WATCHED]

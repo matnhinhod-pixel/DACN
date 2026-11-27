@@ -144,3 +144,11 @@
 - Course-order pool hẹp < pool global (test R@10 0,1708 vs 0,1992): khi video gần nhất không thuộc khóa
   đã đăng ký, model theo thứ tự khóa khác — các video đó bị pool hẹp loại. Không phải lỗi.
 - Course-order = thứ tự khóa + phá hòa bằng độ phổ biến (×0,001). Ghi rõ trong báo cáo.
+- **2026-11-27 — W09 ablation quan hệ (`report.py --ablation` → artifacts/report_W09_ablation.md).** Thiết kế + tiêu
+  chí chốt TRƯỚC (methodology "W09"): bỏ-một covers / enrolled_in / contains × 5 seed (`model.relations`, 6 quan hệ/biến
+  thể — đã kiểm không tên nào bị bỏ âm thầm) + không lọc concept × 5 seed (graph/split riêng `data/processed/
+  ablation_nofilter/`, split trùng bản gốc, chỉ covers 76.366 → 127.146; graph chính md5 không đổi). 20 run, 3 song song,
+  `--no-log`. Test R@10: đầy đủ 0,0698 · bỏ covers 0,0614 · bỏ enrolled 0,0656 · **bỏ contains 0,0438 (CÓ đóng góp
+  riêng, 5/5 val · 4/5 test)** · không lọc 0,0683. covers/enrolled/không lọc: không thấy khác biệt ổn định. Giả thuyết
+  "covers cứu video cold" SAI (contains mới cứu). Diễn giải "trùng lặp" ban đầu chỉ có 2 trường hợp → sửa thành 3
+  (tổng bỏ-một 0,0386 > bỏ cả ba 0,0310, nhưng chênh < std → không kết luận). Prerequisite bỏ khỏi W09 (không có trong graph).

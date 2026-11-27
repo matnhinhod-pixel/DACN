@@ -350,6 +350,74 @@ qua khóa học (P2/P3) giải thích tốt "vì sao khóa này" hơn "vì sao v
 sanity check với model chưa train, kết quả 63% (và 95% cho đường tốt nhất) sẽ bị báo cáo quá mức** — ngưỡng ngẫu nhiên
 10% chốt trước là ngưỡng so sánh sai.
 
+## W09 — Ablation quan hệ: thiết kế CHỐT 2026-11-27 (TRƯỚC khi có số)
+
+**Câu hỏi:** RQ1 đã cho thấy gộp các quan hệ dị thể có ích (R-GCN 0,0698 vs chỉ S–V 0,0388, test R@10). W09 hỏi sâu
+hơn: **mỗi quan hệ đóng góp RIÊNG bao nhiêu, và cứu nhóm nào?**
+
+**Điều chỉnh phạm vi so với checklist:** prerequisite KHÔNG có trong graph (Vòng 2, `round2.enabled: false`; nhãn thủ
+công chỉ 0,31% / 475 cạnh) → bỏ "ablation prerequisite" và "prerequisite thủ công vs dự đoán" khỏi W09, ghi vào hướng
+mở rộng (Vòng 2).
+
+**A. Leave-one-out (bỏ từng quan hệ, train LẠI từ đầu):**
+
+| Cấu hình | `model.relations` | Thư mục artifacts | Giả thuyết (ghi trước) |
+|---|---|---|---|
+| Đầy đủ (có sẵn) | null (cả 4) | `rgcn_wd0_s{seed}` | mốc |
+| Bỏ `covers` | [watched, enrolled_in, contains] | `rgcn_nocovers_wd0_s{seed}` | giảm ít tổng thể, giảm MẠNH ở video cold (video mới chỉ nối graph qua concept/khóa) |
+| Bỏ `enrolled_in` | [watched, covers, contains] | `rgcn_noenroll_wd0_s{seed}` | giảm, rõ hơn ở sinh viên lịch sử ngắn |
+| Bỏ `contains` | [watched, covers, enrolled_in] | `rgcn_nocontains_wd0_s{seed}` | giảm MẠNH NHẤT (77% GT cùng khóa; không contains thì enrolled_in cũng mất đường tới video) |
+| Chỉ S–V (có sẵn, W05) | [watched] | `rgcn_sv_wd0_s{seed}` | 0,0388 — bỏ cả ba |
+
+`watched` KHÔNG bỏ (quan hệ đích — mất toàn bộ tín hiệu cá nhân hóa). Bỏ một quan hệ = bỏ CẢ chiều ngược (`relations`
+tự giữ/bỏ `rev_*`). Mọi thứ khác GIỐNG HỆT bảng L1: split, pool global, khung đánh giá, cấu hình chốt (h64, 2 lớp,
+dropout 0,3, lr 0,005, wd 0, hard_neg 0,2, trần 100 epoch, early stopping val R@10), 5 seed {42, 1, 2, 3, 4},
+deterministic CPU 1 luồng. Không tune riêng từng biến thể (đổi MỘT biến).
+
+**Tiêu chí (chốt trước):**
+- "Quan hệ X có đóng góp riêng" ⇔ bỏ X làm R@10 GIẢM với paired bootstrap theo user (2.000 lần) CI 95% không chứa 0 ở
+  **≥ 4/5 seed, trên CẢ val lẫn test**. Không đạt → "không thấy đóng góp riêng" (KHÔNG nói "vô ích": có thể bị quan hệ
+  khác gánh thay).
+- Báo cáo mean ± std qua 5 seed (R@10, NDCG@10), không bỏ seed nào.
+- **Trùng lặp thông tin:** so tổng mức giảm của 3 lần bỏ-một với mức giảm khi bỏ cả ba (đầy đủ → chỉ S–V). Tổng < mức
+  giảm chung ⇒ các quan hệ mang thông tin trùng nhau (gánh thay nhau) — báo cáo, không coi là lỗi.
+- Phân tích theo nhóm (việc 4, sau): video cold / sinh viên lịch sử ngắn–dài / GT cùng khóa vs khác khóa — mô tả, không
+  dùng để đổi kết luận chính.
+
+**B. Lọc concept (sau A):** `graph.max_concept_degree` null (không lọc) vs 100 (hiện tại); "bỏ hẳn covers" = A. Cần
+graph + split RIÊNG (thư mục khác, KHÔNG ghi đè graph chính); kiểm split watched/enrolled TRÙNG bản gốc (chỉ covers đổi).
+Cùng tiêu chí như A.
+
+**Giới hạn:** leave-one-out đo đóng góp RIÊNG khi các quan hệ khác còn; cấu hình tune cho model đầy đủ (biến thể có thể
+thiệt nhẹ); một học kỳ, subset CS.
+
+### Kết quả ablation (2026-11-27) — `python src/eval/report.py --ablation` → `artifacts/report_W09_ablation.md`
+20 run mới (3 bỏ-một × 5 seed + không lọc concept × 5 seed), ~2,5 phút/run CPU, cùng cấu hình chốt.
+
+| Cấu hình | test R@10 | val R@10 | Δ test | Seed CI > 0 (val / test) | Kết luận theo tiêu chí |
+|---|---|---|---|---|---|
+| R-GCN đầy đủ | 0,0698 ± 0,0105 | 0,1038 ± 0,0037 | — | — | mốc |
+| Bỏ `covers` | 0,0614 ± 0,0037 | 0,1016 ± 0,0079 | −0,0084 | 0/5 · 2/5 | không thấy khác biệt ổn định |
+| Bỏ `enrolled_in` | 0,0656 ± 0,0052 | 0,0915 ± 0,0048 | −0,0042 | 2/5 · 1/5 | không thấy khác biệt ổn định |
+| **Bỏ `contains`** | **0,0438 ± 0,0060** | **0,0787 ± 0,0044** | **−0,0260** | **5/5 · 4/5** | **CÓ đóng góp riêng** |
+| Chỉ S–V (bỏ cả ba) | 0,0388 ± 0,0088 | 0,0594 ± 0,0087 | −0,0310 | 5/5 · 5/5 | đầy đủ hơn có ý nghĩa |
+| Không lọc concept | 0,0683 ± 0,0056 | 0,1058 ± 0,0036 | −0,0015 | 0/5 · 1/5 | không thấy khác biệt ổn định |
+
+**Đọc kết quả:**
+1. **Cấu trúc khóa học (`contains`) là quan hệ duy nhất có đóng góp riêng đạt tiêu chí** — khớp giả thuyết ghi trước và
+   phát hiện W05 (77% GT cùng khóa). `covers`, `enrolled_in`: xu hướng giảm khi bỏ nhưng KHÔNG vượt nhiễu giữa seed →
+   "không thấy đóng góp riêng", KHÔNG nói "vô ích".
+2. **Giả thuyết ghi trước SAI (báo cáo thẳng):** "bỏ `covers` giảm mạnh ở video cold" — nhóm GT có video chưa ai xem
+   (50 user): bỏ covers 0,0369 vs đầy đủ 0,0371 (không đổi); thứ cứu video cold là `contains` (bỏ → 0,0120). Nhóm nhỏ.
+3. `enrolled_in` (giả thuyết: giúp lịch sử ngắn): nhóm 1–5 video 0,0893 vs 0,0972 — xu hướng đúng chiều nhưng yếu;
+   nhóm 6–10 ngược chiều. Không đủ bằng chứng.
+4. `contains` đặc biệt quan trọng với sinh viên **không có khóa đăng ký** (94 user): 0,1068 → 0,0282.
+5. **Lọc concept degree > 100 không đổi độ chính xác** (−0,0015, 1/5 seed) → lý do giữ bộ lọc là **chất lượng giải
+   thích** (concept sai 34% → 15%, W02), không phải R@10.
+6. **Tương tác:** tổng giảm 3 lần bỏ-một (0,0386) > giảm khi bỏ cả ba (0,0310) → gợi ý BỔ TRỢ (vd `enrolled_in` chỉ
+   tới video qua `contains`), nhưng chênh 0,0075 < std model đầy đủ (0,0105) → không kết luận chắc.
+7. Std của model đầy đủ (0,0105 test) lớn hơn mọi biến thể — seed 42 cao bất thường (0,0817); cả 5 seed đều được giữ.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là
