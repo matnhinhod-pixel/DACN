@@ -440,6 +440,29 @@ R@10 tính lại khớp metrics.json mọi run; biến thể "không lọc conce
 4. GT là video chỉ xuất hiện ở val (98 cạnh): R-GCN mọi biến thể ≈ 0, Course-order 0,28 — video mới xuất hiện sau mốc
    train gần như không được R-GCN xếp lên dù đã có cạnh trong graph lịch sử test.
 
+### Kiểm định cuối có hiệu chỉnh so sánh bội (W09 việc 5, 2026-11-27) — `python src/eval/report.py --final`
+→ `artifacts/report_final.md`. Họ 10 so sánh chính (R-GCN đầy đủ − model: 6 của L1/RQ + 4 ablation). Metric từng user
+TB qua seed, paired bootstrap theo user (2.000 lần), p hai phía, **hiệu chỉnh Holm** riêng val / test. "Vững" = p Holm
+< 0,05 ở CẢ val lẫn test, cùng dấu. (p thô chạm độ phân giải 1/2.000 → p Holm ghi "≤", là cận trên.)
+
+| So sánh | val Δ (p Holm) | test Δ (p Holm) | Seed R-GCN hơn (val / test) | Kết luận |
+|---|---|---|---|---|
+| RQ1: − chỉ S–V | +0,044 (≤ 0,005) | +0,031 (≤ 0,005) | 5/5 · 5/5 | **R-GCN HƠN** |
+| RQ2: − GCN homogeneous | +0,051 (≤ 0,005) | +0,037 (≤ 0,005) | 5/5 · 5/5 | **R-GCN HƠN** |
+| RQ3: − Course-order | −0,112 (≤ 0,005) | −0,129 (≤ 0,005) | 0/5 · 0/5 | **R-GCN KÉM** |
+| − LightGCN | +0,001 (1) | +0,014 (0,005) | 3/5 · 5/5 | không khác biệt vững (chỉ test) |
+| − Content-based / − Popularity | +0,049 / +0,086 | +0,023 / +0,063 | 5/5 · 5/5 | R-GCN HƠN |
+| W09: − bỏ contains | +0,025 (≤ 0,005) | +0,026 (≤ 0,005) | 5/5 · 5/5 | **contains có đóng góp** |
+| W09: − bỏ covers | +0,002 (1) | +0,008 (0,033) | 3/5 · 4/5 | không vững (chỉ test) |
+| W09: − bỏ enrolled_in | +0,012 (≤ 0,005) | +0,004 (0,36) | 5/5 · 4/5 | không vững (chỉ val) |
+| W09: − không lọc concept | −0,002 (1) | +0,002 (0,52) | 0/5 · 2/5 | không khác biệt |
+
+- **Mọi kết luận RQ1–RQ3 và ablation GIỮ NGUYÊN sau Holm.** Hai cách kiểm độc lập (tiêu chí đếm seed ở việc 3 · gộp
+  seed theo user + Holm ở đây) cho CÙNG kết luận ở cả 4 biến thể ablation → kết luận vững với lựa chọn thủ tục.
+- `covers` có ý nghĩa CHỈ trên test, `enrolled_in` CHỈ trên val → mỗi cái giúp một giai đoạn, không ổn định: báo cáo
+  là "xu hướng có ích, chưa vững", không phải "vô ích".
+- **Kiểm thống nhất số liệu: 18/18 con số chính trong docs khớp artifacts** (bảng L1, paired, ablation) — không lỗi chép tay.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

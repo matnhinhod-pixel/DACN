@@ -198,7 +198,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
   (không khác biệt). Giả thuyết "covers cứu video cold" SAI. Prerequisite không có trong graph → bỏ khỏi W09.
 - **W09 việc 4 (2026-11-27):** `python src/eval/analysis.py --ablation` → artifacts/analysis_W09.md. Cold-start nhờ `contains`;
   nhóm lịch sử hiếm người xem R-GCN 0,080 (cao nhất; chỉ S–V 0,010); R-GCN ∪ Course-order chỉ +1,3 điểm % (mức cạnh).
-- **Việc tiếp theo (W09):** bảng kiểm định cuối (việc 5) → quyết định L3 (lai lợi ích nhỏ → cần dự đoán GT xa phía trước).
+- **W09 việc 5 (2026-11-27):** `make -f tasks.mk report-final` → artifacts/report_final.md — Holm trên 10 so sánh, mọi kết
+  luận giữ nguyên (RQ1/RQ2 HƠN, RQ3 KÉM, contains có đóng góp); kiểm thống nhất 18/18 số liệu docs ↔ artifacts.
+- **Việc tiếp theo:** quyết định L3 (lai Course-order + R-GCN chỉ +1,3 điểm % mức cạnh) hay sang W10 (báo cáo).
   Giao diện dashboard `frontend/index.html` CHƯA commit (chờ sinh viên duyệt).
 
 ## 9. Tài liệu nền sâu hơn

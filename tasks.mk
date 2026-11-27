@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter translate-export translate-check test api clean
+.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -45,6 +45,15 @@ ablation-nofilter: ## W09-B: R-GCN trên graph không lọc concept × ABL_SEEDS
 
 report:        ## Tổng hợp bảng L1 từ artifacts (5 seed) → artifacts/report_L1.md
 	python src/eval/report.py
+
+report-ablation: ## W09: bảng ablation áp tiêu chí chốt trước → artifacts/report_W09_ablation.md
+	python src/eval/report.py --ablation
+
+report-final:  ## W09: kiểm định cuối (Holm) + kiểm thống nhất docs ↔ artifacts → artifacts/report_final.md
+	python src/eval/report.py --final
+
+analysis-ablation: ## W09: phân tích lỗi + cold-start theo ablation → artifacts/analysis_W09.md
+	python src/eval/analysis.py --ablation
 
 analysis:      ## Phân tích RQ1–RQ3 từ model.pt đã train (không train lại) → artifacts/analysis_W05.md
 	python src/eval/analysis.py

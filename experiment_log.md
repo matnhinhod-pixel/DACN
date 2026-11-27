@@ -157,4 +157,8 @@
   khóa, 45% qua concept → bỏ contains hạng median cold 384 → 1.764. Giả thuyết "lịch sử hiếm người xem → R-GCN kém" (từ ca
   U_100203, ngoài tập đánh giá) SAI: nhóm hiếm nhất R-GCN 0,080 (cao nhất) — chỉ S–V tụt 0,010 → quan hệ dị thể cứu nhóm
   này. R-GCN ∪ Course-order 0,152 vs Course-order 0,139 (mức cạnh) → lai lợi ích nhỏ. Sửa: fillna trên object → notna().
+- **2026-11-27 — W09 việc 5: kiểm định cuối (`report.py --final` → artifacts/report_final.md).** Họ 10 so sánh, paired
+  bootstrap theo user, p hai phía, Holm riêng val/test. RQ1 HƠN · RQ2 HƠN · RQ3 KÉM · LightGCN không vững (chỉ test) ·
+  bỏ contains có đóng góp · covers/enrolled/không lọc không vững — GIỮ NGUYÊN mọi kết luận; khớp tiêu chí đếm seed.
+  Kiểm thống nhất 18/18 con số docs ↔ artifacts khớp. Sửa hiển thị: p chạm độ phân giải bootstrap → ghi "≤" (cận trên).
 

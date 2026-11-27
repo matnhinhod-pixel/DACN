@@ -2,6 +2,7 @@
 
     python src/eval/report.py                    # in bảng + ghi artifacts/report_L1.md
     python src/eval/report.py --ablation         # W09: ablation quan hệ → artifacts/report_W09_ablation.md
+    python src/eval/report.py --final            # W09: kiểm định cuối (Holm) + kiểm thống nhất → report_final.md
 
 Đọc artifacts/<run>/metrics.json (mean theo user, mỗi seed) và per_user_<phase>.parquet
 (metric từng user) của các run đã chạy bằng src/train/run.py, rồi tính:
@@ -293,8 +294,140 @@ def ablation_report(seeds: list[int]) -> str:
     return "\n".join(out) + "\n"
 
 
+# ---------------- W09 việc 5 — báo cáo cuối: kiểm định có hiệu chỉnh Holm + kiểm thống nhất số liệu ----------------
+# Họ so sánh CHÍNH (R-GCN đầy đủ − model khác, R@10 theo user). Hiệu chỉnh Holm trong cả họ, riêng từng phase.
+COMPARISONS = [
+    ("L1", "Popularity", RUNS["Popularity"]),
+    ("L1", "Content-based", RUNS["Content-based"]),
+    ("L1 · RQ3", "Course-order", RUNS["Course-order"]),
+    ("L1", "LightGCN", RUNS["LightGCN"]),
+    ("L1 · RQ2", "GCN homogeneous", RUNS["GCN homogeneous (RQ2)"]),
+    ("L1 · RQ1", "chỉ S–V (bỏ cả ba quan hệ)", RUNS["R-GCN chỉ student–video (RQ1)"]),
+    ("W09", "bỏ covers", ABLATION["bỏ covers"]),
+    ("W09", "bỏ enrolled_in", ABLATION["bỏ enrolled_in"]),
+    ("W09", "bỏ contains", ABLATION["bỏ contains"]),
+    ("W09", "không lọc concept", ABLATION["không lọc concept (degree)"]),
+]
+ALPHA = 0.05
+
+
+def user_mean(pattern: str, seeds: list[int], phase: str) -> pd.Series:
+    """R@10 từng user, TB qua seed (model xác định: 1 run)."""
+    ss = seeds if "{seed}" in pattern else seeds[:1]
+    return pd.concat([user_r10(pattern, s, phase)["recall@10"] for s in ss], axis=1).mean(axis=1)
+
+
+def seed_metric(pattern: str, seed: int, phase: str) -> float:
+    d = run_dirs(pattern, [seed])[0]
+    return json.loads((d / "metrics.json").read_text())["results"][phase]["global"]["recall@10"]
+
+
+def holm(p: np.ndarray) -> np.ndarray:
+    """p đã hiệu chỉnh Holm–Bonferroni (kiểm soát FWER)."""
+    order = np.argsort(p)
+    m = len(p)
+    adj = np.empty(m)
+    run = 0.0
+    for i, j in enumerate(order):
+        run = max(run, (m - i) * p[j])
+        adj[j] = min(1.0, run)
+    return adj
+
+
+def final_tests(seeds: list[int]) -> pd.DataFrame:
+    ref_pat = RUNS[REFERENCE]
+    rows = []
+    for fam, name, pat in COMPARISONS:
+        row = {"họ": fam, "R-GCN − model": name}
+        for phase in ("val", "test"):
+            a, b = user_mean(ref_pat, seeds, phase), user_mean(pat, seeds, phase)
+            assert a.index.equals(b.index), "khác tập user"
+            d = (a - b).to_numpy()
+            bs = d[np.random.default_rng(BOOT_SEED).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
+            p2 = min(1.0, 2 * min((bs <= 0).mean(), (bs >= 0).mean()))
+            row[f"{phase} Δ"] = d.mean()
+            row[f"{phase} CI95"] = f"[{np.percentile(bs, 2.5):+.4f}; {np.percentile(bs, 97.5):+.4f}]"
+            row[f"_{phase}_p"] = max(p2, 1 / BOOT)  # độ phân giải bootstrap: p < 1/BOOT ghi là 1/BOOT
+            wins = sum(seed_metric(ref_pat, s, phase) > seed_metric(pat, s if "{seed}" in pat else seeds[0], phase)
+                       for s in seeds)
+            row[f"{phase} seed R-GCN hơn"] = f"{wins}/{len(seeds)}"
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    for phase in ("val", "test"):
+        df[f"{phase} p Holm"] = holm(df[f"_{phase}_p"].to_numpy())
+    sig = (df["val p Holm"] < ALPHA) & (df["test p Holm"] < ALPHA) & (np.sign(df["val Δ"]) == np.sign(df["test Δ"]))
+    df["kết luận (Holm, val + test)"] = np.where(
+        sig, np.where(df["test Δ"] > 0, "R-GCN HƠN", "R-GCN KÉM"), "không khác biệt vững")
+    for phase in ("val", "test"):
+        # p thô chạm độ phân giải bootstrap (1/BOOT) → p Holm chỉ là CẬN TRÊN → ghi "≤"
+        floor = df[f"_{phase}_p"].to_numpy() <= 1 / BOOT + 1e-12
+        df[f"{phase} p Holm"] = [("≤ " if f else "") + (f"{v:.4f}" if v < 1 else "1")
+                                 for v, f in zip(df[f"{phase} p Holm"], floor)]
+    return df[[c for c in df.columns if not c.startswith("_")]]
+
+
+# Con số CHÍNH đã ghi trong docs (methodology.md / CLAUDE.md) — tính lại từ artifacts để bắt lỗi chép tay.
+# (mô tả, giá trị đã ghi, số chữ số thập phân đã ghi, hàm tính lại)
+def claims(seeds: list[int]) -> pd.DataFrame:
+    summ = summary_table(seeds).query("scope == 'global'").set_index(["model", "phase"])
+    abl = {n: np.array([seed_metric(p, s, "test") for s in seeds]) for n, p in ABLATION.items()}
+
+    def l1(model, phase="test", stat="recall@10"):
+        return lambda: summ.loc[(model, phase), stat]
+
+    pair = paired_bootstrap(seeds).set_index("so với")
+    items = [
+        ("R-GCN test R@10 (mean)", 0.0698, 4, l1("R-GCN")),
+        ("R-GCN test R@10 (std)", 0.0105, 4, l1("R-GCN", stat="recall@10_std")),
+        ("LightGCN test R@10", 0.0557, 4, l1("LightGCN")),
+        ("Content-based test R@10", 0.0466, 4, l1("Content-based")),
+        ("Course-order test R@10", 0.1992, 4, l1("Course-order")),
+        ("chỉ S–V test R@10", 0.0388, 4, l1("R-GCN chỉ student–video (RQ1)")),
+        ("GCN homogeneous test R@10", 0.0324, 4, l1("GCN homogeneous (RQ2)")),
+        ("Popularity test R@10", 0.0073, 4, l1("Popularity")),
+        ("R-GCN val R@10", 0.1038, 4, l1("R-GCN", "val")),
+        ("LightGCN val R@10", 0.1029, 4, l1("LightGCN", "val")),
+        ("paired R-GCN − LightGCN", 0.014, 3, lambda: pair.loc["LightGCN", "chênh R@10"]),
+        ("paired R-GCN − chỉ S–V (RQ1)", 0.031, 3, lambda: pair.loc["R-GCN chỉ student–video (RQ1)", "chênh R@10"]),
+        ("paired R-GCN − homogeneous (RQ2)", 0.037, 3, lambda: pair.loc["GCN homogeneous (RQ2)", "chênh R@10"]),
+        ("paired R-GCN − Course-order (RQ3)", -0.129, 3, lambda: pair.loc["Course-order", "chênh R@10"]),
+        ("ablation bỏ covers test R@10", 0.0614, 4, lambda: abl["bỏ covers"].mean()),
+        ("ablation bỏ enrolled_in test R@10", 0.0656, 4, lambda: abl["bỏ enrolled_in"].mean()),
+        ("ablation bỏ contains test R@10", 0.0438, 4, lambda: abl["bỏ contains"].mean()),
+        ("ablation không lọc concept test R@10", 0.0683, 4, lambda: abl["không lọc concept (degree)"].mean()),
+    ]
+    rows = []
+    for desc, doc, nd, f in items:
+        v = float(f())
+        ok = abs(v - doc) <= 0.5 * 10 ** -nd + 1e-12
+        rows.append({"con số trong docs": desc, "đã ghi": f"{doc:.{nd}f}", "tính lại": f"{v:.6f}", "khớp": "✓" if ok else "✗"})
+    return pd.DataFrame(rows)
+
+
+def final_report(seeds: list[int]) -> str:
+    tests = final_tests(seeds)
+    cl = claims(seeds)
+    n_bad = int((cl["khớp"] == "✗").sum())
+    out = ["# Báo cáo kiểm định cuối (W09 việc 5) — tự sinh bởi `src/eval/report.py --final`\n",
+           f"Seeds {seeds}; test + val; pool global; 841 / 689 warm user. Δ = R@10 (R-GCN đầy đủ − model), metric từng "
+           f"user TB qua seed, paired bootstrap theo user ({BOOT} lần). p hai phía từ bootstrap (độ phân giải "
+           f"1/{BOOT}), **hiệu chỉnh Holm** trong họ {len(COMPARISONS)} so sánh, riêng từng phase. Kết luận 'vững' = "
+           f"p Holm < {ALPHA} ở CẢ val lẫn test, cùng dấu. 'seed R-GCN hơn' = số seed có R@10 (metrics.json) cao hơn.\n",
+           "\n## 1. So sánh chính có hiệu chỉnh so sánh bội\n", md_table(tests),
+           f"\n\n## 2. Kiểm thống nhất số liệu docs ↔ artifacts ({len(cl) - n_bad}/{len(cl)} khớp)\n", md_table(cl),
+           "\n\nNguồn chi tiết: artifacts/report_L1.md · report_W09_ablation.md · analysis_W05.md · analysis_W09.md · "
+           "explain_W06*.md (explainability có kiểm định riêng: chênh đã train − chưa train, 5/5 seed CI > 0).\n"]
+    return "\n".join(out)
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    if "--final" in sys.argv:
+        seeds = [int(s) for s in cfg["seeds_for_report"]]
+        md = final_report(seeds)
+        (ROOT / "artifacts" / "report_final.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
     if "--ablation" in sys.argv:
         seeds = [int(s) for s in cfg["seeds_for_report"]]
         md = ablation_report(seeds)
