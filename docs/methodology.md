@@ -418,6 +418,28 @@ thiệt nhẹ); một học kỳ, subset CS.
    tới video qua `contains`), nhưng chênh 0,0075 < std model đầy đủ (0,0105) → không kết luận chắc.
 7. Std của model đầy đủ (0,0105 test) lớn hơn mọi biến thể — seed 42 cao bất thường (0,0817); cả 5 seed đều được giữ.
 
+### Phân tích lỗi + cold-start theo ablation (W09 việc 4, 2026-11-27) — `python src/eval/analysis.py --ablation`
+→ `artifacts/analysis_W09.md`. MÔ TẢ (không đổi kết luận theo tiêu chí). Mức CẠNH GT (3.951 cạnh, 841 warm user);
+R@10 tính lại khớp metrics.json mọi run; biến thể "không lọc concept" chấm trên graph CỦA NÓ (GT/user trùng split chính).
+
+1. **Cơ chế cold-start = cấu trúc khóa học.** 81% cạnh GT là video cold nối được tới lịch sử qua "cùng khóa với video
+   đã xem" (`contains`), chỉ 45% qua concept chung (`covers` đã lọc; 80% nếu không lọc). Thứ hạng median của GT cold:
+   đầy đủ 384 · bỏ covers 256 · bỏ enrolled 360 · **bỏ contains 1.764** · chỉ S–V 2.878 → mất `contains` là mất đường
+   tới video cold. Bỏ `covers` còn làm hạng cold TỐT hơn (top-100: 18% vs 11%) nhưng top-10 kém hơn (0,4% vs 1,5%) —
+   tín hiệu lẫn lộn trên 94 cạnh → không kết luận.
+2. **Giả thuyết từ ca `U_100203` SAI (báo cáo thẳng).** Ca này (6 video, mỗi video 1–2 người xem, gợi ý lạc đề, không có
+   đường) nằm NGOÀI tập đánh giá (không có GT test). Kiểm trên 841 warm user, chia tứ phân vị theo "TB số người xem
+   các video trong lịch sử": R-GCN đầy đủ ở nhóm hiếm nhất (Q1) = **0,080 — CAO NHẤT** trong 4 nhóm. Nhưng chỉ S–V tụt
+   còn 0,010 ở Q1 (0,065 ở Q4), bỏ contains 0,032 → **quan hệ dị thể (nhất là khóa học) cứu sinh viên có lịch sử hiếm**,
+   nơi tín hiệu cộng tác (watched) gần như không có. Bổ sung bằng chứng cho RQ1.
+3. **R-GCN vs Course-order bổ sung nhau ÍT** (2×2 mức cạnh, trúng ở đa số seed): cả hai trúng 79 · chỉ Course-order 472
+   · chỉ R-GCN 49 · cả hai trượt 3.351. Hợp hai model = 0,152 vs Course-order 0,139 → trần lợi ích của gợi ý LAI (mức
+   cạnh) chỉ ~+1,3 điểm %. Phần riêng của R-GCN nằm ở GT **phía sau trong khóa** (quay lại: 0,105 vs 0) — nơi
+   Course-order không bao giờ trúng. Hệ quả cho L3: lai "Course-order + R-GCN" lợi ích nhỏ; muốn vượt Course-order
+   phải dự đoán được GT xa phía trước (+>5, 62% GT: Course-order 0,088, R-GCN 0,035).
+4. GT là video chỉ xuất hiện ở val (98 cạnh): R-GCN mọi biến thể ≈ 0, Course-order 0,28 — video mới xuất hiện sau mốc
+   train gần như không được R-GCN xếp lên dù đã có cạnh trong graph lịch sử test.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

@@ -109,8 +109,12 @@ def gt_features(sp) -> pd.DataFrame:
     return gt, users
 
 
-def hits_for(model_name: str, sp, gt, users, seeds) -> tuple[np.ndarray, np.ndarray]:
-    """Trúng top-10 và thứ hạng của từng cạnh GT, TB qua seed (model xác định: 1 lần)."""
+def hits_for(model_name: str, sp, gt, users, seeds, pattern: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Trúng top-10 và thứ hạng của từng cạnh GT, TB qua seed (model xác định: 1 lần).
+
+    pattern: mẫu thư mục artifacts (mặc định RUNS[model_name]) — W09 ablation. `sp` phải là split model được train
+    trên (biến thể 'không lọc concept' có graph riêng; GT/user trùng split chính — đã kiểm).
+    """
     g, gtrain = sp["graphs"]["test"], sp["graphs"]["train"]
     u_pos = {int(u): i for i, u in enumerate(users.tolist())}
     ui = gt["user"].map(u_pos).to_numpy()
@@ -121,7 +125,7 @@ def hits_for(model_name: str, sp, gt, users, seeds) -> tuple[np.ndarray, np.ndar
         m.fit(gtrain)
         runs = [(m, None)]
     else:
-        runs = [load_gnn(d, gtrain) for d in run_dirs(RUNS[model_name], seeds)]
+        runs = [load_gnn(d, gtrain) for d in run_dirs(pattern or RUNS[model_name], seeds)]
     for m, meta in runs:
         rank, top = ranks_and_topk(m, g, users)
         r = rank[ui, vi].numpy()
@@ -194,9 +198,147 @@ def new_history_table(sp, seeds) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# ---------------- W09 — phân tích lỗi + cold-start theo ablation (mô tả; KHÔNG đổi kết luận chính) ----------------
+ABL_SPLIT = {"không lọc concept (degree)": "data/processed/ablation_nofilter/splits"}
+
+
+def reachability(sp, gt, covers_graph=None) -> pd.DataFrame:
+    """Mỗi cạnh GT (u, v): v có NỐI được tới lịch sử của u qua quan hệ nào (graph lịch sử test, ≤ 2 bước qua khóa/concept)?
+
+    via_course_watched : v cùng khóa với một video u đã xem          (watched → contains)
+    via_enrolled       : v thuộc khóa u đã đăng ký trước mốc         (enrolled_in → contains)
+    via_concept        : v chung concept với một video u đã xem      (watched → covers)
+    """
+    g = sp["graphs"]["test"]
+    w = g[WATCHED].edge_index
+    c = g[COURSE_CONTAINS_VIDEO].edge_index
+    e = g[("student", "enrolled_in", "course")].edge_index
+    cov = (covers_graph or g)[("video", "covers", "concept")].edge_index
+    hist = pd.DataFrame({"user": w[0].numpy(), "hv": w[1].numpy()})
+    cv = pd.DataFrame({"course": c[0].numpy(), "video": c[1].numpy()})
+    vc = pd.DataFrame({"video": cov[0].numpy(), "concept": cov[1].numpy()})
+    key = ["user", "video"]
+    # khóa của video đã xem / concept của video đã xem / khóa đã đăng ký — theo user
+    uc_w = hist.merge(cv.rename(columns={"video": "hv"}), on="hv")[["user", "course"]].drop_duplicates()
+    uk_w = hist.merge(vc.rename(columns={"video": "hv"}), on="hv")[["user", "concept"]].drop_duplicates()
+    uc_e = pd.DataFrame({"user": e[0].numpy(), "course": e[1].numpy()}).drop_duplicates()
+    gv = gt[key].drop_duplicates()
+
+    def flag(user_x: pd.DataFrame, x_video: pd.DataFrame, col: str) -> pd.Series:
+        m = gv.merge(x_video, on="video").merge(user_x, on=["user", col])[key].drop_duplicates()
+        m["ok"] = True
+        return gt.merge(m, on=key, how="left")["ok"].notna().to_numpy()  # ok chỉ True hoặc NaN
+
+    out = gt[key].copy()
+    out["via_course_watched"] = flag(uc_w, cv, "course")
+    out["via_enrolled"] = flag(uc_e, cv, "course")
+    out["via_concept"] = flag(uk_w, vc, "concept")
+    return out
+
+
+def reach_table(gt, reach, hits: dict) -> pd.DataFrame:
+    """% cạnh GT nối được qua từng đường, tách cold / không cold; + R@10-mức-cạnh của model khi nối được / không."""
+    cold = (gt["B_trang_thai"] == "3. chưa ai xem (cold-item)").to_numpy()
+    rows = []
+    for name, col in [("cùng khóa với video đã xem (contains)", "via_course_watched"),
+                      ("thuộc khóa đã đăng ký (enrolled_in + contains)", "via_enrolled"),
+                      ("chung concept với video đã xem (covers)", "via_concept")]:
+        r = reach[col].to_numpy()
+        row = {"đường nối GT ↔ lịch sử": name, "% GT cold nối được": r[cold].mean(),
+               "% GT không cold nối được": r[~cold].mean()}
+        for m, h in hits.items():
+            row[f"{m}: trúng khi nối / không (cold)"] = (f"{h[cold & r].mean():.3f} / {h[cold & ~r].mean():.3f}"
+                                                        if (cold & ~r).any() and (cold & r).any() else "—")
+        rows.append(row)
+    any_ = reach[["via_course_watched", "via_enrolled", "via_concept"]].any(axis=1).to_numpy()
+    rows.append({"đường nối GT ↔ lịch sử": "KHÔNG nối được qua đường nào", "% GT cold nối được": (~any_)[cold].mean(),
+                 "% GT không cold nối được": (~any_)[~cold].mean()})
+    return pd.DataFrame(rows).fillna("")
+
+
+def complement_table(gt, h_a: np.ndarray, h_b: np.ndarray, a: str, b: str) -> pd.DataFrame:
+    """Bảng 2×2 mức cạnh GT: model trúng top-10 ở ĐA SỐ seed (≥ 0,5) — hai model có bổ sung nhau không?"""
+    ha, hb = h_a >= 0.5, h_b >= 0.5
+    n = len(gt)
+    rows = [{"": f"{a} trúng", f"{b} trúng": int((ha & hb).sum()), f"{b} trượt": int((ha & ~hb).sum())},
+            {"": f"{a} trượt", f"{b} trúng": int((~ha & hb).sum()), f"{b} trượt": int((~ha & ~hb).sum())}]
+    df = pd.DataFrame(rows)
+    df.attrs["note"] = (f"{n} cạnh GT · {a} {ha.mean():.3f} · {b} {hb.mean():.3f} · HỢP (trúng ở ít nhất 1) "
+                        f"{(ha | hb).mean():.3f} → trần lý thuyết nếu kết hợp hoàn hảo (mức cạnh, không phải R@10 theo user)")
+    return df
+
+
+def popularity_table(sp, users, seeds, configs: dict) -> pd.DataFrame:
+    """R@10 (TB theo user, TB qua seed) theo ĐỘ PHỔ BIẾN lịch sử: TB số người xem các video trong lịch sử (tứ phân vị).
+    Giả thuyết từ ca U_100203 (ngoài tập đánh giá): lịch sử toàn video hiếm người xem → ít tín hiệu cộng tác."""
+    from src.eval.report import user_r10
+    g = sp["graphs"]["test"]
+    w = g[WATCHED].edge_index
+    n_watch = torch.bincount(w[1], minlength=g[VIDEO].num_nodes).float()
+    pop = pd.Series(n_watch[w[1]].numpy()).groupby(w[0].numpy()).mean()
+    pop = pop.reindex(users.numpy())
+    q = pd.qcut(pop, 4, labels=["Q1 (hiếm nhất)", "Q2", "Q3", "Q4 (phổ biến nhất)"])
+    rows = []
+    for lab in q.cat.categories:
+        idx = q.index[q == lab]
+        row = {"độ phổ biến lịch sử": lab, "số user": len(idx),
+               "TB người xem/video": f"{pop[idx].min():.0f}–{pop[idx].max():.0f}"}
+        for name, pat in configs.items():
+            vals = pd.concat([user_r10(pat, s, "test")["recall@10"] for s in seeds], axis=1).mean(axis=1)
+            row[name] = vals.reindex(idx).mean()
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def ablation_main(cfg, seeds):
+    from src.eval.report import ablation_available
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gt, users = gt_features(sp)
+    runs = ablation_available(seeds)
+    sps = {n: torch.load(ROOT / p / "split.pt", weights_only=False) for n, p in ABL_SPLIT.items() if n in runs}
+    for n, s2 in sps.items():  # chấm trên graph riêng → GT/user phải TRÙNG split chính
+        assert torch.equal(s2["targets"]["test"], sp["targets"]["test"]) and torch.equal(s2["warm"]["test"], sp["warm"]["test"]), n
+
+    hits, ranks = {}, {}
+    hits["Course-order"], ranks["Course-order"] = hits_for("Course-order", sp, gt, users, seeds)
+    for name, pat in runs.items():
+        hits[name], ranks[name] = hits_for(name, sps.get(name, sp), gt, users, seeds, pattern=pat)
+        print(f"  [ok] {name}: R@10 tính lại khớp metrics.json", flush=True)
+    reach = reachability(sp, gt)
+    nf = "không lọc concept (degree)"
+    reach_nf = reachability(sp, gt, sps[nf]["graphs"]["test"]) if nf in sps else None
+    comp = complement_table(gt, hits["R-GCN đầy đủ"], hits["Course-order"], "R-GCN", "Course-order")
+
+    out = ["# Phân tích lỗi + cold-start theo ablation (W09) — tự sinh bởi `src/eval/analysis.py --ablation`\n",
+           f"Test · pool global · {len(users)} warm user · {len(gt)} cạnh GT. GNN: TB qua seed {seeds} (R@10 tính lại đã "
+           f"kiểm khớp metrics.json). Ô = tỉ lệ cạnh GT lọt top-{K} (mức CẠNH). Phần này MÔ TẢ — kết luận chính theo "
+           "tiêu chí đã chốt nằm ở artifacts/report_W09_ablation.md.\n",
+           "\n## A. Vị trí GT so với video xem gần nhất\n", md_table(breakdown(gt, hits, "A_vi_tri")),
+           "\n\n## B. Trạng thái video GT khi train (cold-start item)\n", md_table(breakdown(gt, hits, "B_trang_thai")),
+           "\n\n## C. Thứ hạng video GT (median qua seed; 4.098 video)\n", md_table(cold_rank_table(gt, ranks)),
+           "\n\n## D. Cơ chế: GT nối được tới lịch sử qua quan hệ nào? (graph lịch sử test, lọc concept)\n",
+           md_table(reach_table(gt, reach, {"R-GCN đầy đủ": hits["R-GCN đầy đủ"], "bỏ covers": hits["bỏ covers"],
+                                            "bỏ contains": hits["bỏ contains"]}))]
+    if reach_nf is not None:
+        cold = (gt["B_trang_thai"] == "3. chưa ai xem (cold-item)").to_numpy()
+        out.append(f"\n\nKhông lọc concept: GT cold nối được qua concept {reach_nf['via_concept'].to_numpy()[cold].mean():.3f} "
+                   f"(lọc: {reach['via_concept'].to_numpy()[cold].mean():.3f}); không cold "
+                   f"{reach_nf['via_concept'].to_numpy()[~cold].mean():.3f} (lọc: {reach['via_concept'].to_numpy()[~cold].mean():.3f}).")
+    out += ["\n\n## E. R-GCN vs Course-order: bổ sung nhau? (2×2 mức cạnh GT, trúng ở đa số seed)\n",
+            md_table(comp), "\n\n" + comp.attrs["note"],
+            "\n\n## F. R@10 theo độ phổ biến lịch sử (giả thuyết từ ca U_100203)\n",
+            md_table(popularity_table(sp, users, seeds, dict(runs)))]
+    md = "\n".join(out) + "\n"
+    (ROOT / "artifacts" / "analysis_W09.md").write_text(md, encoding="utf-8")
+    print(md)
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
     seeds = [int(s) for s in cfg["seeds_for_report"]]
+    if "--ablation" in sys.argv:
+        torch.set_num_threads(1)
+        return ablation_main(cfg, seeds)
     torch.set_num_threads(1)
     sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
     gt, users = gt_features(sp)

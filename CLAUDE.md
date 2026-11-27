@@ -196,7 +196,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
   `python src/eval/report.py --ablation` → artifacts/report_W09_ablation.md. Test R@10: đầy đủ 0,0698 · **bỏ contains
   0,0438 (đóng góp riêng duy nhất đạt tiêu chí)** · bỏ covers 0,0614 · bỏ enrolled 0,0656 · không lọc concept 0,0683
   (không khác biệt). Giả thuyết "covers cứu video cold" SAI. Prerequisite không có trong graph → bỏ khỏi W09.
-- **Việc tiếp theo (W09):** error analysis + cold-start theo ablation → kiểm định → (nếu còn thời gian) L3 vị trí trong khóa.
+- **W09 việc 4 (2026-11-27):** `python src/eval/analysis.py --ablation` → artifacts/analysis_W09.md. Cold-start nhờ `contains`;
+  nhóm lịch sử hiếm người xem R-GCN 0,080 (cao nhất; chỉ S–V 0,010); R-GCN ∪ Course-order chỉ +1,3 điểm % (mức cạnh).
+- **Việc tiếp theo (W09):** bảng kiểm định cuối (việc 5) → quyết định L3 (lai lợi ích nhỏ → cần dự đoán GT xa phía trước).
   Giao diện dashboard `frontend/index.html` CHƯA commit (chờ sinh viên duyệt).
 
 ## 9. Tài liệu nền sâu hơn

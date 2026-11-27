@@ -152,3 +152,9 @@
   riêng, 5/5 val · 4/5 test)** · không lọc 0,0683. covers/enrolled/không lọc: không thấy khác biệt ổn định. Giả thuyết
   "covers cứu video cold" SAI (contains mới cứu). Diễn giải "trùng lặp" ban đầu chỉ có 2 trường hợp → sửa thành 3
   (tổng bỏ-một 0,0386 > bỏ cả ba 0,0310, nhưng chênh < std → không kết luận). Prerequisite bỏ khỏi W09 (không có trong graph).
+- **2026-11-27 — W09 việc 4: phân tích lỗi + cold-start theo ablation (`analysis.py --ablation` → artifacts/analysis_W09.md).**
+  R@10 tính lại khớp metrics.json mọi run; "không lọc concept" chấm trên graph riêng. GT cold: 81% nối lịch sử qua cùng
+  khóa, 45% qua concept → bỏ contains hạng median cold 384 → 1.764. Giả thuyết "lịch sử hiếm người xem → R-GCN kém" (từ ca
+  U_100203, ngoài tập đánh giá) SAI: nhóm hiếm nhất R-GCN 0,080 (cao nhất) — chỉ S–V tụt 0,010 → quan hệ dị thể cứu nhóm
+  này. R-GCN ∪ Course-order 0,152 vs Course-order 0,139 (mức cạnh) → lai lợi ích nhỏ. Sửa: fillna trên object → notna().
+
