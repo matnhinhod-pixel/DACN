@@ -201,7 +201,8 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **W09 việc 5 (2026-11-27):** `make -f tasks.mk report-final` → artifacts/report_final.md — Holm trên 10 so sánh, mọi kết
   luận giữ nguyên (RQ1/RQ2 HƠN, RQ3 KÉM, contains có đóng góp); kiểm thống nhất 18/18 số liệu docs ↔ artifacts.
 - **Việc tiếp theo:** quyết định L3 (lai Course-order + R-GCN chỉ +1,3 điểm % mức cạnh) hay sang W10 (báo cáo).
-  Giao diện dashboard `frontend/index.html` CHƯA commit (chờ sinh viên duyệt).
+- **Giao diện (2026-11-29):** `frontend/index.html` — dashboard theo bố cục + màu Mazer, font Nunito ở
+  `frontend/vendor/nunito/` (OFL); chỉ có trang Tổng quan của sinh viên, mục Quản trị còn "sắp có".
 
 ## 9. Tài liệu nền sâu hơn
 

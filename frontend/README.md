@@ -10,6 +10,12 @@ giải thích cho mỗi gợi ý, cùng hồ sơ học tập (khóa đăng ký, 
 - **Công nghệ: HTML + JS thuần + Bootstrap 5.3.3** (thay kế hoạch cũ Next.js → React → Streamlit): demo chỉ có
   3 khối, không cần framework; không npm, không build, không thêm dependency Python.
 - `vendor/bootstrap.min.css` lưu trong repo (233 KB, giấy phép MIT) → demo chạy **offline**.
+- **Giao diện (2026-11-28): bố cục + bảng màu theo Mazer** (https://github.com/zuramai/mazer, MIT) — chỉ tham khảo
+  bố cục/mã màu, CSS tự viết, không chép mã. Màu: nền `#f2f7ff` / tối `#151521`, thẻ `#fff` / `#1e1e2d`,
+  primary `#435ebe`, tiêu đề `#25396f`, chữ `#607080`; 4 màu icon thống kê = 4 loại giải thích
+  (P1 `#9694ff` · P2 `#57caeb` · P3 `#5ddab4` · P4 `#ff7976`).
+- Font **Nunito** (biến thiên, 3 subset latin / latin-ext / vietnamese ≈ 88 KB) trong `vendor/nunito/`, giấy phép
+  SIL OFL 1.1 (`vendor/nunito/OFL.txt`), lấy từ npm `@fontsource-variable/nunito@5.2.7`.
 - FastAPI phục vụ trang tại `/` (cùng origin với API → **không cần CORS**):
 
   ```bash
