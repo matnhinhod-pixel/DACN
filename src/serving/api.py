@@ -119,6 +119,220 @@ def students(limit: int = Query(20, ge=1, le=200)):
             "students": [{"student_id": r.student_ids[i], "n_history": int(n[i])} for i in pick]}
 
 
+# ---- Trang Quản trị (2026-11-29): bằng chứng nghiên cứu cho frontend/admin.html ----
+# KHÔNG gõ tay con số nào: gọi lại ĐÚNG các hàm đã sinh báo cáo (report.py / explain.py) trên artifacts đã có.
+# Không train, không đổi kết quả. Tính một lần (~5 s) rồi giữ trong bộ nhớ. Thiếu artifacts (clone mới) → 503.
+def _num(x):
+    import math
+    return None if x is None or (isinstance(x, float) and math.isnan(x)) else float(x)
+
+
+@lru_cache(maxsize=1)
+def admin_summary() -> dict:
+    import json
+
+    import numpy as np
+    import pandas as pd
+    import torch
+    import yaml
+
+    from src.eval import explain as E
+    from src.eval import report as R
+
+    root = R.ROOT
+    cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
+    seeds = list(cfg["seeds_for_report"])
+
+    # 1. Bảng L1 (pool global, mean ± std qua seed) — report.summary_table
+    s = R.summary_table(seeds).query("scope == 'global'")
+    l1 = [{"model": row.model, "phase": row.phase, "n_runs": int(row.n_runs),
+           **{m: _num(row[m]) for m in R.METRICS},
+           **{m + "_std": _num(row[m + "_std"]) for m in R.METRICS}}
+          for _, row in s.iterrows()]
+
+    # 2. Kiểm định cuối, Holm trên 10 so sánh — report.final_tests
+    ft = R.final_tests(seeds)
+    tests = [{"family": r["họ"], "model": r["R-GCN − model"],
+              "val_delta": _num(r["val Δ"]), "val_ci": r["val CI95"], "val_wins": r["val seed R-GCN hơn"],
+              "test_delta": _num(r["test Δ"]), "test_ci": r["test CI95"], "test_wins": r["test seed R-GCN hơn"],
+              "val_p_holm": r["val p Holm"], "test_p_holm": r["test p Holm"], "verdict": r["kết luận (Holm, val + test)"]}
+             for _, r in ft.iterrows()]
+
+    # 3. Ablation: R@10 mean ± std qua seed cho mỗi cấu hình (report.ABLATION)
+    ablation = []
+    for name, pat in R.ablation_available(seeds).items():
+        res = [json.loads((d / "metrics.json").read_text())["results"] for d in R.run_dirs(pat, seeds)]
+        row = {"config": name}
+        for phase in ("test", "val"):
+            v = np.array([x[phase]["global"]["recall@10"] for x in res])
+            row[f"{phase}_r10"], row[f"{phase}_r10_std"] = float(v.mean()), float(v.std(ddof=1))
+        ablation.append(row)
+
+    # 4. Explainability — explain.compare_with_sanity (seed gốc) + explain.seed_table (5 seed, cùng mẫu user)
+    ex = cfg["explain"]
+    q, eseed = float(ex["faithful_quantile"]), int(ex["seed"])
+    art = root / "artifacts"
+    a, b = (pd.read_parquet(art / f"explain_fidelity{u}.parquet") for u in ("", "_untrained"))
+    sanity = E.compare_with_sanity(a, b, q, eseed)
+    sanity_rows = [{"control": r["đối chứng"], "kind": r["loại đường"], "n_paths": int(r["số đường"]),
+                    "trained": _num(r["% faithful ĐÃ train"]), "untrained": _num(r["% faithful CHƯA train"]),
+                    "diff": _num(r["chênh"]), "ci_low": _num(r["CI95 thấp"]), "ci_high": _num(r["CI95 cao"])}
+                   for _, r in sanity.iterrows()]
+    sp = torch.load(root / cfg["splits_dir"] / "split.pt", weights_only=False)
+    keep = set(E.sample_users(sp, ex | {"n_users": 50}).tolist())
+    pairs = {}
+    for sd in seeds:
+        tag = "" if f"rgcn_wd0_s{sd}" == ex["model_run"] else f"_s{sd}"
+        fa, fb = (pd.read_parquet(art / f"explain_fidelity{tag}{u}.parquet") for u in ("", "_untrained"))
+        pairs[sd] = (fa[fa.user.isin(keep)].reset_index(drop=True), fb[fb.user.isin(keep)].reset_index(drop=True))
+    st = E.seed_table(pairs, q, eseed)
+    st = st[st.seed != "mean ± std"]
+    seed_rows = [{"seed": int(r["seed"]), "n_paths": int(r["số đường"]),
+                  **{f"{k}_{f}": _num(r[f"{c} {g}"]) for c, k in (("CHÍNH", "main"), ("CHẶT", "strict"), ("tốt nhất", "best"))
+                     for g, f in (("chênh", "diff"), ("CI thấp", "ci_low"), ("CI cao", "ci_high"))}}
+                 for _, r in st.iterrows()]
+    n_recs = int(ex["n_users"]) * int(ex["top_k"])
+    with_path = int(a[["user", "video"]].drop_duplicates().shape[0])
+
+    # 5. Correctness KIỂM LẠI NGAY: đúng các đường demo HIỂN THỊ (cùng cách chọn với recommender.explanations) cho
+    #    top-5 của sinh viên demo — verify_path độc lập trên graph phục vụ.
+    rec = get_recommender()
+    n_checked = n_bad = 0
+    for st_row in students(int(rec.cfg["demo_students"]))["students"]:
+        s_idx = rec.index_of(st_row["student_id"])
+        for v in rec.ranked(s_idx, int(rec.cfg["default_k"]))[0]:
+            for p in (p for ps in rec.shown_paths(s_idx, v)[1].values() for p in ps):
+                n_checked += 1
+                n_bad += not E.verify_path(rec.graph, p)
+
+    return {
+        "seeds": seeds, "model_run": cfg["serving"]["model_run"],
+        "l1": l1, "tests": tests, "alpha": R.ALPHA, "ablation": ablation, "ablation_ref": R.ABL_REF,
+        "explain": {"n_recs": n_recs, "n_recs_with_path": with_path, "n_paths_tested": int(len(a)),
+                    "faithful_quantile": q, "n_controls": int(ex["n_random_controls"]),
+                    "sanity": sanity_rows, "seeds": seed_rows, "seed_users": len(keep),
+                    "demo_paths_checked": n_checked, "demo_paths_wrong": n_bad},
+        "sources": ["artifacts/*/metrics.json", "artifacts/*/per_user_*.parquet", "artifacts/explain_fidelity*.parquet"],
+    }
+
+
+def _pairs(ei, n_dst: int):
+    """Cạnh (u, v) → một số nguyên u·n_dst + v, để so tập cạnh bằng torch.isin."""
+    return ei[0].long() * n_dst + ei[1].long()
+
+
+@lru_cache(maxsize=1)
+def admin_data() -> dict:
+    """Trang Quản trị · Dữ liệu: đồ thị đầy đủ + cách chia + kiểm lại chống leakage NGAY trên split.pt."""
+    import json
+
+    import numpy as np
+    import torch
+    import yaml
+
+    from src.graph.schema import WATCHED
+
+    root = get_recommender().root
+    gcfg = yaml.safe_load(open(root / "configs/graph.yaml", encoding="utf-8"))
+    scfg = yaml.safe_load(open(root / "configs/split.yaml", encoding="utf-8"))
+    proc = root / gcfg["processed_dir"]
+    stats = json.loads((proc / "hetero_graph_stats.json").read_text(encoding="utf-8"))
+    sstats = json.loads((proc / "splits" / "split_stats.json").read_text(encoding="utf-8"))
+    g = torch.load(proc / "hetero_graph.pt", weights_only=False)
+
+    nodes = {nt: int(g[nt].num_nodes) for nt in g.node_types}
+    degree = []
+    for et in g.edge_types:
+        ei = g[et].edge_index
+        for side, nt in ((0, et[0]), (1, et[2])):
+            d = np.bincount(ei[side].numpy(), minlength=nodes[nt])
+            degree.append({"relation": et[1], "node": nt, "edges": int(ei.size(1)), "median": float(np.median(d)),
+                           "mean": float(d.mean()), "p90": float(np.percentile(d, 90)), "max": int(d.max()),
+                           "zero": float((d == 0).mean())})
+    density = g[WATCHED].num_edges / (nodes["student"] * nodes["video"])
+
+    # Kiểm lại chống leakage (cùng điều kiện với tests/test_split_leakage.py), đếm số VI PHẠM
+    sp = torch.load(proc / "splits" / "split.pt", weights_only=False)
+    nv = nodes["video"]
+    cut = {"train": sp["t_train"], "val": sp["t_train"], "test": sp["t_val"]}
+    checks = []
+    bad = sum(int((sp["graphs"][ph][et].edge_time >= cut[ph]).sum())
+              for ph in cut for et in sp["graphs"][ph].edge_types if "edge_time" in sp["graphs"][ph][et])
+    checks.append({"name": "Mọi cạnh có thời gian trong đồ thị lịch sử nằm TRƯỚC mốc của giai đoạn "
+                           "(train, val: mốc train · test: mốc val)", "violations": bad})
+    msg = _pairs(sp["graphs"]["train"][WATCHED].edge_index, nv)
+    checks.append({"name": "Cạnh làm nhãn khi train KHÔNG nằm trong đồ thị truyền tin của train",
+                   "violations": int(torch.isin(_pairs(sp["targets"]["train_sup"], nv), msg).sum())})
+    checks.append({"name": "Cạnh đáp án val / test KHÔNG nằm trong đồ thị lịch sử model dùng để chấm",
+                   "violations": sum(int(torch.isin(_pairs(sp["targets"][ph], nv),
+                                                    _pairs(sp["graphs"][ph][WATCHED].edge_index, nv)).sum())
+                                     for ph in ("val", "test"))})
+    rev = ("video", "rev_watched", "student")
+    checks.append({"name": "Cạnh ngược thêm SAU khi chia: mỗi đồ thị có đúng bản ngược của cạnh xuôi, không hơn",
+                   "violations": sum(abs(sp["graphs"][ph][WATCHED].num_edges - sp["graphs"][ph][rev].num_edges)
+                                     for ph in cut)})
+    hist = torch.bincount(sp["graphs"]["test"][WATCHED].edge_index[0], minlength=nodes["student"])
+    checks.append({"name": "Sinh viên được chấm (warm) đều có lịch sử trước mốc",
+                   "violations": int((hist[sp["warm"]["test"]] == 0).sum())})
+
+    return {"nodes": nodes, "edges": {k.split("__")[1]: v for k, v in stats["edges"].items()},
+            "density": density, "degree": degree,
+            "concept_filter": {"max_degree": stats["max_concept_degree"], "covers_kept": stats["edges"]["video__covers__concept"],
+                               "covers_dropped": stats["covers_dropped_by_degree"], "concepts_isolated": stats["concepts_isolated"]},
+            "split": {"t_min": local_time(int(g[WATCHED].edge_time.min())), "t_max": local_time(int(g[WATCHED].edge_time.max())),
+                      "t_train": local_time(sp["t_train"]), "t_val": local_time(sp["t_val"]),
+                      "ratios": {k: scfg[f"{k}_ratio"] for k in ("train", "val", "test")},
+                      "message_share": 1 - scfg["disjoint_train_ratio"], **sstats},
+            "checks": checks}
+
+
+@lru_cache(maxsize=1)
+def admin_students() -> dict:
+    """Trang Quản trị · Tra cứu: R@10 từng sinh viên test (R-GCN TB 5 seed, Course-order) — report.per_user."""
+    import yaml
+
+    from src.eval import report as R
+
+    root = get_recommender().root
+    seeds = list(yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))["seeds_for_report"])
+    a, b = R.per_user("R-GCN", seeds), R.per_user("Course-order", seeds)
+    assert a.index.equals(b.index), "khác tập user"
+    ids = get_recommender().student_ids
+    demo = {s["student_id"] for s in students(int(get_recommender().cfg["demo_students"]))["students"]}
+    rows = [{"student_id": ids[u], "n_history": int(r.n_history), "n_gt": int(r.n_gt), "n_gt_new": int(r.n_gt_cold_item),
+             "enrolled": bool(r.has_enrollment), "r10_rgcn": float(r["recall@10"]), "r10_co": float(b.at[u, "recall@10"]),
+             "demo": ids[u] in demo}
+            for u, r in a.iterrows()]
+    return {"seeds": seeds, "phase": "test", "pool": "global", "rows": rows}
+
+
+@app.get("/admin/data")
+def admin_data_route():
+    """Số liệu đồ thị + cách chia + kiểm lại chống leakage (trang Quản trị · Dữ liệu)."""
+    try:
+        return admin_data()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu dữ liệu đã xử lý: {e}") from None
+
+
+@app.get("/admin/students")
+def admin_students_route():
+    """R@10 từng sinh viên test (trang Quản trị · Tra cứu sinh viên). Phân tích SAU khi đã chốt model."""
+    try:
+        return admin_students()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu artifacts: {e}") from None
+
+
+@app.get("/admin/summary")
+def admin():
+    """Số liệu cho trang Quản trị (Model & RQ, Explainability) — tính lại từ artifacts, không gõ tay."""
+    try:
+        return admin_summary()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu artifacts để tính bằng chứng: {e}") from None
+
+
 # ---- Frontend demo (W07, 2026-11-26) — PHẢI ở CUỐI file ----
 # Route API ở trên được khớp TRƯỚC; mọi đường dẫn khác ("/", "/vendor/...") rơi vào thư mục frontend/.
 # Cùng origin với API → không cần CORS. Không có frontend/ (máy khác, CI) → API vẫn chạy bình thường.

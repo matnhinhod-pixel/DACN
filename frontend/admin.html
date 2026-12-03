@@ -1,0 +1,944 @@
+<!doctype html>
+<!--
+  Trang Quản trị (2026-11-29) — "bằng chứng nghiên cứu": Model & RQ · Explainability · Dữ liệu · Tra cứu sinh viên.
+  MỌI con số lấy từ GET /admin/summary, /admin/data, /admin/students; API tính lại từ artifacts bằng CHÍNH các hàm đã sinh báo cáo
+  (src/eval/report.py, src/eval/explain.py) — trang không gõ tay số nào, không train.
+  Cùng bố cục/màu Mazer với index.html (CSS chép phần cần dùng). Biểu đồ vẽ bằng div/SVG, không thêm thư viện.
+  Dữ liệu chèn bằng textContent (không chèn HTML).
+-->
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EduGraph — Bằng chứng nghiên cứu</title>
+  <link rel="stylesheet" href="vendor/bootstrap.min.css">
+  <style>
+    @font-face { font-family: "Nunito"; font-style: normal; font-display: swap; font-weight: 200 1000;
+      src: url(vendor/nunito/nunito-vietnamese-wght-normal.woff2) format("woff2-variations");
+      unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,
+        U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Nunito"; font-style: normal; font-display: swap; font-weight: 200 1000;
+      src: url(vendor/nunito/nunito-latin-ext-wght-normal.woff2) format("woff2-variations");
+      unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,
+        U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+    @font-face { font-family: "Nunito"; font-style: normal; font-display: swap; font-weight: 200 1000;
+      src: url(vendor/nunito/nunito-latin-wght-normal.woff2) format("woff2-variations");
+      unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,
+        U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
+    :root {
+      --bg: #f2f7ff; --card: #ffffff; --heading: #25396f; --fg: #607080; --muted: #6c757d;
+      --border: #dee2e6; --soft: #eaf0fb; --primary: #435ebe; --primary-fg: #ffffff; --link: #435ebe;
+      --shadow: -8px 12px 18px 0 rgba(25, 42, 70, .13); --radius: .7rem;
+      --p1: #9694ff; --p2: #57caeb; --p3: #5ddab4; --p4: #ff7976; --on-p: #1b2240;
+      --bar: #b9c4e6; --good: #1f9d6f; --bad: #d9534f; --neutral: #8a94a6;
+    }
+    [data-theme="dark"] {
+      --bg: #151521; --card: #1e1e2d; --heading: #e6e8f5; --fg: #c2c2d9; --muted: #9a9ab8;
+      --border: #2e2e45; --soft: #2a2a3d; --link: #8e9ed8; --shadow: none; --bar: #4a5277;
+      --good: #4cc79a; --bad: #ff8a85; --neutral: #9a9ab8;
+    }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+           font-size: 15px; margin: 0; }
+    a { color: var(--link); text-decoration: none; }
+    h1, h2, h3, h4, h5, h6 { color: var(--heading); font-weight: 700; }
+
+    /* sidebar (như index.html) */
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: 300px; background: var(--card); overflow-y: auto;
+               display: flex; flex-direction: column; padding: 28px 24px 20px; z-index: 20;
+               transition: transform .5s cubic-bezier(.22,1,.36,1); }
+    .side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; color: var(--heading); }
+    .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
+                  display: grid; place-items: center; font-size: 16px; }
+    .theme-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 0; }
+    .theme-switch svg { width: 16px; height: 16px; }
+    .theme-switch .form-check-input { margin: 0; cursor: pointer; }
+    .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
+    .nav-label { font-size: 15px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
+    .nav-item { display: flex; align-items: center; gap: 12px; padding: .7rem 1rem; border-radius: .5rem;
+                color: var(--heading); font-weight: 600; margin-bottom: 4px; transition: background .3s; }
+    .nav-item:hover { background: var(--soft); color: var(--heading); }
+    .nav-item.active { background: var(--primary); color: var(--primary-fg); }
+    .nav-item.disabled { color: var(--muted); font-weight: 500; cursor: default; }
+    .nav-item.disabled:hover { background: transparent; }
+    .nav-item svg { width: 19px; height: 19px; flex: none; opacity: .85; }
+    .soon { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
+    .side-box h6 { font-size: 14px; margin: 0 0 4px; }
+    .side-box p { font-size: 12.5px; color: var(--muted); margin: 0; }
+
+    /* vùng chính */
+    .main { margin-left: 300px; min-height: 100vh; padding: 28px 32px 40px; }
+    .page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .page-head h1 { font-size: 26px; margin: 0 0 2px; }
+    .page-head p { margin: 0; color: var(--muted); }
+    .icon-btn { width: 40px; height: 40px; border: 0; background: var(--card); border-radius: .5rem; box-shadow: var(--shadow);
+                display: none; place-items: center; color: var(--heading); cursor: pointer; flex: none; }
+    .icon-btn svg { width: 19px; height: 19px; }
+    h2.section { font-size: 21px; margin: 8px 0 4px; scroll-margin-top: 16px; }
+    p.section-sub { color: var(--muted); margin: 0 0 18px; }
+    .card-x { background: var(--card); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
+    .card-title-x { color: var(--heading); font-weight: 700; font-size: 17px; margin: 0 0 6px; display: flex;
+                    align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .card-sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+    .muted { color: var(--muted); }
+    .xs { font-size: 12.5px; }
+    .num { color: var(--heading); font-weight: 800; }
+    .seg { display: inline-flex; background: var(--soft); border-radius: .5rem; padding: 3px; gap: 2px; }
+    .seg button { border: 0; background: transparent; color: var(--heading); font: inherit; font-size: 13px; font-weight: 700;
+                  padding: 3px 12px; border-radius: .4rem; cursor: pointer; }
+    .seg button.active { background: var(--primary); color: var(--primary-fg); }
+
+    /* thẻ RQ */
+    .rq-tag { display: inline-block; background: var(--soft); color: var(--heading); font-weight: 800; font-size: 12px;
+              border-radius: .4rem; padding: 2px 8px; }
+    .verdict { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; font-weight: 800; color: #fff;
+               white-space: nowrap; }
+    .verdict.good { background: var(--good); } .verdict.bad { background: var(--bad); } .verdict.neutral { background: var(--neutral); }
+    .rq h5 { font-size: 16px; margin: 10px 0 12px; line-height: 1.35; }
+    .rq .vs { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .rq .vs .num { font-size: 24px; }
+
+    /* sơ đồ kiến trúc (SVG inline, màu theo biến CSS) */
+    .arch { width: 100%; height: auto; display: block; }
+    .arch .box { fill: var(--soft); stroke: var(--primary); stroke-width: 1.5; }
+    .arch .box.hl { fill: var(--primary); }
+    .arch .t { fill: var(--heading); font-family: inherit; font-size: 13px; font-weight: 800; }
+    .arch .s { fill: var(--fg); font-family: inherit; font-size: 11px; }
+    .arch .hl-t { fill: #fff; }
+    .arch .arrow { stroke: var(--muted); stroke-width: 1.8; fill: none; marker-end: url(#arrowhead); }
+    .arch .ah { fill: var(--muted); }
+    .arch .rel { font-family: inherit; font-size: 10.5px; font-weight: 700; }
+
+    /* biểu đồ thanh ngang (div) */
+    .bars { display: grid; grid-template-columns: minmax(130px, 210px) 1fr 64px; gap: 10px 12px; align-items: center; }
+    .bars .lab { color: var(--heading); font-weight: 600; font-size: 13.5px; line-height: 1.25; }
+    .bars .track { position: relative; height: 18px; background: var(--soft); border-radius: .35rem; }
+    .bars .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: .35rem; background: var(--bar); }
+    .bars .err { position: absolute; top: 50%; height: 2px; background: var(--heading); opacity: .7; }
+    .bars .err::before, .bars .err::after { content: ""; position: absolute; top: -5px; width: 2px; height: 12px; background: inherit; }
+    .bars .err::before { left: 0; } .bars .err::after { right: 0; }
+    .bars .val { color: var(--heading); font-weight: 800; font-size: 13.5px; text-align: right; }
+    .bars .zero { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--muted); }
+    .bars .mark { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--muted); }
+
+    /* fidelity: hai thanh mỗi loại */
+    .pair .track { height: 12px; }
+    .pair .fill.trained { background: var(--primary); }
+    .pair .fill.untrained { background: var(--bar); }
+    .legend-inline { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--fg); }
+    .legend-inline .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+    /* forest plot qua seed */
+    .bars.forest { grid-template-columns: minmax(70px, 110px) 1fr 104px; }
+    .forest .val { white-space: nowrap; }
+    .forest .dot { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; }
+    .forest .ci { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
+
+    /* thẻ số */
+    .tile { display: flex; flex-direction: column; gap: 2px; }
+    .tile .num { font-size: 24px; line-height: 1.15; }
+    .tile .lbl { color: var(--muted); font-size: 13px; font-weight: 600; }
+
+    /* bảng */
+    .table-wrap { overflow-x: auto; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.tbl th { color: var(--muted); font-weight: 700; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border);
+                   white-space: nowrap; }
+    table.tbl td { color: var(--heading); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.tbl tr.ref td { background: var(--soft); font-weight: 800; }
+    table.tbl .sd { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+    table.tbl .ci { display: block; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+
+    /* Dữ liệu: sơ đồ quan hệ, dòng thời gian, kiểm tra */
+    .schema .nd { fill: var(--soft); stroke-width: 2.5; }
+    .schema .nlab { fill: var(--heading); font-family: inherit; font-size: 15px; font-weight: 800; }
+    .schema .ncnt { fill: var(--fg); font-family: inherit; font-size: 13px; font-weight: 700; }
+    .schema .ed { stroke-width: 3; fill: none; }
+    .schema .elab { font-family: inherit; font-size: 12.5px; font-weight: 800; }
+    .schema .ecnt { fill: var(--fg); font-family: inherit; font-size: 12px; }
+    .timeline { display: flex; height: 34px; border-radius: .5rem; overflow: hidden; }
+    .timeline > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12.5px;
+                      font-weight: 800; white-space: nowrap; overflow: hidden; }
+    .tl-dates { position: relative; height: 38px; margin-top: 6px; font-size: 12px; color: var(--heading); }
+    .tl-dates span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; text-align: center; }
+    .tl-dates span:first-child { transform: none; } .tl-dates span:last-child { transform: translateX(-100%); text-align: right; }
+    .check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .check:last-child { border-bottom: 0; }
+    .check .ok, .check .ko { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+                             font-weight: 900; flex: none; font-size: 13px; }
+    .check .ok { background: var(--good); } .check .ko { background: var(--bad); }
+    .check .cnt { margin-left: auto; font-weight: 800; white-space: nowrap; }
+    /* Tra cứu sinh viên */
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .controls input, .controls select { height: 38px; border: 1px solid var(--border); border-radius: .5rem; background: var(--card);
+                                        color: var(--heading); padding: 0 10px; font: inherit; font-size: 14px; }
+    .controls input { flex: 1 1 200px; min-width: 0; }
+    .pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 12px; font-size: 13.5px; }
+    .pager button { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
+                    padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+    .pager button:disabled { opacity: .4; cursor: default; }
+    .pos { color: var(--good) !important; font-weight: 800; } .neg { color: var(--bad) !important; font-weight: 800; }
+    #grpBars { grid-template-columns: minmax(110px, 160px) 1fr 110px; }
+    .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 11px; font-weight: 800;
+                margin-left: 6px; }
+
+    .alert { border-radius: var(--radius); }
+    .loading { display: flex; align-items: center; gap: 12px; }
+    .spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--soft); border-top-color: var(--primary);
+            animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+    @media (max-width: 1199px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+      .main { margin-left: 0; padding: 20px 16px 32px; }
+      .icon-btn { display: grid; }
+    }
+  </style>
+</head>
+<body>
+<!-- ================= SIDEBAR ================= -->
+<aside class="sidebar" id="sidebar">
+  <div class="side-head">
+    <div class="brand"><div class="brand-logo">◆</div>EduGraph</div>
+    <label class="theme-switch form-switch" title="Sáng / tối">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <input class="form-check-input" type="checkbox" role="switch" id="themeToggle" aria-label="chế độ tối">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </label>
+  </div>
+
+  <div class="nav-label">Sinh viên</div>
+  <a class="nav-item" href="index.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+    Tổng quan</a>
+  <a class="nav-item" href="index.html#graphCard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 6l4 4M18 6l-4 4M6 18l4-4M18 18l-4-4"/></svg>
+    Đồ thị giải thích</a>
+
+  <div class="nav-label">Quản trị</div>
+  <a class="nav-item active" href="#model">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    Model &amp; RQ</a>
+  <a class="nav-item" href="#explain">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.5 8l9 8"/></svg>
+    Explainability</a>
+  <a class="nav-item" href="#data">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+    Dữ liệu</a>
+  <a class="nav-item" href="#students">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
+    Tra cứu sinh viên</a>
+
+  <div class="side-box mt-4">
+    <h6>Không gõ tay số nào</h6>
+    <p>Mọi số trên trang được tính lại từ artifacts lúc mở trang, bằng chính code đã sinh báo cáo (report.py, explain.py).</p>
+  </div>
+</aside>
+
+<!-- ================= MAIN ================= -->
+<div class="main" id="top">
+  <div class="page-head">
+    <button class="icon-btn" id="menuBtn" title="Mở menu" aria-label="menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <div>
+      <h1>Bằng chứng nghiên cứu</h1>
+      <p id="subtitle">R-GCN có tốt hơn không, so với cái gì, và lời giải thích đáng tin đến đâu.</p>
+    </div>
+  </div>
+
+  <div id="error" class="alert alert-danger d-none"></div>
+  <div id="loading" class="card-x loading mb-4"><div class="spin"></div>
+    <div>Đang tính số liệu từ artifacts… <span class="muted xs">(lần đầu sau khi bật server khoảng 10–15 giây, các lần sau tức thì)</span></div></div>
+
+  <div id="content" class="d-none">
+    <!-- ================= MODEL & RQ ================= -->
+    <h2 class="section" id="model">Model &amp; câu hỏi nghiên cứu</h2>
+    <p class="section-sub" id="modelSub"></p>
+
+    <div class="row g-4 mb-4" id="rqCards"></div>
+
+    <div class="card-x mb-4">
+      <div class="card-title-x">Kiến trúc R-GCN</div>
+      <p class="card-sub">Mỗi lớp, một node chỉ nhận tin từ <b>hàng xóm trên đồ thị</b>, và mỗi loại quan hệ có ma trận riêng W<sub>r</sub>
+        (khác mạng nơ-ron thường, nơi mọi nơ-ron nối với mọi nơ-ron lớp sau).</p>
+      <svg class="arch" viewBox="0 0 1000 250" role="img" aria-label="Sơ đồ kiến trúc R-GCN">
+        <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <!-- đầu vào -->
+        <rect class="box" x="10" y="30" width="170" height="150" rx="10"/>
+        <text class="t" x="95" y="56" text-anchor="middle">Đầu vào</text>
+        <text class="s" x="95" y="78" text-anchor="middle">embedding 64 chiều</text>
+        <text class="s" x="95" y="102" text-anchor="middle">video · concept · khóa:</text>
+        <text class="s" x="95" y="118" text-anchor="middle">vector riêng mỗi node</text>
+        <text class="s" x="95" y="142" text-anchor="middle">sinh viên: MỘT vector</text>
+        <text class="s" x="95" y="158" text-anchor="middle">chung (khác nhau nhờ lịch sử)</text>
+        <path class="arrow" d="M182 105 H 222"/>
+        <!-- lớp 1 -->
+        <rect class="box" x="225" y="10" width="200" height="190" rx="10"/>
+        <text class="t" x="325" y="36" text-anchor="middle">R-GCN lớp 1</text>
+        <text class="rel" x="245" y="62" style="fill:var(--p2)">W watched</text>
+        <text class="rel" x="335" y="62" style="fill:var(--p1)">W covers</text>
+        <text class="rel" x="245" y="80" style="fill:var(--p3)">W enrolled_in</text>
+        <text class="rel" x="345" y="80" style="fill:var(--p4)">W contains</text>
+        <text class="s" x="325" y="98" text-anchor="middle">+ 4 chiều ngược = 8 quan hệ</text>
+        <text class="s" x="325" y="124" text-anchor="middle">h' = W₀·h + Σ_r trung bình</text>
+        <text class="s" x="325" y="140" text-anchor="middle">các hàng xóm (W_r · h_j)</text>
+        <text class="s" x="325" y="166" text-anchor="middle">ReLU · dropout 0,3</text>
+        <path class="arrow" d="M427 105 H 467"/>
+        <!-- lớp 2 -->
+        <rect class="box" x="470" y="10" width="170" height="190" rx="10"/>
+        <text class="t" x="555" y="36" text-anchor="middle">R-GCN lớp 2</text>
+        <text class="s" x="555" y="70" text-anchor="middle">cùng cách tính,</text>
+        <text class="s" x="555" y="86" text-anchor="middle">bộ W_r riêng</text>
+        <text class="s" x="555" y="120" text-anchor="middle">→ mỗi node "nhìn" xa</text>
+        <text class="s" x="555" y="136" text-anchor="middle">2 bước trên đồ thị</text>
+        <path class="arrow" d="M642 105 H 682"/>
+        <!-- điểm -->
+        <rect class="box" x="685" y="40" width="140" height="130" rx="10"/>
+        <text class="t" x="755" y="66" text-anchor="middle">Chấm điểm</text>
+        <text class="s" x="755" y="94" text-anchor="middle">điểm(s, v) =</text>
+        <text class="s" x="755" y="112" text-anchor="middle">h_s · h_v</text>
+        <text class="s" x="755" y="138" text-anchor="middle">(tích vô hướng)</text>
+        <path class="arrow" d="M827 105 H 862"/>
+        <!-- top-k -->
+        <rect class="box hl" x="865" y="55" width="125" height="100" rx="10"/>
+        <text class="t hl-t" x="927" y="88" text-anchor="middle">Top-K</text>
+        <text class="s hl-t" x="927" y="110" text-anchor="middle">xếp mọi video,</text>
+        <text class="s hl-t" x="927" y="126" text-anchor="middle">bỏ video đã xem</text>
+        <!-- học -->
+        <text class="s" x="500" y="232" text-anchor="middle">Học: BPR — điểm video đã xem phải cao hơn video chưa xem · 20% video "âm" lấy cùng khóa · dừng sớm theo Recall@10 trên val</text>
+      </svg>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Recall@10 các mô hình
+            <span class="seg" id="phaseSeg"><button type="button" data-phase="test" class="active">test</button><button type="button" data-phase="val">val</button></span></div>
+          <p class="card-sub">Trung bình 5 seed; vạch đen = ± 1 độ lệch chuẩn qua seed. Mô hình xác định chạy một lần (không có vạch).</p>
+          <div class="bars" id="l1Bars"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Ablation: bỏ từng phần của đồ thị</div>
+          <p class="card-sub" id="ablSub"></p>
+          <div class="bars" id="ablBars"></div>
+          <div class="xs muted mt-3" id="ablNote"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-x mb-4">
+      <div class="card-title-x">Bảng đầy đủ (pool toàn bộ video)<span class="muted xs fw-normal" id="l1Phase"></span></div>
+      <div class="table-wrap"><table class="tbl" id="l1Table"></table></div>
+    </div>
+
+    <div class="card-x mb-5">
+      <div class="card-title-x">Kiểm định cuối</div>
+      <p class="card-sub" id="testsSub"></p>
+      <div class="table-wrap"><table class="tbl" id="testsTable"></table></div>
+    </div>
+
+    <!-- ================= EXPLAINABILITY ================= -->
+    <h2 class="section" id="explain">Giải thích có đáng tin không?</h2>
+    <p class="section-sub">Hai câu hỏi khác nhau: đường có <b>thật</b> không (correctness), và đường có <b>ảnh hưởng thật</b> đến điểm của
+      model không (fidelity).</p>
+
+    <div class="row g-4 mb-4" id="exTiles"></div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Fidelity: đã train so với chưa train
+            <span class="seg" id="ctrlSeg"><button type="button" data-ctrl="CHÍNH" class="active">đối chứng chính</button><button type="button" data-ctrl="CHẶT">chặt</button></span></div>
+          <p class="card-sub" id="fidSub"></p>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary)"></span>Model đã train</span>
+            <span><span class="sw" style="background:var(--bar)"></span>Model chưa train (sanity check)</span>
+            <span><span class="sw" style="border-left:2px dashed var(--muted);width:0;height:12px;border-radius:0"></span>Ngẫu nhiên (10%)</span></div>
+          <div class="bars pair" id="fidBars"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Độ vững qua 5 seed</div>
+          <p class="card-sub">Phần chênh "đã train − chưa train" (điểm %), chấm tròn = giá trị, thanh ngang = khoảng tin cậy 95%.
+            Thanh nằm hẳn bên phải vạch 0 ⇒ phần học được có thật ở seed đó.</p>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>Đối chứng chính</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>Đối chứng chặt</span></div>
+          <div class="bars forest" id="seedBars"></div>
+          <div class="xs mt-3" id="seedNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-x mb-4">
+      <div class="card-title-x">Kết luận <span class="verdict neutral" id="exVerdict">—</span></div>
+      <ul class="mb-0" id="exConclusion" style="color:var(--heading)"></ul>
+    </div>
+
+    <!-- ================= DỮ LIỆU ================= -->
+    <h2 class="section mt-5" id="data">Dữ liệu &amp; cách chia</h2>
+    <p class="section-sub">MOOCCubeX, ngành Khoa học máy tính, học kỳ thu 2020. Số liệu đọc trực tiếp từ đồ thị đã dựng
+      (<code>hetero_graph.pt</code>) và file chia (<code>split.pt</code>).</p>
+
+    <div class="card-x mb-4">
+      <div class="card-title-x">Đồ thị dị thể: 4 loại node, 4 loại cạnh</div>
+      <p class="card-sub">Mỗi cạnh còn có bản chiều ngược (thêm SAU khi chia) để thông tin đi được hai phía → 8 quan hệ cho R-GCN.</p>
+      <svg class="schema" viewBox="0 0 1000 290" style="width:100%;height:auto;display:block"
+           role="img" aria-label="Sơ đồ các loại node và cạnh">
+        <path class="ed" d="M205 205 H 410" style="stroke:var(--p4)"/>
+        <text class="elab" x="307" y="195" text-anchor="middle" style="fill:var(--p4)">watched (đã xem)</text>
+        <text class="ecnt" x="307" y="228" text-anchor="middle" id="eWatched"></text>
+        <path class="ed" d="M590 205 H 795" style="stroke:var(--p1)"/>
+        <text class="elab" x="692" y="195" text-anchor="middle" style="fill:var(--p1)">covers (có concept)</text>
+        <text class="ecnt" x="692" y="228" text-anchor="middle" id="eCovers"></text>
+        <path class="ed" d="M170 170 L 410 70" style="stroke:var(--p3)"/>
+        <text class="elab" x="245" y="102" text-anchor="middle" style="fill:var(--p3)">enrolled_in (đăng ký)</text>
+        <text class="ecnt" x="245" y="122" text-anchor="middle" id="eEnrolled"></text>
+        <path class="ed" d="M500 95 V 168" style="stroke:var(--p2)"/>
+        <text class="elab" x="512" y="128" style="fill:var(--p2)">contains (khóa chứa video)</text>
+        <text class="ecnt" x="512" y="146" id="eContains"></text>
+        <rect class="nd" x="45" y="168" width="160" height="74" rx="37" style="stroke:var(--primary)"/>
+        <text class="nlab" x="125" y="200" text-anchor="middle">Sinh viên</text>
+        <text class="ncnt" x="125" y="222" text-anchor="middle" id="nStudent"></text>
+        <rect class="nd" x="410" y="168" width="180" height="74" rx="12" style="stroke:var(--primary)"/>
+        <text class="nlab" x="500" y="200" text-anchor="middle">Video</text>
+        <text class="ncnt" x="500" y="222" text-anchor="middle" id="nVideo"></text>
+        <rect class="nd" x="795" y="168" width="160" height="74" rx="37" style="stroke:var(--p1)"/>
+        <text class="nlab" x="875" y="200" text-anchor="middle">Concept</text>
+        <text class="ncnt" x="875" y="222" text-anchor="middle" id="nConcept"></text>
+        <rect class="nd" x="410" y="22" width="180" height="73" rx="12" style="stroke:var(--p2)"/>
+        <text class="nlab" x="500" y="53" text-anchor="middle">Khóa học</text>
+        <text class="ncnt" x="500" y="75" text-anchor="middle" id="nCourse"></text>
+        <text class="ecnt" x="500" y="278" text-anchor="middle">Cạnh cần dự đoán: sinh viên —watched→ video (lần đầu xem). Concept, khóa học là thông tin bổ sung.</text>
+      </svg>
+    </div>
+
+    <div class="row g-4 mb-4" id="dataTiles"></div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-xxl-7">
+        <div class="card-x h-100">
+          <div class="card-title-x">Bậc của node theo quan hệ</div>
+          <p class="card-sub">Bậc = số cạnh của một node trong quan hệ đó. Trung vị nhỏ ⇒ đồ thị thưa, nhiều node ít thông tin.</p>
+          <div class="table-wrap"><table class="tbl" id="degTable"></table></div>
+        </div>
+      </div>
+      <div class="col-xxl-5">
+        <div class="card-x h-100">
+          <div class="card-title-x">Lọc concept nhiễu</div>
+          <p class="card-sub" id="cfSub"></p>
+          <div class="bars" id="cfBars"></div>
+          <div class="xs muted mt-3">Ablation "không lọc concept" cho kết quả không khác biệt (xem mục Model &amp; RQ) — lọc được giữ vì
+            giúp câu giải thích P1 đúng nghĩa hơn.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-x mb-4">
+      <div class="card-title-x">Chia theo thời gian (không chia ngẫu nhiên)</div>
+      <p class="card-sub" id="splitSub"></p>
+      <div class="timeline" id="timeline"></div>
+      <div class="tl-dates" id="tlDates"></div>
+      <div class="table-wrap mt-2"><table class="tbl" id="splitTable"></table></div>
+    </div>
+
+    <div class="card-x mb-5">
+      <div class="card-title-x">Kiểm tra chống leakage <span class="verdict good" id="leakVerdict">—</span></div>
+      <p class="card-sub">Chạy lại ngay trên <code>split.pt</code> khi mở trang (cùng điều kiện với <code>tests/test_split_leakage.py</code>).
+        Đã thử cố ý làm hỏng: lùi mốc 1 ngày hoặc trộn nhãn vào đồ thị → các kiểm tra này báo vi phạm.</p>
+      <div id="checks"></div>
+    </div>
+
+    <!-- ================= TRA CỨU SINH VIÊN ================= -->
+    <h2 class="section" id="students">Tra cứu sinh viên</h2>
+    <p class="section-sub" id="stuSub"></p>
+    <div class="alert alert-warning xs">Phân tích này dùng kết quả trên <b>tập test</b>, làm <b>sau</b> khi đã chốt mô hình — không dùng để chọn
+      mô hình hay tham số. R@10 của R-GCN là trung bình 5 seed; trang Tổng quan phục vụ seed 42 nên top-5 ở đó có thể khác.</div>
+
+    <div class="card-x mb-4">
+      <div class="card-title-x">Recall@10 theo độ dài lịch sử</div>
+      <p class="card-sub">Trung bình theo sinh viên trong từng nhóm. R-GCN yếu dần khi lịch sử dài; Course-order ổn định hơn.</p>
+      <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary)"></span>R-GCN</span>
+        <span><span class="sw" style="background:var(--p2)"></span>Course-order</span></div>
+      <div class="bars pair" id="grpBars"></div>
+    </div>
+
+    <div class="card-x mb-4">
+      <div class="controls">
+        <input id="stuSearch" placeholder="Tìm mã sinh viên…" autocomplete="off" aria-label="Tìm mã sinh viên">
+        <select id="stuFilter" aria-label="Lọc">
+          <option value="all">Tất cả</option>
+          <option value="h1">Lịch sử 1–5 video</option><option value="h2">Lịch sử 6–10</option>
+          <option value="h3">Lịch sử 11–20</option><option value="h4">Lịch sử &gt; 20</option>
+          <option value="win">R-GCN hơn Course-order</option><option value="lose">Course-order hơn R-GCN</option>
+          <option value="new">Đáp án có video chưa ai xem</option><option value="demo">Sinh viên demo</option>
+        </select>
+        <select id="stuSort" aria-label="Sắp xếp">
+          <option value="diff_desc">Chênh (R-GCN − CO) giảm dần</option><option value="diff_asc">Chênh tăng dần</option>
+          <option value="rgcn_desc">R@10 R-GCN giảm dần</option><option value="hist_desc">Lịch sử dài nhất</option>
+          <option value="id">Mã sinh viên</option>
+        </select>
+      </div>
+      <div class="xs mb-2" id="stuCount" style="color:var(--heading)"></div>
+      <div class="table-wrap"><table class="tbl" id="stuTable"></table></div>
+      <div class="pager"><button type="button" id="prevPage">‹ Trước</button><span id="pageInfo"></span>
+        <button type="button" id="nextPage">Sau ›</button></div>
+      <div class="xs muted mt-2">Bấm "Mở" để xem gợi ý của sinh viên đó ở trang Tổng quan. Tên video chỉ được dịch sẵn cho 20 sinh viên
+        demo; sinh viên khác có thể hiện tên tiếng Trung.</div>
+    </div>
+
+    <p class="muted xs mb-0" id="footer"></p>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+const f4 = (x) => (x === null || x === undefined ? "—" : x.toFixed(4));
+const sgn = (x) => (x > 0 ? "+" : "") + x.toFixed(4);
+const pp = (x) => `${(100 * x).toFixed(1)}%`;               // tỉ lệ → %
+const dpp = (x) => `${x >= 0 ? "+" : ""}${(100 * x).toFixed(1)}`;  // chênh tỉ lệ → điểm %
+const VERDICT = { "R-GCN HƠN": "good", "R-GCN KÉM": "bad" };
+const KIND = { P1_concept: "P1 Concept", P2_same_course: "P2 Cùng khóa", P3_enrolled: "P3 Đăng ký",
+               P4_collaborative: "P4 Cộng tác", "TẤT CẢ": "Tất cả" };
+let D = null, DD = null, DS = null, phase = "test", ctrl = "CHÍNH";
+let page = 0;
+const PAGE = 20;
+const nf = (x) => Number(x).toLocaleString("vi-VN");
+const dmy = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(iso ?? ""); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : iso; };
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
+  return body;
+}
+
+// một hàng biểu đồ thanh: nhãn · thanh (fill + vạch lỗi tùy chọn) · giá trị
+function barRow(box, label, value, max, { color, std, text, extra } = {}) {
+  const track = el("div", "track");
+  const fill = el("div", "fill");
+  fill.style.width = `${Math.max(0, Math.min(1, value / max)) * 100}%`;
+  if (color) fill.style.background = color;
+  track.append(fill);
+  if (std) {
+    const e = el("div", "err");
+    const lo = Math.max(0, value - std), hi = Math.min(max, value + std);
+    e.style.left = `${(lo / max) * 100}%`; e.style.width = `${((hi - lo) / max) * 100}%`;
+    track.append(e);
+  }
+  if (extra) extra(track);
+  box.append(el("div", "lab", label), track, el("div", "val", text ?? f4(value)));
+}
+
+// ---------- Model & RQ ----------
+function renderRQ() {
+  const l1 = (m, ph = "test") => D.l1.find((x) => x.model === m && x.phase === ph);
+  const t = (fam) => D.tests.find((x) => x.family.includes(fam));
+  const ref = l1("R-GCN");
+  const items = [
+    { tag: "RQ1", q: "Thêm concept và khóa học vào đồ thị có giúp không?", other: "R-GCN chỉ student–video (RQ1)",
+      vsLabel: "chỉ sinh viên–video", test: t("RQ1"), yes: "CÓ" },
+    { tag: "RQ2", q: "Xử lý riêng từng loại quan hệ có tốt hơn gộp chung?", other: "GCN homogeneous (RQ2)",
+      vsLabel: "GCN gộp quan hệ", test: t("RQ2"), yes: "CÓ" },
+    { tag: "RQ3", q: "R-GCN có vượt baseline Course-order (gợi ý video kế tiếp trong khóa)?", other: "Course-order",
+      vsLabel: "Course-order", test: t("RQ3"), yes: "CÓ" },
+  ];
+  $("rqCards").replaceChildren(...items.map((it) => {
+    const o = l1(it.other), v = it.test.verdict;
+    const ans = v === "R-GCN HƠN" ? "CÓ" : v === "R-GCN KÉM" ? "KHÔNG" : "CHƯA RÕ";
+    const col = el("div", "col-lg-4");
+    const c = el("div", "card-x rq h-100");
+    const head = el("div", "d-flex justify-content-between align-items-center");
+    head.append(el("span", "rq-tag", it.tag), el("span", `verdict ${ans === "CÓ" ? "good" : ans === "KHÔNG" ? "bad" : "neutral"}`, ans));
+    const vs = el("div", "vs");
+    vs.append(el("span", "num", f4(ref["recall@10"])), el("span", "muted xs", "R-GCN  vs"),
+              el("span", "num", f4(o["recall@10"])), el("span", "muted xs", it.vsLabel));
+    c.append(head, el("h5", "", it.q), vs,
+      el("div", "xs", `Recall@10 trên test. Chênh ghép cặp theo sinh viên: ${sgn(it.test.test_delta)} ${it.test.test_ci}`),
+      el("div", "xs muted mt-1", `Seed R-GCN hơn: ${it.test.val_wins} (val) · ${it.test.test_wins} (test) · p sau Holm: ` +
+                                 `${it.test.val_p_holm} (val) · ${it.test.test_p_holm} (test)`));
+    if (it.tag === "RQ3") {
+      c.append(el("div", "xs mt-2", "Lý do: phần lớn video học tiếp nằm phía trước trong cùng khóa; R-GCN biết video nào cùng khóa " +
+                                    "nhưng không biết sinh viên đang ở vị trí nào trong khóa."));
+    }
+    col.append(c);
+    return col;
+  }));
+}
+
+function renderL1() {
+  const rows = D.l1.filter((x) => x.phase === phase);
+  const max = Math.max(...rows.map((x) => x["recall@10"] + (x["recall@10_std"] ?? 0))) * 1.08;
+  const box = $("l1Bars");
+  box.replaceChildren();
+  for (const r of [...rows].sort((a, b) => b["recall@10"] - a["recall@10"])) {
+    const color = r.model === "R-GCN" ? "var(--primary)" : r.model === "Course-order" ? "var(--p2)" : undefined;
+    barRow(box, r.model, r["recall@10"], max, { color, std: r["recall@10_std"] });
+  }
+  for (const b of $("phaseSeg").children) b.classList.toggle("active", b.dataset.phase === phase);
+
+  // bảng đầy đủ
+  const M = [["recall@5", "R@5"], ["recall@10", "R@10"], ["recall@20", "R@20"], ["ndcg@10", "NDCG@10"], ["hitrate@10", "HitRate@10"]];
+  const thead = el("thead"); const hr = el("tr");
+  hr.append(el("th", "", "Mô hình"), el("th", "", "Số run"), ...M.map(([, h]) => el("th", "", h)));
+  thead.append(hr);
+  const tbody = el("tbody");
+  for (const r of rows) {
+    const tr = el("tr", r.model === "R-GCN" ? "ref" : "");
+    tr.append(el("td", "", r.model), el("td", "", r.n_runs));
+    for (const [m] of M) {
+      const td = el("td", "", f4(r[m]));
+      if (r[m + "_std"] !== null) td.append(el("span", "sd", ` ± ${f4(r[m + "_std"])}`));
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  $("l1Table").replaceChildren(thead, tbody);
+  $("l1Phase").textContent = `${phase} · trung bình ± độ lệch chuẩn qua seed`;
+}
+
+function renderAblation() {
+  const ref = D.ablation.find((x) => x.config === D.ablation_ref);
+  const rows = D.ablation.filter((x) => x !== ref).map((x) => ({ ...x, d: x.test_r10 - ref.test_r10 }));
+  const lim = Math.max(...rows.map((x) => Math.abs(x.d))) * 1.15;
+  const box = $("ablBars");
+  box.replaceChildren();
+  for (const r of rows.sort((a, b) => a.d - b.d)) {
+    const test = D.tests.find((t) => r.config.startsWith(t.model.split(" (")[0]));
+    const solid = test && test.verdict !== "không khác biệt vững";
+    // thanh phân kỳ quanh 0: trái = giảm khi bỏ (phần đó có ích), phải = tăng
+    barRow(box, r.config, 0, 1, {
+      text: sgn(r.d),
+      extra: (track) => {
+        track.querySelector(".fill").remove();
+        const z = el("div", "zero"); z.style.left = "50%"; track.append(z);
+        const f = el("div", "fill");
+        const w = (Math.abs(r.d) / lim) * 50;
+        f.style.width = `${w}%`; f.style.left = r.d < 0 ? `${50 - w}%` : "50%";
+        f.style.background = solid ? "var(--primary)" : "var(--bar)";
+        track.append(f);
+      },
+    });
+  }
+  $("ablSub").textContent = `Thay đổi Recall@10 trên test so với R-GCN đầy đủ (${f4(ref.test_r10)}), trung bình 5 seed. ` +
+    "Thanh sang trái = bỏ phần đó làm kết quả giảm.";
+  $("ablNote").textContent = "Thanh đậm = chênh có ý nghĩa vững (sau Holm, cả val lẫn test). Thanh nhạt = trong nhiễu giữa seed.";
+}
+
+function renderTests() {
+  $("testsSub").textContent = `Chênh Recall@10 (R-GCN − mô hình), ghép cặp theo sinh viên, bootstrap 2.000 lần, hiệu chỉnh Holm cho ` +
+    `${D.tests.length} so sánh (α = ${D.alpha}). "Vững" = có ý nghĩa ở cả val lẫn test, cùng dấu.`;
+  const thead = el("thead"); const hr = el("tr");
+  for (const h of ["Nhóm", "R-GCN so với", "Δ val [CI 95%]", "Δ test [CI 95%]", "Seed R-GCN hơn (val · test)", "p Holm (val · test)", "Kết luận"])
+    hr.append(el("th", "", h));
+  thead.append(hr);
+  const tbody = el("tbody");
+  for (const r of D.tests) {
+    const tr = el("tr");
+    const v = el("td"); v.append(el("span", `verdict ${VERDICT[r.verdict] ?? "neutral"}`, r.verdict));
+    const dcell = (d, ci) => { const td = el("td", "", sgn(d)); td.append(el("span", "ci", ci)); return td; };
+    tr.append(el("td", "", r.family), el("td", "", r.model), dcell(r.val_delta, r.val_ci), dcell(r.test_delta, r.test_ci),
+              el("td", "", `${r.val_wins} · ${r.test_wins}`), el("td", "", `${r.val_p_holm} · ${r.test_p_holm}`), v);
+    tbody.append(tr);
+  }
+  $("testsTable").replaceChildren(thead, tbody);
+}
+
+// ---------- Explainability ----------
+function renderExplain() {
+  const E = D.explain;
+  const tiles = [
+    [`${E.n_recs}`, "gợi ý được giải thích thử (100 sinh viên × top-5)"],
+    [pp(E.n_recs_with_path / E.n_recs), `gợi ý có ≥ 1 đường (${E.n_recs_with_path}/${E.n_recs})`],
+    [E.n_paths_tested.toLocaleString("vi-VN"), "đường đã đo fidelity (xóa đường, xem điểm giảm)"],
+    [`${E.demo_paths_wrong} sai`, `trên ${E.demo_paths_checked} đường demo đang hiển thị — vừa kiểm lại khi mở trang`],
+  ];
+  $("exTiles").replaceChildren(...tiles.map(([n, l]) => {
+    const col = el("div", "col-6 col-xl-3");
+    const c = el("div", "card-x tile h-100");
+    c.append(el("div", "num", n), el("div", "lbl", l));
+    col.append(c);
+    return col;
+  }));
+  renderFidelity();
+  renderSeeds();
+
+  const all = E.sanity.find((x) => x.control === "CHÍNH" && x.kind === "TẤT CẢ");
+  const strict = E.sanity.find((x) => x.control === "CHẶT" && x.kind === "TẤT CẢ");
+  const n = E.seeds.length;
+  const okMain = E.seeds.filter((s) => s.main_ci_low > 0).length, okStrict = E.seeds.filter((s) => s.strict_ci_low > 0).length;
+  const partial = okMain >= n - 1 && okStrict >= n - 1 && all.untrained > 0.1;
+  $("exVerdict").textContent = partial ? "partial fidelity" : "xem số liệu";
+  $("exVerdict").className = `verdict ${partial ? "neutral" : "bad"}`;
+  $("exConclusion").replaceChildren(
+    el("li", "", `Đường giải thích có thật: 0 đường sai trên ${E.demo_paths_checked} đường demo (kiểm độc lập trên đồ thị).`),
+    el("li", "", `Xóa đường làm điểm giảm mạnh hơn xóa cạnh ngẫu nhiên ở ${pp(all.trained)} số đường — nhưng model CHƯA train ` +
+                 `cũng đạt ${pp(all.untrained)}, vì cấu trúc đồ thị tự tạo ra phần lớn hiệu ứng.`),
+    el("li", "", `Phần thật sự do model học được: ${dpp(all.diff)} điểm % (đối chứng chính) và ${dpp(strict.diff)} điểm % (chặt); ` +
+                 `khoảng tin cậy dương ở ${okMain}/${n} và ${okStrict}/${n} seed.`),
+    el("li", "", "Vì vậy chỉ được nói: giải thích phản ánh MỘT PHẦN cách model chấm điểm — không được nói \"đây chính là lý do của model\"."),
+  );
+}
+
+function renderFidelity() {
+  const E = D.explain;
+  const rows = E.sanity.filter((x) => x.control === ctrl);
+  const box = $("fidBars");
+  box.replaceChildren();
+  for (const r of rows) {
+    const track = el("div", "d-flex flex-column gap-1");
+    for (const [cls, v] of [["trained", r.trained], ["untrained", r.untrained]]) {
+      const t = el("div", "track");
+      const f = el("div", `fill ${cls}`); f.style.width = `${v * 100}%`;
+      const m = el("div", "mark"); m.style.left = `${(1 - E.faithful_quantile) * 100}%`;
+      t.append(f, m);
+      track.append(t);
+    }
+    box.append(el("div", "lab", `${KIND[r.kind] ?? r.kind} (${r.n_paths})`), track,
+               el("div", "val", `${dpp(r.diff)}`));
+  }
+  for (const b of $("ctrlSeg").children) b.classList.toggle("active", b.dataset.ctrl === ctrl);
+  $("fidSub").textContent = (ctrl === "CHÍNH"
+    ? "Đối chứng chính: xóa ngẫu nhiên cùng số cạnh cùng loại trong vùng đồ thị model dùng. "
+    : "Đối chứng chặt: xóa cạnh cùng loại chạm CHÍNH sinh viên / video đó (khớp vị trí) — khó hơn. ") +
+    `Thanh = % đường "faithful" (điểm giảm hơn ${Math.round(E.faithful_quantile * 100)}% lần xóa ngẫu nhiên). ` +
+    "Số bên phải = chênh đã train − chưa train (điểm %).";
+}
+
+function renderSeeds() {
+  const S = D.explain.seeds;
+  const lo = Math.min(0, ...S.flatMap((s) => [s.main_ci_low, s.strict_ci_low]));
+  const hi = Math.max(...S.flatMap((s) => [s.main_ci_high, s.strict_ci_high])) * 1.05;
+  const pos = (x) => `${((x - lo) / (hi - lo)) * 100}%`;
+  const box = $("seedBars");
+  box.replaceChildren();
+  for (const s of S) {
+    const track = el("div", "track");
+    track.style.background = "transparent";
+    const z = el("div", "zero"); z.style.left = pos(0); track.append(z);
+    for (const [k, color, dy] of [["main", "var(--primary)", -5], ["strict", "var(--p4)", 5]]) {
+      const ci = el("div", "ci"); ci.style.left = pos(s[`${k}_ci_low`]);
+      ci.style.width = `calc(${pos(s[`${k}_ci_high`])} - ${pos(s[`${k}_ci_low`])})`;
+      ci.style.background = color; ci.style.transform = `translateY(${dy}px)`;
+      const d = el("div", "dot"); d.style.left = pos(s[`${k}_diff`]); d.style.background = color;
+      d.style.transform = `translateY(${dy}px)`;
+      track.append(ci, d);
+    }
+    box.append(el("div", "lab", `seed ${s.seed}`), track, el("div", "val", `${dpp(s.main_diff)} · ${dpp(s.strict_diff)}`));
+  }
+  const mean = (k) => S.reduce((a, s) => a + s[k], 0) / S.length;
+  const sd = (k) => { const m = mean(k); return Math.sqrt(S.reduce((a, s) => a + (s[k] - m) ** 2, 0) / (S.length - 1)); };
+  $("seedNote").textContent = `Trung bình qua ${S.length} seed: ${dpp(mean("main_diff"))} ± ${(100 * sd("main_diff")).toFixed(1)} (chính) · ` +
+    `${dpp(mean("strict_diff"))} ± ${(100 * sd("strict_diff")).toFixed(1)} (chặt) điểm %. Mỗi seed: ${D.explain.seed_users} sinh viên × top-5.`;
+}
+
+// ---------- Dữ liệu ----------
+const NODE_VI = { student: "sinh viên", video: "video", concept: "concept", course: "khóa học" };
+function renderData() {
+  const d = DD;
+  for (const [id, nt] of [["nStudent", "student"], ["nVideo", "video"], ["nConcept", "concept"], ["nCourse", "course"]])
+    $(id).textContent = `${nf(d.nodes[nt])} node`;
+  for (const [id, et] of [["eWatched", "watched"], ["eCovers", "covers"], ["eEnrolled", "enrolled_in"], ["eContains", "contains"]])
+    $(id).textContent = `${nf(d.edges[et])} cạnh`;
+
+  const deg = (rel, node) => d.degree.find((x) => x.relation === rel && x.node === node);
+  const tiles = [
+    [`${(100 * d.density).toFixed(2)}%`, "mật độ sinh viên–video (cặp đã xem / mọi cặp có thể)"],
+    [`${deg("watched", "student").median}`, "video mỗi sinh viên (trung vị)"],
+    [`${deg("watched", "video").median}`, "người xem mỗi video (trung vị)"],
+    [`${(100 * deg("covers", "video").zero).toFixed(1)}%`, "video không có concept nào (sau lọc)"],
+  ];
+  $("dataTiles").replaceChildren(...tiles.map(([n, l]) => {
+    const col = el("div", "col-6 col-xl-3"); const c = el("div", "card-x tile h-100");
+    c.append(el("div", "num", n), el("div", "lbl", l)); col.append(c); return col;
+  }));
+
+  const thead = el("thead"); const hr = el("tr");
+  for (const h of ["Quan hệ", "Bậc của", "Trung vị", "Trung bình", "p90", "Lớn nhất", "Bậc 0"]) hr.append(el("th", "", h));
+  thead.append(hr);
+  const tbody = el("tbody");
+  for (const x of d.degree) {
+    const tr = el("tr");
+    const r1 = (v) => (Number.isInteger(v) ? nf(v) : v.toFixed(1));  // p90/trung vị là số thực → làm tròn khi hiển thị
+    tr.append(el("td", "", x.relation), el("td", "", NODE_VI[x.node]), el("td", "", r1(x.median)),
+              el("td", "", x.mean.toFixed(1)), el("td", "", r1(x.p90)), el("td", "", nf(x.max)), el("td", "", `${(100 * x.zero).toFixed(1)}%`));
+    tbody.append(tr);
+  }
+  $("degTable").replaceChildren(thead, tbody);
+
+  const cf = d.concept_filter, total = cf.covers_kept + cf.covers_dropped;
+  $("cfSub").textContent = `Bỏ cạnh tới các concept gắn với hơn ${cf.max_degree} video (từ quá chung, ví dụ "dữ liệu"). ` +
+    `${nf(cf.concepts_isolated)} concept không còn cạnh nào (vẫn giữ node để chỉ số ổn định).`;
+  const box = $("cfBars"); box.replaceChildren();
+  barRow(box, "giữ lại", cf.covers_kept, total, { color: "var(--primary)", text: `${nf(cf.covers_kept)} (${pp(cf.covers_kept / total)})` });
+  barRow(box, "bỏ đi", cf.covers_dropped, total, { color: "var(--bar)", text: `${nf(cf.covers_dropped)} (${pp(cf.covers_dropped / total)})` });
+  for (const v of box.querySelectorAll(".val")) v.style.whiteSpace = "nowrap";
+  box.style.gridTemplateColumns = "70px 1fr 130px";
+
+  // dòng thời gian
+  const s = d.split, e = s.edges, tot = e.train + e.val + e.test;
+  $("splitSub").textContent = `Chia theo mốc thời gian chung cho mọi sinh viên: ${Math.round(100 * s.ratios.train)}% tương tác sớm nhất ` +
+    `để train, ${Math.round(100 * s.ratios.val)}% kế tiếp để chọn mô hình (val), ${Math.round(100 * s.ratios.test)}% muộn nhất để chấm (test). ` +
+    `Trong phần train, ${Math.round(100 * s.message_share)}% cạnh làm đồ thị truyền tin, phần còn lại làm nhãn — không trùng nhau.`;
+  const seg = (w, bg, label, fg) => { const x = el("div", "", label); x.style.width = `${w * 100}%`; x.style.background = bg;
+    if (fg) x.style.color = fg; x.title = label; return x; };
+  $("timeline").replaceChildren(
+    seg(e.train_msg / tot, "var(--primary)", `train · truyền tin ${nf(e.train_msg)}`),
+    seg(e.train_sup / tot, "#6f86d6", `nhãn ${nf(e.train_sup)}`),
+    seg(e.val / tot, "var(--p2)", `val ${nf(e.val)}`, "var(--on-p)"),
+    seg(e.test / tot, "var(--p4)", `test ${nf(e.test)}`, "var(--on-p)"));
+  const mark = (x, text) => { const sp = el("span", "", text); sp.style.left = `${x * 100}%`; return sp; };
+  $("tlDates").replaceChildren(mark(0, `${dmy(s.t_min)}\nđầu dữ liệu`), mark(e.train / tot, `mốc train\n${dmy(s.t_train)}`),
+    mark((e.train + e.val) / tot, `mốc val\n${dmy(s.t_val)}`), mark(1, `${dmy(s.t_max)}\ncuối dữ liệu`));
+  for (const sp of $("tlDates").children) sp.style.whiteSpace = "pre";
+
+  const t2 = el("thead"); const h2 = el("tr");
+  for (const h of ["Giai đoạn", "Cạnh đáp án", "Sinh viên có tương tác", "Được chấm (có lịch sử trước mốc)", "Bị loại (chưa có lịch sử)"])
+    h2.append(el("th", "", h));
+  t2.append(h2);
+  const b2 = el("tbody");
+  for (const ph of ["train", "val", "test"]) {
+    const tr = el("tr");
+    tr.append(el("td", "", ph), el("td", "", ph === "train" ? `${nf(e.train_sup)} nhãn (+ ${nf(e.train_msg)} truyền tin)` : nf(e[ph])),
+              el("td", "", nf(s.users[ph])), el("td", "", ph === "train" ? "—" : nf(s.warm_users[ph])),
+              el("td", "", ph === "train" ? "—" : nf(s.cold_users_excluded[ph])));
+    b2.append(tr);
+  }
+  $("splitTable").replaceChildren(t2, b2);
+
+  const bad = d.checks.reduce((a, c) => a + c.violations, 0);
+  $("leakVerdict").textContent = bad ? `${nf(bad)} vi phạm` : `${d.checks.length}/${d.checks.length} đạt`;
+  $("leakVerdict").className = `verdict ${bad ? "bad" : "good"}`;
+  $("checks").replaceChildren(...d.checks.map((c) => {
+    const row = el("div", "check");
+    row.append(el("span", c.violations ? "ko" : "ok", c.violations ? "!" : "✓"), el("div", "", c.name),
+               el("span", `cnt ${c.violations ? "neg" : "pos"}`, `${nf(c.violations)} vi phạm`));
+    return row;
+  }));
+}
+
+// ---------- Tra cứu sinh viên ----------
+const GROUPS = [["h1", "1–5 video", (r) => r.n_history <= 5], ["h2", "6–10", (r) => r.n_history > 5 && r.n_history <= 10],
+                ["h3", "11–20", (r) => r.n_history > 10 && r.n_history <= 20], ["h4", "> 20", (r) => r.n_history > 20]];
+const FILTER = { all: () => true, win: (r) => r.r10_rgcn > r.r10_co, lose: (r) => r.r10_rgcn < r.r10_co,
+                 new: (r) => r.n_gt_new > 0, demo: (r) => r.demo, ...Object.fromEntries(GROUPS.map(([k, , f]) => [k, f])) };
+const SORT = { diff_desc: (a, b) => (b.r10_rgcn - b.r10_co) - (a.r10_rgcn - a.r10_co),
+               diff_asc: (a, b) => (a.r10_rgcn - a.r10_co) - (b.r10_rgcn - b.r10_co),
+               rgcn_desc: (a, b) => b.r10_rgcn - a.r10_rgcn, hist_desc: (a, b) => b.n_history - a.n_history,
+               id: (a, b) => a.student_id.localeCompare(b.student_id) };
+
+function renderStudents() {
+  const rows = DS.rows;
+  const win = rows.filter(FILTER.win).length, lose = rows.filter(FILTER.lose).length;
+  $("stuSub").textContent = `${nf(rows.length)} sinh viên được chấm trên test (pool toàn bộ video). R-GCN hơn Course-order ở ` +
+    `${nf(win)} người, kém ở ${nf(lose)}, bằng nhau ở ${nf(rows.length - win - lose)} (thường cả hai cùng 0).`;
+  const box = $("grpBars"); box.replaceChildren();
+  const mean = (xs, k) => (xs.length ? xs.reduce((a, r) => a + r[k], 0) / xs.length : 0);
+  const stats = GROUPS.map(([, name, f]) => { const g = rows.filter(f); return { name, n: g.length, a: mean(g, "r10_rgcn"), b: mean(g, "r10_co") }; });
+  const max = Math.max(...stats.flatMap((x) => [x.a, x.b])) * 1.1;
+  for (const x of stats) {
+    const track = el("div", "d-flex flex-column gap-1");
+    for (const [v, c] of [[x.a, "var(--primary)"], [x.b, "var(--p2)"]]) {
+      const t = el("div", "track"); const f = el("div", "fill"); f.style.width = `${(v / max) * 100}%`; f.style.background = c;
+      t.append(f); track.append(t);
+    }
+    box.append(el("div", "lab", `${x.name} (${nf(x.n)} SV)`), track, el("div", "val", `${x.a.toFixed(3)} · ${x.b.toFixed(3)}`));
+  }
+  renderStudentTable();
+}
+
+function renderStudentTable() {
+  const q = $("stuSearch").value.trim().toLowerCase();
+  const rows = DS.rows.filter(FILTER[$("stuFilter").value]).filter((r) => !q || r.student_id.toLowerCase().includes(q))
+    .sort(SORT[$("stuSort").value]);
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  page = Math.min(page, pages - 1);
+  $("stuCount").textContent = `${nf(rows.length)} sinh viên khớp`;
+  const thead = el("thead"); const hr = el("tr");
+  for (const h of ["Mã sinh viên", "Lịch sử (video)", "Đáp án (video)", "Đáp án chưa ai xem", "Có đăng ký",
+                   "R@10 R-GCN", "R@10 Course-order", "Chênh", ""]) hr.append(el("th", "", h));
+  thead.append(hr);
+  const tbody = el("tbody");
+  for (const r of rows.slice(page * PAGE, (page + 1) * PAGE)) {
+    const tr = el("tr");
+    const id = el("td", "", r.student_id);
+    if (r.demo) id.append(el("span", "tag-demo", "demo"));
+    const d = r.r10_rgcn - r.r10_co;
+    const open = el("a", "", "Mở"); open.href = `index.html?student=${encodeURIComponent(r.student_id)}`;
+    const tdOpen = el("td"); tdOpen.append(open);
+    tr.append(id, el("td", "", r.n_history), el("td", "", r.n_gt), el("td", "", r.n_gt_new || "—"), el("td", "", r.enrolled ? "có" : "không"),
+              el("td", "", r.r10_rgcn.toFixed(3)), el("td", "", r.r10_co.toFixed(3)),
+              el("td", d > 0 ? "pos" : d < 0 ? "neg" : "", `${d > 0 ? "+" : ""}${d.toFixed(3)}`), tdOpen);
+    tbody.append(tr);
+  }
+  if (!rows.length) { const tr = el("tr"); const td = el("td", "muted", "Không có sinh viên nào khớp."); td.colSpan = 9; tr.append(td); tbody.append(tr); }
+  $("stuTable").replaceChildren(thead, tbody);
+  $("pageInfo").textContent = `trang ${page + 1}/${pages}`;
+  $("prevPage").disabled = page === 0; $("nextPage").disabled = page >= pages - 1;
+}
+
+function render() {
+  $("modelSub").textContent = `Model phục vụ: ${D.model_run} · ${D.seeds.length} seed {${D.seeds.join(", ")}} · Recall@10 = phần video ` +
+    "sinh viên thật sự xem sau mốc mà top-10 bắt được (xếp hạng trên TOÀN BỘ video).";
+  renderRQ(); renderL1(); renderAblation(); renderTests(); renderExplain(); renderData(); renderStudents();
+  $("footer").textContent = `Nguồn: ${D.sources.join(" · ")} · data/processed/hetero_graph.pt · splits/split.pt — tính bằng src/eval/report.py (summary_table, final_tests) và ` +
+    "src/eval/explain.py (compare_with_sanity, seed_table). Không train lại.";
+}
+
+async function init() {
+  try {
+    [D, DD, DS] = await Promise.all([getJSON("/admin/summary"), getJSON("/admin/data"), getJSON("/admin/students")]);
+    $("loading").classList.add("d-none");
+    $("content").classList.remove("d-none");
+    render();
+    if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+    document.body.dataset.loaded = "admin";  // E2E: trang đã vẽ xong
+  } catch (err) {
+    $("loading").classList.add("d-none");
+    $("error").textContent = `Không lấy được số liệu — ${err.message}. Chạy "make -f tasks.mk api" rồi tải lại trang.`;
+    $("error").classList.remove("d-none");
+  }
+}
+
+// sáng / tối: dùng CHUNG khóa "theme" với index.html
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("themeToggle").checked = dark;
+}
+let saved = null;
+try { saved = localStorage.getItem("theme"); } catch (_) { /* trình duyệt chặn storage */ }
+setTheme(saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+$("themeToggle").addEventListener("change", (e) => {
+  setTheme(e.target.checked);
+  try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
+});
+$("phaseSeg").addEventListener("click", (e) => { if (e.target.dataset.phase) { phase = e.target.dataset.phase; renderL1(); } });
+$("ctrlSeg").addEventListener("click", (e) => { if (e.target.dataset.ctrl) { ctrl = e.target.dataset.ctrl; renderFidelity(); } });
+$("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+$("stuSearch").addEventListener("input", () => { page = 0; renderStudentTable(); });
+$("stuFilter").addEventListener("change", () => { page = 0; renderStudentTable(); });
+$("stuSort").addEventListener("change", () => { page = 0; renderStudentTable(); });
+$("prevPage").addEventListener("click", () => { page -= 1; renderStudentTable(); });
+$("nextPage").addEventListener("click", () => { page += 1; renderStudentTable(); });
+document.querySelectorAll('.sidebar a.nav-item[href^="#"]').forEach((a) => a.addEventListener("click", () => {
+  document.querySelectorAll('.sidebar a.nav-item[href^="#"]').forEach((b) => b.classList.toggle("active", b === a));
+  $("sidebar").classList.remove("open");
+}));
+init();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 <!--
   Demo W07 — giao diện dashboard theo bố cục + bảng màu Mazer (zuramai/mazer, MIT) (2026-11-28):
   sidebar trắng 300px (mục chọn tô #435ebe) · nội dung col-9 (hero, 4 thẻ thống kê, top-5, khóa/chủ đề)
-  · cột phải col-3 (thẻ sinh viên, xem gần đây, donut số đường theo loại). Chỉ tham khảo bố cục/màu,
+  · đồ thị giải thích (Cytoscape.js, vendor/, MIT) · cột phải col-3 (thẻ sinh viên, xem gần đây, donut số đường theo loại). Chỉ tham khảo bố cục/màu,
   KHÔNG chép mã Mazer: CSS tự viết + Bootstrap 5.3.3 (vendor/) + font Nunito (vendor/nunito, OFL) → chạy offline.
   FastAPI phục vụ tại "/" (cùng origin với API → không cần CORS): make -f tasks.mk api → http://127.0.0.1:8000/
   Trang KHÔNG chứa logic gợi ý/dịch: chỉ hiển thị JSON của /students, /recommend, /profile.
@@ -166,6 +166,21 @@
     .hist li .xs { font-weight: 400; }
     .hist li:last-child { border-bottom: 0; }
 
+    /* đồ thị giải thích (Cytoscape.js) */
+    .graph-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .graph-pick button { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: 999px;
+                         padding: 3px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .graph-pick button.active { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .graph-box { height: 460px; position: relative; overflow: hidden;
+                 border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+                 display: grid; place-items: center; color: var(--muted); }
+    .graph-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; color: var(--fg); }
+    .graph-legend .sw { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+    .graph-legend .ln { display: inline-block; width: 18px; height: 4px; margin-right: 6px; vertical-align: 2px; border-radius: 2px; }
+    .to-graph { border: 1px solid var(--border); background: var(--card); color: var(--link); border-radius: .5rem;
+                padding: 3px 10px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
+    .to-graph:hover { background: var(--soft); }
+
     .alert { border-radius: var(--radius); }
     @media (max-width: 1199px) {
       .sidebar { transform: translateX(-100%); }
@@ -178,7 +193,6 @@
       .student-card select { font-size: 13px; padding: 0 4px; }
       .student-card .toggle { font-size: 13px; }
     }
-    @media (max-width: 767px) { .search { width: 100%; margin: 0; } .hide-sm, .confetti { display: none !important; } }
   </style>
 </head>
 <body>
@@ -200,23 +214,26 @@
   <a class="nav-item" href="#recsCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.3 9.2l6.1-.6z"/></svg>
     Gợi ý cho bạn</a>
+  <a class="nav-item" href="#graphCard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 6l4 4M18 6l-4 4M6 18l4-4M18 18l-4-4"/></svg>
+    Đồ thị giải thích</a>
   <a class="nav-item" href="#historyCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
     Lịch sử học</a>
 
   <div class="nav-label">Quản trị</div>
-  <span class="nav-item disabled">
+  <a class="nav-item" href="admin.html#model">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-    Model &amp; RQ <span class="soon">sắp có</span></span>
-  <span class="nav-item disabled">
+    Model &amp; RQ</a>
+  <a class="nav-item" href="admin.html#explain">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.5 8l9 8"/></svg>
-    Explainability <span class="soon">sắp có</span></span>
-  <span class="nav-item disabled">
+    Explainability</a>
+  <a class="nav-item" href="admin.html#data">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
-    Dữ liệu <span class="soon">sắp có</span></span>
-  <span class="nav-item disabled">
+    Dữ liệu</a>
+  <a class="nav-item" href="admin.html#students">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
-    Tra cứu sinh viên <span class="soon">sắp có</span></span>
+    Tra cứu sinh viên</a>
 
   <div class="side-box mt-4">
     <h6>Research prototype</h6>
@@ -261,7 +278,7 @@
           <a class="btn-primary-x" href="#recsCard">Xem gợi ý</a>
         </div>
         <!-- minh họa tự vẽ: chồng sách + mũ tốt nghiệp, tô theo bảng màu -->
-        <svg class="hide-sm" width="180" height="140" viewBox="0 0 170 140" aria-hidden="true">
+        <svg width="180" height="140" viewBox="0 0 170 140" aria-hidden="true">
           <rect x="20" y="96" width="130" height="18" rx="4" fill="#435ebe"/>
           <rect x="28" y="80" width="114" height="16" rx="4" fill="#57caeb"/>
           <rect x="36" y="64" width="98" height="16" rx="4" fill="#9694ff"/>
@@ -291,6 +308,30 @@
           <div><h6>Concept đã gặp</h6><div class="num" id="nConcepts">—</div></div>
         </div></div>
       </div>
+
+      <!-- đồ thị giải thích -->
+      <section class="card-x mb-4" id="graphCard">
+        <div class="card-title-x">Đồ thị giải thích <span class="muted xs fw-normal">đường có thật trong lịch sử của bạn</span></div>
+        <div class="graph-pick" id="graphPick"></div>
+        <div class="graph-box" id="graph" role="img" aria-label="Đồ thị các đường nối lịch sử học với video gợi ý">Đang tải…</div>
+        <div class="graph-legend">
+          <span><span class="sw" style="background:var(--primary);border-radius:50%"></span>Bạn</span>
+          <span><span class="sw" style="background:#ffc107;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)"></span>Video gợi ý</span>
+          <span><span class="sw" style="background:var(--soft);border:2px solid var(--primary);border-radius:3px"></span>Video đã xem</span>
+          <span><span class="sw" style="background:var(--p1);border-radius:50%"></span>Concept</span>
+          <span><span class="sw" style="background:var(--p2);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)"></span>Khóa học</span>
+          <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>Sinh viên khác</span>
+        </div>
+        <div class="graph-legend">
+          <span><span class="ln" style="background:var(--p1)"></span>P1 Concept</span>
+          <span><span class="ln" style="background:var(--p2)"></span>P2 Cùng khóa</span>
+          <span><span class="ln" style="background:var(--p3)"></span>P3 Đăng ký</span>
+          <span><span class="ln" style="background:var(--p4)"></span>P4 Cộng tác</span>
+        </div>
+        <div class="xs mt-2" id="graphInfo" style="color:var(--heading)">Bấm vào một node để xem tên đầy đủ.</div>
+        <div class="xs muted mt-1">Mỗi gợi ý vẽ tối đa 1 đường mỗi loại (chọn ngẫu nhiên, giống thẻ gợi ý bên dưới).
+          Đường cho biết gợi ý <b>nối</b> với lịch sử ra sao; mức ảnh hưởng thật lên model chỉ đo được một phần (W06).</div>
+      </section>
 
       <!-- top-5 -->
       <section class="card-x mb-4" id="recsCard">
@@ -355,6 +396,7 @@
     Không đo mức hiểu: dữ liệu không có kết quả đúng/sai.</p>
 </div>
 
+<script src="vendor/cytoscape.min.js"></script>
 <script>
 "use strict";
 const KIND = { P1_concept: "Concept", P2_same_course: "Cùng khóa", P3_enrolled: "Đăng ký",
@@ -503,6 +545,13 @@ function renderRecs(rec) {
     col.append(named(r, "title", "div", "title"),
                el("div", "xs muted", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
     head.append(col);
+    const go = el("button", "to-graph", "Xem trên đồ thị");
+    go.type = "button";
+    go.addEventListener("click", () => {
+      selectGraph(r.rank);
+      $("graphCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    head.append(go);
     card.append(head);
 
     const why = el("ul", "why");
@@ -525,6 +574,135 @@ function renderRecs(rec) {
   }
 }
 
+// ---------- đồ thị giải thích (Cytoscape.js — nhãn vẽ trên canvas, không chèn HTML) ----------
+const NODE_VI = { me: "Bạn", rec: "Video gợi ý", video: "Video đã xem", concept: "Concept", course: "Khóa học",
+                  student: "Sinh viên khác (mã ẩn danh của dữ liệu)" };
+const PREFIX = { video: "v", concept: "c", course: "k", student: "s" };
+const short = (x, n = 26) => (x && x.length > n ? `${x.slice(0, n - 1)}…` : x ?? "");
+let cy = null;
+let graphSel = 1;  // 0 = tất cả, k = gợi ý hạng k (mặc định #1: một đường, đọc được ngay)
+
+// cạnh của một đường, theo đúng các bước trong src/eval/explain.py (PathFinder)
+function pathEdges(kind, me, rid, id) {
+  if (kind === "P1_concept") return [[me, id.video, "đã xem"], [id.video, id.concept, "có concept"], [rid, id.concept, "có concept"]];
+  if (kind === "P2_same_course") return [[me, id.video, "đã xem"], [id.course, id.video, "chứa"], [id.course, rid, "chứa"]];
+  if (kind === "P3_enrolled") return [[me, id.course, "đã đăng ký"], [id.course, rid, "chứa"]];
+  return [[me, id.video, "đã xem"], [id.student, id.video, "đã xem"], [id.student, rid, "đã xem"]];
+}
+
+function graphElements(rec) {
+  const nodes = new Map(), edges = new Map();
+  const node = (id, data) => {
+    if (!nodes.has(id)) nodes.set(id, { data: { id, recs: [], ...data } });
+    return nodes.get(id).data;
+  };
+  const me = node("me", { type: "me", label: "Bạn", full: rec.student_id, zh: "" });
+  for (const r of rec.recommendations) {
+    const rid = `r${r.video_idx}`;
+    node(rid, { type: "rec", label: `#${r.rank} ${short(r.title)}`, full: r.title, zh: r.title_zh }).recs.push(r.rank);
+    me.recs.push(r.rank);
+    for (const e of r.explanations) {
+      const id = {};
+      for (const x of e.via_nodes) {
+        id[x.type] = PREFIX[x.type] + x.idx;
+        node(id[x.type], { type: x.type, label: x.type === "student" ? "SV khác" : short(x.name),
+                           full: x.name, zh: x.name_zh }).recs.push(r.rank);
+      }
+      for (const [a, b, verb] of pathEdges(e.kind, "me", rid, id)) {
+        const key = `${a}|${b}|${e.kind}`;
+        if (!edges.has(key)) edges.set(key, { data: { id: key, source: a, target: b, kind: e.kind, verb, recs: [] } });
+        edges.get(key).data.recs.push(r.rank);
+      }
+    }
+  }
+  // vòng tròn: Bạn ở tâm · node nối thẳng với Bạn · node cách 2 bước · video gợi ý ở vòng ngoài
+  const near = new Set([...edges.values()].filter((x) => x.data.source === "me").map((x) => x.data.target));
+  for (const { data } of nodes.values()) {
+    data.ring = data.type === "me" ? 4 : data.type === "rec" ? 1 : near.has(data.id) ? 3 : 2;
+  }
+  return [...nodes.values(), ...edges.values()];
+}
+
+function graphStyle() {
+  const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const c = { p1: v("--p1"), p2: v("--p2"), p3: v("--p3"), p4: v("--p4"), primary: v("--primary"), soft: v("--soft"),
+              heading: v("--heading"), card: v("--card"), border: v("--border") };
+  return [
+    { selector: "node", style: { label: "data(label)", "font-family": "Nunito, system-ui, sans-serif", "font-size": 11,
+        "font-weight": 600, color: c.heading, "text-valign": "bottom", "text-margin-y": 4, "text-wrap": "wrap",
+        "text-max-width": 120, "text-background-color": c.card, "text-background-opacity": 0.85,
+        "text-background-padding": 2, "text-background-shape": "roundrectangle", "min-zoomed-font-size": 7,
+        width: 20, height: 20, "border-width": 2, "background-color": c.soft, "border-color": c.border } },
+    { selector: "node[type='me']", style: { width: 42, height: 42, "background-color": c.primary, "border-color": c.primary,
+        "font-size": 13, "font-weight": 800 } },
+    { selector: "node[type='rec']", style: { shape: "star", width: 32, height: 32, "background-color": "#ffc107",
+        "border-color": c.primary, "font-weight": 800 } },
+    { selector: "node[type='video']", style: { shape: "round-rectangle", "border-color": c.primary } },
+    { selector: "node[type='concept']", style: { "background-color": c.p1, "border-color": c.p1 } },
+    { selector: "node[type='course']", style: { shape: "hexagon", width: 26, height: 26, "background-color": c.p2, "border-color": c.p2 } },
+    { selector: "node[type='student']", style: { width: 15, height: 15, "background-color": c.p4, "border-color": c.p4 } },
+    { selector: "edge", style: { width: 2.5, "curve-style": "bezier", opacity: 0.85 } },
+    { selector: "edge[kind='P1_concept']", style: { "line-color": c.p1 } },
+    { selector: "edge[kind='P2_same_course']", style: { "line-color": c.p2 } },
+    { selector: "edge[kind='P3_enrolled']", style: { "line-color": c.p3 } },
+    { selector: "edge[kind='P4_collaborative']", style: { "line-color": c.p4 } },
+    { selector: "node:selected", style: { "border-width": 4, "border-color": c.heading } },
+    { selector: ".faded", style: { opacity: 0.1, "text-opacity": 0 } },
+    { selector: ".quiet", style: { "text-opacity": 0 } },  // chế độ "Tất cả": chỉ nhãn Bạn + video gợi ý
+  ];
+}
+
+function selectGraph(k, remember = true) {  // remember=false: tự chọn thay người dùng, không ghi nhớ
+  if (remember) graphSel = k;
+  for (const b of $("graphPick").children) b.classList.toggle("active", Number(b.dataset.rank) === k);
+  if (!cy) return;
+  cy.elements().forEach((x) => { x.toggleClass("faded", k !== 0 && !x.data("recs").includes(k)); });
+  cy.nodes().forEach((x) => { x.toggleClass("quiet", k === 0 && !["me", "rec"].includes(x.data("type"))); });
+  const shown = k ? cy.elements().not(".faded") : cy.elements();
+  cy.fit(shown, 30);
+  if (cy.zoom() > 1.3) { cy.zoom(1.3); cy.center(shown); }  // ít node (vd không có đường) → không phóng quá to
+}
+
+function renderGraph(rec) {
+  const box = $("graph");
+  if (cy) { cy.destroy(); cy = null; }
+  if (typeof cytoscape !== "function") {
+    box.textContent = "Không tải được thư viện vẽ đồ thị (vendor/cytoscape.min.js).";
+    return;
+  }
+  box.textContent = "";
+  const picks = [0, ...rec.recommendations.map((r) => r.rank)].map((k) => {
+    const b = el("button", "", k ? `#${k}` : "Tất cả");
+    b.type = "button"; b.dataset.rank = k;
+    b.addEventListener("click", () => selectGraph(k));
+    return b;
+  });
+  $("graphPick").replaceChildren(...picks);
+  cy = cytoscape({
+    container: box, elements: graphElements(rec), style: graphStyle(),
+    layout: { name: "concentric", concentric: (n) => n.data("ring"), levelWidth: () => 1, minNodeSpacing: 34,
+              spacingFactor: 1.15, padding: 24, animate: false },
+    minZoom: 0.3, maxZoom: 2.5, wheelSensitivity: 0.2,
+  });
+  cy.on("tap", "node", (ev) => {
+    const d = ev.target.data();
+    const zh = $("showZh").checked && d.zh && d.zh !== d.full ? ` — ${d.zh}` : "";
+    $("graphInfo").textContent = `${NODE_VI[d.type]}: ${d.full}${zh}`;
+    if (d.type === "rec") selectGraph(d.recs[0]);
+  });
+  cy.on("tap", "edge", (ev) => {
+    const d = ev.target.data();
+    const name = (id) => cy.getElementById(id).data("full");
+    $("graphInfo").textContent = `${KIND[d.kind]}: ${name(d.source)} —${d.verb}→ ${name(d.target)}`;
+  });
+  const none = rec.recommendations.every((r) => !r.explanations.length);
+  $("graphInfo").textContent = none ? "Không gợi ý nào có đường ≤ 3 bước trong lịch sử — chỉ vẽ được Bạn và các video gợi ý."
+                                    : "Bấm vào một node hoặc cạnh để xem chi tiết.";
+  const ok = !none && rec.recommendations.some((r) => r.rank === graphSel);
+  selectGraph(ok ? graphSel : 0, false);
+  if (graphSel === 0 && !none) $("graphInfo").textContent += " Chế độ Tất cả ẩn tên node trung gian — chọn #1…#5 để xem.";
+}
+
 function renderHistory(p) {
   $("history").replaceChildren(...(p.history.length ? p.history.slice(0, 10).map((h) => {
     const li = named(h, "title", "li", "");
@@ -537,7 +715,7 @@ function render() {
   if (!last) return;
   const { rec, prof } = last;
   renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
-  renderStats(rec, prof); renderRecs(rec); renderHistory(prof);
+  renderStats(rec, prof); renderRecs(rec); renderGraph(rec); renderHistory(prof);
 }
 
 async function load(sid) {
@@ -591,6 +769,7 @@ async function init() {
 function setTheme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   $("themeToggle").checked = dark;
+  if (cy) cy.style(graphStyle());  // màu đồ thị lấy từ biến CSS → vẽ lại khi đổi sáng/tối
 }
 let saved = null;
 try { saved = localStorage.getItem("theme"); } catch (_) { /* trình duyệt chặn storage */ }

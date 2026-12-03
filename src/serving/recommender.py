@@ -80,15 +80,31 @@ class ServingRecommender:
         return top.tolist(), score[0, top].tolist()
 
     # ---------- giải thích ----------
-    def explanations(self, s: int, v: int) -> list[dict]:
+    def node_labels(self, via) -> list[dict]:
+        """Node trung gian của một đường kèm tên (để frontend vẽ đồ thị). Student khác: mã ẩn danh của dữ liệu."""
+        out = []
+        for t, i in via:
+            if t == "student":
+                out.append({"type": t, "idx": int(i), "name": self.student_ids[i], "name_zh": self.student_ids[i]})
+            else:
+                out.append({"type": t, "idx": int(i), "name": self.names[t][i], "name_zh": self.names_zh[t][i]})
+        return out
+
+    def shown_paths(self, s: int, v: int) -> tuple[dict, dict]:
+        """(mọi đường theo loại, đường ĐƯỢC HIỂN THỊ) — chọn ngẫu nhiên xác định theo (student, video).
+        Một nguồn duy nhất cho /recommend và phần kiểm correctness của trang Quản trị."""
         paths = self.finder.find_paths(s, v, PATH_TYPES)
-        chosen = sample_paths(paths, int(self.cfg["paths_per_type"]), seed=s * 1_000_003 + v)
+        return paths, sample_paths(paths, int(self.cfg["paths_per_type"]), seed=s * 1_000_003 + v)
+
+    def explanations(self, s: int, v: int) -> list[dict]:
+        paths, chosen = self.shown_paths(s, v)
         out = []
         for kind in PATH_TYPES:
             for p in chosen[kind]:
                 assert verify_path(self.graph, p), "đường giải thích không có thật trong graph lịch sử"
                 out.append({"kind": kind, "text": describe(p, self.names), "text_zh": describe(p, self.names_zh),
-                            "via": dict(p.via), "n_paths_of_kind": len(paths[kind]),
+                            "via": dict(p.via), "via_nodes": self.node_labels(p.via),
+                            "n_paths_of_kind": len(paths[kind]),
                             "fidelity": "chưa đo (W06: partial fidelity — xem docs/methodology.md)"})
         return out
 

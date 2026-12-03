@@ -203,6 +203,11 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Việc tiếp theo:** quyết định L3 (lai Course-order + R-GCN chỉ +1,3 điểm % mức cạnh) hay sang W10 (báo cáo).
 - **Giao diện (2026-11-29):** `frontend/index.html` — dashboard theo bố cục + màu Mazer, font Nunito ở
   `frontend/vendor/nunito/` (OFL); chỉ có trang Tổng quan của sinh viên, mục Quản trị còn "sắp có".
+  Thẻ **Đồ thị giải thích** (Cytoscape.js 3.34.4, `frontend/vendor/cytoscape.min.js`, MIT) vẽ đường P1–P4 của top-5 từ
+  `via_nodes` (API thêm tên node trung gian). **Trang Quản trị** `frontend/admin.html` (Model & RQ + Explainability) đọc
+  `GET /admin/summary` — tính lại từ artifacts bằng chính hàm của report.py / explain.py. Thêm mục **Dữ liệu**
+  (`/admin/data`: thống kê đồ thị + 5 kiểm tra leakage chạy lại trên split.pt) và **Tra cứu sinh viên** (`/admin/students`:
+  R@10 từng sinh viên test). Không còn mục "sắp có". Tests **86 pass**.
 
 ## 9. Tài liệu nền sâu hơn
 

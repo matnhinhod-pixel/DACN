@@ -58,6 +58,21 @@ def test_serving_never_recommends_watched_and_paths_are_real(rec):
 
 
 @needs_model
+def test_explanation_nodes_match_path_and_history(rec):
+    """via_nodes (cho đồ thị trên web) = đúng node của đường; video trung gian nằm trong lịch sử của chính sinh viên."""
+    w = rec.graph["student", "watched", "video"].edge_index
+    for u in torch_users(rec, 5).tolist():
+        seen = set(w[1][w[0] == u].tolist())
+        for r in rec.top_k(rec.student_ids[u], 5)["recommendations"]:
+            for e in r["explanations"]:
+                assert {n["type"]: n["idx"] for n in e["via_nodes"]} == e["via"]
+                for n in e["via_nodes"]:
+                    assert n["name"] and n["name_zh"]
+                if "video" in e["via"]:
+                    assert e["via"]["video"] in seen
+
+
+@needs_model
 def test_serving_rejects_unknown_student_and_bad_k(rec):
     from src.serving.recommender import UnknownStudent
 
@@ -229,12 +244,54 @@ def test_frontend_served_at_root_without_shadowing_api():
     assert client.get("/khong-ton-tai").status_code == 404
 
 
-def test_frontend_never_injects_api_text_as_html():
+@pytest.mark.parametrize("page", ["index.html", "admin.html"])
+def test_frontend_never_injects_api_text_as_html(page):
     """Dữ liệu API chèn bằng textContent → tên video/concept lạ không thành HTML/script."""
-    html = (ROOT / "frontend/index.html").read_text(encoding="utf-8")
+    html = (ROOT / "frontend" / page).read_text(encoding="utf-8")
     js = html.split("<script>", 1)[1].split("</script>", 1)[0]  # chỉ CODE (chú thích HTML được nhắc tên API)
     assert "textContent" in js
     assert "innerHTML" not in js and "insertAdjacentHTML" not in js and "document.write" not in js
+
+
+@needs_model
+def test_admin_summary_is_recomputed_from_artifacts():
+    """Trang Quản trị: số = CHÍNH hàm báo cáo (report.summary_table) trên artifacts; đường demo đều có thật."""
+    import json as _json
+
+    from src.eval import report as R
+    from src.serving.api import admin_summary
+
+    d = admin_summary()
+    seeds = d["seeds"]
+    ref = next(x for x in d["l1"] if x["model"] == R.REFERENCE and x["phase"] == "test")
+    v = [_json.loads((p / "metrics.json").read_text())["results"]["test"]["global"]["recall@10"]
+         for p in R.run_dirs(R.RUNS[R.REFERENCE], seeds)]
+    assert abs(ref["recall@10"] - sum(v) / len(v)) < 1e-12
+    assert len(d["tests"]) == len(R.COMPARISONS)
+    assert {x["config"] for x in d["ablation"]} >= {R.ABL_REF, *R.LOO}
+    e = d["explain"]
+    assert e["demo_paths_checked"] > 0 and e["demo_paths_wrong"] == 0
+    assert len(e["seeds"]) == len(seeds) and 0 < e["n_recs_with_path"] <= e["n_recs"]
+    assert client.get("/admin.html").status_code == 200
+
+
+@needs_model
+def test_admin_data_and_students_match_split():
+    """Dữ liệu: kiểm tra leakage trên split.pt đều 0 vi phạm, số node = id_maps. Tra cứu: đúng tập warm user test."""
+    import json as _json
+
+    import torch
+
+    from src.serving.api import admin_data, admin_students
+
+    d = admin_data()
+    ids = _json.loads((ROOT / "data/processed/id_maps.json").read_text(encoding="utf-8"))
+    assert d["nodes"] == {k: len(v) for k, v in ids.items()}
+    assert len(d["checks"]) >= 5 and all(c["violations"] == 0 for c in d["checks"])
+    sp = torch.load(ROOT / "data/processed/splits/split.pt", weights_only=False)
+    rows = admin_students()["rows"]
+    assert {r["student_id"] for r in rows} == {ids["student"][i] for i in sp["warm"]["test"].tolist()}
+    assert all(0 <= r["r10_rgcn"] <= 1 and 0 <= r["r10_co"] <= 1 for r in rows)
 
 
 # ---------- E2E (W07, 2026-11-26): split.pt → model → API (uvicorn thật) → UI (Chromium headless) ----------
