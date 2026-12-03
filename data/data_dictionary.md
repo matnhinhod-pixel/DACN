@@ -99,6 +99,9 @@ So sánh phạm vi trên file đầy đủ (user ≥5, split 70/15/15 theo thờ
 | User test warm | 1.358 (51,7%) | **487 (33,5%)** | 385 (9,3%) |
 | Video test đã có trong train | 100% | **86,1%** | 3,0% |
 
+> Ghi chú 2026-12-03: bảng trên là **ước tính W02** để chọn cửa sổ, "warm" = có lịch sử trong train. Split thật
+> (W03) cho test dùng lịch sử train + val → **841/1.455 user test warm (57,8%)**; chỉ tính lịch sử train: 459 (31,5%).
+
 Xuân: tháng nào cũng đúng 114 video CS (vài khóa C++, CSDL, Linux…); video thu ~3.300/tháng.
 **Bài học:** mẫu 100 MB không lộ ra điều này ("100% video test có trong train" là do danh mục
 chỉ có 114 video, không phải dấu hiệu tốt).

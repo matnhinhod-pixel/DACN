@@ -15,7 +15,7 @@ không, và cung cấp giải thích kiểm chứng được. KHÔNG phải sả
   temporal 70/15/15 trong cửa sổ này. (Đổi từ xuân ngày 2026-11-08: xuân chỉ có 114 video CS.)
 - **Quy mô (ETL thật):** 4.845 student · 4.098 video · 63.212 cạnh watched.
 - **Đánh giá:** full ranking, temporal split, Recall@5/10/20, NDCG, HitRate;
-  **5 seeds**, mean±std + bootstrap CI (chỉ ~487 warm user test). **Chỉ chấm warm users** (user test có lịch sử trong train);
+  **5 seeds**, mean±std + bootstrap CI (841 warm user test, 689 val). **Chỉ chấm warm users** (có lịch sử TRƯỚC mốc của giai đoạn; test: train + val);
   báo cáo riêng số user cold-start bị loại.
 
 ## Graph Vòng 1 (chốt W02, 2026-11-07)
@@ -163,7 +163,7 @@ Nạp model.pt 5 seed, chấm lại test (Recall@10 tính lại khớp metrics.j
 | phía sau / trùng (≤0) | 6,2% | **0,00** | **0,11** | **0,13** |
 | khác khóa | 22,6% | 0,00 | 0,01 | 0,01 |
 
-- 77% GT nằm CÙNG KHÓA và PHÍA TRƯỚC video gần nhất → sinh viên học theo thứ tự khóa; top-10 của Course-order
+- 71,3% GT nằm CÙNG KHÓA và PHÍA TRƯỚC video gần nhất (77,4% cùng khóa, gồm cả phía sau) → sinh viên học theo thứ tự khóa; top-10 của Course-order
   = "10 video kế tiếp" → gần như trúng trọn GT trong +1..+10. Đây là cấu trúc bài toán, không phải lỗi của GNN.
 - R-GCN chỉ trúng ~20% GT kề bên dù có cạnh course: nó biết video nào CÙNG KHÓA nhưng không biết user ĐANG Ở ĐÂU
   trong khóa (student = trung bình lịch sử; next_in_course + recent_k đã thử, không bù được).
@@ -195,7 +195,7 @@ không phải từ heterogeneity.
 - **RQ1 — CÓ.** Concept + course tăng R@10 từ 0,039 lên 0,070 (5/5 seed, val + test). Cơ chế: video mới được xếp cao hơn
   rõ (median 384 vs 2.878) và GT đã có người xem cũng trúng nhiều hơn.
 - **RQ2 — CÓ.** Tách quan hệ: 0,070 vs 0,032 (5/5 seed, val + test); gộp chung còn kém graph chỉ S–V.
-- **RQ3 — KHÔNG.** R-GCN thua Course-order ở mọi nhóm (0,070 vs 0,199). Lý do: 77% video học tiếp theo nằm phía trước
+- **RQ3 — KHÔNG.** R-GCN thua Course-order ở mọi nhóm (0,070 vs 0,199). Lý do: 71,3% video học tiếp theo nằm phía trước
   trong cùng khóa — tín hiệu "vị trí hiện tại trong khóa" mà Course-order dùng trực tiếp, còn R-GCN (student = trung
   bình lịch sử) không biểu diễn được. R-GCN chỉ hơn ở GT "quay lại" (0,11 vs 0) và xếp video mới tốt hơn GNN khác.
 
@@ -463,6 +463,81 @@ TB qua seed, paired bootstrap theo user (2.000 lần), p hai phía, **hiệu ch�
   là "xu hướng có ích, chưa vững", không phải "vô ích".
 - **Kiểm thống nhất số liệu: 18/18 con số chính trong docs khớp artifacts** (bảng L1, paired, ablation) — không lỗi chép tay.
 
+## Kiểm tra bổ sung (2026-12-03): thiết kế CHỐT TRƯỚC khi có số
+
+Ba việc vá điểm yếu phương pháp tìm thấy khi rà soát. **Không đổi model chính, không đổi bảng L1.** Chung cho cả ba:
+split, pool global, khung đánh giá, cấu hình chốt, 5 seed {42, 1, 2, 3, 4}, CPU 1 luồng xác định. Tiêu chí "khác biệt
+vững" giống W09: hiệu R@10 theo user, paired bootstrap 2.000 lần, CI 95% không chứa 0 ở **≥ 4/5 seed, trên CẢ val lẫn
+test**. Không đạt → "không thấy khác biệt ổn định".
+
+**A. Sinh viên mới (cold user) — không train lại, chỉ chấm.** 614/1.455 user test (5.532 cạnh đáp án) không có lượt xem
+nào trước mốc t_val nên bị loại khỏi bảng chính; 235 người trong số đó có đăng ký khóa trước mốc (cạnh `enrolled_in`).
+- Chấm các model ĐÃ train (`model.pt`, không đổi gì) trên tập cold của val và test, chia hai nhóm: **có đăng ký** /
+  **không có gì**. Model: R-GCN, R-GCN bỏ `enrolled_in` (W09, cơ chế), LightGCN, Popularity, Course-order, Content-based.
+- Giả thuyết (ghi trước): nhóm có đăng ký — R-GCN hơn Popularity nhờ đường student → khóa → video. Nhóm không có gì —
+  R-GCN trả CÙNG một danh sách cho mọi người (vector student chung), không cá nhân hóa; kỳ vọng ngang Popularity.
+  LightGCN: embedding ID chưa học → gần ngẫu nhiên. Course-order/Content-based: không có lịch sử → rơi về thứ tự phổ biến.
+- Tiêu chí: "R-GCN gợi ý được cho sinh viên mới có đăng ký" ⇔ R-GCN − Popularity đạt tiêu chí chung trên nhóm có đăng ký.
+  Cơ chế: R-GCN − bỏ `enrolled_in` cùng tiêu chí. Nhóm không có gì: chỉ mô tả.
+- Phân tích nhóm làm SAU khi khóa model → mô tả, không đổi kết luận RQ1–RQ3.
+
+**B. RQ2 cân số tham số.** Lớp R-GCN có 73.856 tham số tích chập, GCN đồng nhất 16.512 (embedding bằng nhau, tổng 1,97M
+vs 1,92M) → hội đồng có thể hỏi "R-GCN hơn vì nhiều tham số hơn?". Đối chứng: **R-GCN `num_bases: 1`** — mọi quan hệ
+dùng CHUNG một ma trận V, khác nhau chỉ ở MỘT hệ số a_r (W_r = a_r·V) và ở chỗ lấy trung bình hàng xóm RIÊNG từng quan
+hệ. Tham số tích chập 16.528 ≈ 16.512. Thư mục `rgcn_b1_wd0_s{seed}`, chỉ đổi một biến này.
+- "Lợi thế RQ2 không do số tham số" ⇔ R-GCN(B=1) − GCN đồng nhất đạt tiêu chí chung.
+- Mô tả thêm: R-GCN đầy đủ − R-GCN(B=1) = phần do dung lượng thêm.
+
+**C. Tune LightGCN.** LightGCN đang dùng cấu hình tune cho R-GCN. Ngân sách tương đương R-GCN (lr, + 1 biến kiến trúc,
++ hard negative), đổi TỪNG biến, 3 seed {42, 1, 2}, CHỈ nhìn val:
+1. lr ∈ {0,001; 0,01} (đang 0,005) → `lightgcn_lr001_wd0_s*`, `lightgcn_lr01_wd0_s*`
+2. số lớp ∈ {1; 3} (đang 2), với lr tốt nhất → `lightgcn_L1…`, `lightgcn_L3…`
+3. hard_neg_ratio ∈ {0; 0,5} (đang 0,2) → `lightgcn_hn0…`, `lightgcn_hn05…`
+
+Giá trị mới chỉ được NHẬN nếu thắng mốc val R@10 ở **3/3 seed** (quy tắc đã dùng cho hard negative R-GCN). Nếu cấu hình
+đổi: chạy đủ 5 seed rồi MỚI nhìn test; so lại R-GCN − LightGCN theo tiêu chí chung. Bảng L1 giữ nguyên làm bản gốc,
+ghi kết quả mới cạnh nó. hidden_dim (64) không tune cho model nào.
+
+### Kết quả A — sinh viên mới (2026-12-03) — `python src/eval/analysis.py --cold`
+| R@10, pool global | test · có đăng ký (235) | test · không có gì (379) | val · có đăng ký (397) | val · không có gì (353) |
+|---|---|---|---|---|
+| Popularity (= Course-order = Content-based khi không có lịch sử) | 0,0275 | **0,0260** | 0,0578 | **0,0608** |
+| R-GCN | **0,0409** ± 0,0060 | 0,0086 ± 0,0058 | **0,0694** ± 0,0154 | 0,0148 ± 0,0102 |
+| R-GCN bỏ `enrolled_in` | 0,0176 ± 0,0050 | 0,0174 ± 0,0018 | 0,0404 ± 0,0139 | 0,0494 ± 0,0225 |
+| LightGCN | 0,0094 ± 0,0018 | 0,0059 ± 0,0029 | 0,0099 ± 0,0022 | 0,0152 ± 0,0039 |
+
+- **Có đăng ký:** R-GCN − Popularity +0,013 (test) / +0,012 (val) nhưng CI > 0 chỉ 1/5 · 2/5 seed → **không thấy khác
+  biệt ổn định** (giả thuyết ghi trước KHÔNG đạt). R-GCN − bỏ `enrolled_in` +0,023 (test 4/5, val 3/5) → xu hướng: đường
+  student → khóa → video là thứ giúp, chưa vững. Trong pool khóa đăng ký, Popularity 0,074 > R-GCN 0,059.
+- **Không có gì:** R-GCN trả **một** danh sách cho mọi người (vector student chung) và danh sách này **kém Popularity
+  ~3 lần**. → Hệ thống thật nên dùng Popularity (hoặc phổ biến trong khóa đăng ký) cho sinh viên chưa có lịch sử;
+  demo hiện cảnh báo "gần như không cá nhân hóa" nhưng vẫn dùng R-GCN.
+- Kết luận: tính inductive của R-GCN giúp sinh viên có lịch sử MỚI (W05 E), nhưng **chưa đủ cho sinh viên hoàn toàn mới**.
+
+### Kết quả B — RQ2 cân tham số (2026-12-03) — `python src/eval/report.py --extra`
+| Model | tham số tích chập | test R@10 | val R@10 |
+|---|---|---|---|
+| R-GCN | 73.856 | 0,0698 ± 0,0105 | 0,1038 ± 0,0037 |
+| R-GCN `num_bases: 1` | 16.528 | 0,0589 ± 0,0047 | 0,0886 ± 0,0049 |
+| GCN homogeneous | 16.512 | 0,0324 ± 0,0052 | 0,0530 ± 0,0075 |
+
+- B=1 − homogeneous: +0,027 test (5/5 seed CI > 0), +0,036 val (4/5) → **đạt tiêu chí: lợi thế RQ2 KHÔNG do số tham số**.
+  Cùng dung lượng, chỉ cần tách trung bình hàng xóm theo quan hệ + 1 hệ số/quan hệ đã giữ ~70% khoảng cách.
+- R-GCN đầy đủ − B=1: +0,011 test, +0,015 val, chỉ 2/5 seed → phần dung lượng thêm không có lợi ích vững.
+
+### Kết quả C — tune LightGCN (2026-12-03) — `python src/eval/report.py --extra`
+Mốc (cấu hình chung) val R@10 0,1031 ± 0,0044 (seed 42, 1, 2). Chỉ nhìn val:
+
+| Biến | Giá trị | val R@10 | thắng mốc |
+|---|---|---|---|
+| lr | 0,001 · 0,01 | 0,0952 · 0,1031 | 0/3 · 1/3 |
+| số lớp | 1 · 3 | 0,0986 · 0,0994 | 0/3 · 0/3 |
+| hard_neg_ratio | 0 · 0,5 | 0,0932 · 0,1052 | 0/3 · 2/3 |
+
+- **Không giá trị nào thắng 3/3 → giữ cấu hình, KHÔNG mở test, bảng L1 giữ nguyên.** Kết luận "R-GCN ≈ LightGCN trên
+  val, hơn trên test (không vững sau Holm)" không đổi. Nghi vấn "LightGCN thiệt vì dùng cấu hình tune cho R-GCN" không
+  đứng trong lưới đã thử. Giới hạn: lưới nhỏ (6 giá trị), không tune hidden_dim cho model nào.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là
@@ -470,10 +545,10 @@ TB qua seed, paired bootstrap theo user (2.000 lần), p hai phía, **hiệu ch�
 - **Không có tín hiệu đúng/sai** của sinh viên (bỏ question khỏi Vòng 1).
 - **Một học kỳ** (thu 2020, 3 tháng) → kết luận không tự động tổng quát sang học kỳ khác.
   Học kỳ xuân (danh mục chỉ 114 video) để dành thí nghiệm phụ.
-- **Chỉ warm users** (~487 user test, 33,5%) → số liệu không đại diện cho sinh viên mới;
-  cold-start user nằm ngoài phạm vi đánh giá chính. Tập test nhỏ → độ dao động cao.
-- **Có item cold-start:** ~14% video trong test chưa xuất hiện trong train. Chốt ở W03 có đưa
-  vào candidate pool không (đề xuất: có — chỉ model dùng concept/course gợi ý được).
+- **Chỉ warm users** (841/1.455 user test, 57,8%; 614 user chưa có lịch sử bị loại) → bảng chính không đại diện cho sinh viên mới;
+  chấm riêng ở "Kết quả A": R-GCN không hơn Popularity vững với sinh viên mới, kém rõ khi không có cả đăng ký. Tập test nhỏ → độ dao động cao.
+- **Có item cold-start:** 14,4% cạnh đáp án test (434/2.298 video, 18,9%) là video chưa xuất hiện trong đồ thị train.
+  Đã chốt (2026-11-11): GIỮ trong candidate pool global — chỉ model dùng concept/course gợi ý được.
 - **Ngưỡng user ≥5 video đếm trên cả cửa sổ** (trước split) → dùng nhẹ thông tin giai đoạn
   test để chọn user (dạng leakage tiền xử lý, Ji et al. TOIS). Chọn vì đơn giản và phổ biến;
   cách chặt hơn (chỉ đếm trong train) để dành nếu cần kiểm tra độ nhạy.

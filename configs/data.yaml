@@ -13,8 +13,8 @@ raw_files:
   concept_video:  data/raw/concept-video.txt     # relations/     40M  — concept -> ccid (KHÔNG phải V_xxx)
   concept_course: data/raw/concept-course.txt    # relations/     19M
   prereq_cs:      data/raw/cs.json               # prerequisites/ 90M  — Vòng 2
-  user:           data/raw/user.json             # entities/     770M  — course_order + enroll_time (cạnh enrolled_in). CHƯA TẢI
-  user_video:     data/raw/user-video.json       # relations/    3.2G  — STREAM. Hiện chỉ có user-video.sample.json (100MB đầu)
+  user:           data/raw/user.json             # entities/     770M  — course_order + enroll_time (cạnh enrolled_in)
+  user_video:     data/raw/user-video.json       # relations/    3.2G  — STREAM, không nạp cả file
   # Không dùng ở Vòng 1 (concept-problem chỉ phủ ~20K bài, log nối được concept 0.04%):
   # concept_problem: data/raw/concept-problem.txt  # relations/  1.3M
   # user_problem:    data/raw/user-problem.json    # relations/ 22.5G

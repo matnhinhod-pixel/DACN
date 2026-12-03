@@ -420,8 +420,81 @@ def final_report(seeds: list[int]) -> str:
     return "\n".join(out)
 
 
+def seed_criterion(pat_a: str, pat_b: str, seeds: list[int]) -> dict:
+    """A − B theo user, từng seed, paired bootstrap → đếm seed CI>0 / CI<0 trên val và test (tiêu chí W09)."""
+    row, ok = {}, []
+    for phase in ("val", "test"):
+        pos = neg = 0
+        diffs = []
+        for s in seeds:
+            a = user_r10(pat_a, s, phase)["recall@10"]
+            b = user_r10(pat_b, s, phase)["recall@10"]
+            assert a.index.equals(b.index), "khác tập user — không ghép cặp được"
+            d = (a - b).to_numpy()
+            bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
+            lo, hi = np.percentile(bs, [2.5, 97.5])
+            pos, neg = pos + (lo > 0), neg + (hi < 0)
+            diffs.append(d.mean())
+        row[f"{phase}: chênh TB"] = f"{np.mean(diffs):+.4f}"
+        row[f"{phase}: seed CI>0 · CI<0"] = f"{pos}/{len(seeds)} · {neg}/{len(seeds)}"
+        ok.append((pos, neg))
+    row["kết luận (≥4/5 seed, val + test)"] = ("A HƠN" if all(p >= MIN_SEEDS for p, _ in ok) else
+                                              "A KÉM" if all(n >= MIN_SEEDS for _, n in ok) else
+                                              "không thấy khác biệt ổn định")
+    return row
+
+
+# Kiểm tra bổ sung B, C (docs/methodology.md, thiết kế chốt 2026-12-03)
+B1 = "rgcn_b1_wd0_s{seed}"
+LGC_BASE = "lightgcn_wd0_s{seed}"
+LGC_TUNE_SEEDS = [42, 1, 2]
+
+
+def extra_report(seeds: list[int]) -> str:
+    out = ["# Kiểm tra bổ sung B (RQ2 cân tham số) + C (tune LightGCN) — `python src/eval/report.py --extra`\n"]
+    try:
+        runs = {"R-GCN": RUNS["R-GCN"], "R-GCN num_bases=1": B1, "GCN homogeneous": RUNS["GCN homogeneous (RQ2)"]}
+        rows = []
+        for name, pat in runs.items():
+            res = [json.loads((d / "metrics.json").read_text())["results"] for d in run_dirs(pat, seeds)]
+            row = {"model": name}
+            for phase in ("test", "val"):
+                v = np.array([r[phase]["global"]["recall@10"] for r in res])
+                row[f"{phase} R@10"] = fmt(v.mean(), v.std(ddof=1))
+            rows.append(row)
+        crit = [{"so sánh (A − B)": a + " − " + b, **seed_criterion(runs[a], runs[b], seeds)}
+                for a, b in [("R-GCN num_bases=1", "GCN homogeneous"), ("R-GCN", "R-GCN num_bases=1")]]
+        out += ["## B. RQ2 cân số tham số tích chập (R-GCN 73.856 · num_bases=1 16.528 · homogeneous 16.512)\n",
+                md_table(pd.DataFrame(rows)), "\n", md_table(pd.DataFrame(crit)), "\n"]
+    except FileNotFoundError as e:
+        out.append(f"B: chưa đủ run ({e})\n")
+
+    rows = []
+    for d in sorted(ROOT.glob("artifacts/lightgcn_*_wd0_s42")):
+        tag = d.name.removeprefix("lightgcn_").removesuffix("_wd0_s42")
+        pat = f"lightgcn_{tag}_wd0_s{{seed}}"
+        try:
+            dirs = run_dirs(pat, LGC_TUNE_SEEDS)
+        except FileNotFoundError:
+            continue
+        base = [json.loads((b / "metrics.json").read_text()) for b in run_dirs(LGC_BASE, LGC_TUNE_SEEDS)]
+        new = [json.loads((x / "metrics.json").read_text()) for x in dirs]
+        bv = np.array([m["results"]["val"]["global"]["recall@10"] for m in base])
+        nv = np.array([m["results"]["val"]["global"]["recall@10"] for m in new])
+        rows.append({"biến thể": tag, "ghi đè": "; ".join(new[0]["overrides"]),
+                     "val R@10 (3 seed)": fmt(nv.mean(), nv.std(ddof=1)), "mốc val": fmt(bv.mean(), bv.std(ddof=1)),
+                     "thắng mốc": f"{int((nv > bv).sum())}/3",
+                     "epoch dừng": ",".join(str(len(m.get("train_history", [])) or "?") for m in new)})
+    out += ["## C. Tune LightGCN — CHỈ val, 3 seed; nhận nếu thắng mốc 3/3\n", md_table(pd.DataFrame(rows)) if rows
+            else "(chưa có run)", "\n"]
+    return "\n".join(out)
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    if "--extra" in sys.argv:
+        print(extra_report([int(s) for s in cfg["seeds_for_report"]]))
+        return
     if "--final" in sys.argv:
         seeds = [int(s) for s in cfg["seeds_for_report"]]
         md = final_report(seeds)

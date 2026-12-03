@@ -19,35 +19,23 @@ bằng **Heterogeneous Graph Neural Network (R-GCN)**, có giải thích kiểm 
 - Máy: Dell Vostro 5510, i5-11320H, **8 GB RAM, KHÔNG GPU CUDA** (Intel Iris Xe), Ubuntu.
 - Hệ quả bắt buộc:
   - **ETL phải streaming/chunk** (DuckDB → Parquet). KHÔNG `pd.read_json` cả file thô vào RAM.
-  - **Train GNN đẩy lên Kaggle** (GPU free). Local chỉ chạy baseline/model rất nhỏ để smoke-test.
-  - **PIN version** trong `requirements.txt` phải TRÙNG môi trường Kaggle, nếu không kết quả lệch.
-- Khi đề xuất code: luôn cân nhắc peak RAM. `make etl` đã kẹp `/usr/bin/time -v` để đo.
+  - **Train chạy local trên CPU** (graph nhỏ: R-GCN ~5 s/epoch, ~1 GB RAM). Kế hoạch cũ đẩy lên Kaggle
+    không còn dùng; version trong `requirements.txt` vẫn giữ pin.
+  - Tái lập: `train.deterministic: true` (CPU 1 luồng).
+- Khi đề xuất code: luôn cân nhắc peak RAM. `make -f tasks.mk etl` đã kẹp `/usr/bin/time -v` để đo.
 
 ## 3. Nguyên tắc cốt lõi — CHỐNG VIBE-CODE (đọc kỹ)
 
-Sinh viên **cố tình** để trống các logic quan trọng về phương pháp để tự hiểu và tự viết.
-Các file sau là **STUB có chủ đích** (raise `NotImplementedError` + docstring hướng dẫn).
-**KHÔNG tự điền logic hoàn chỉnh cho chúng trừ khi người dùng yêu cầu rõ ràng.**
-Nếu người dùng nhờ, hãy *giải thích phương pháp trước*, viết cùng họ, không đổ code một lần.
+Ban đầu các file nặng phương pháp là **stub có chủ đích** để sinh viên tự viết. Ngày 2026-11-10 sinh viên
+chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã được hiện thực, không còn stub.
+Điều vẫn giữ nguyên:
+- Với phần nặng phương pháp (split, evaluate, rgcn, explain): **giải thích phương pháp trước**, kèm câu hỏi
+  tự kiểm để sinh viên bảo vệ được.
+- Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
+- **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Stub có chủ đích:
-- `src/graph/split.py` — temporal split + tách message-passing/supervision edges (điểm chống leakage).
-- `src/graph/sampling.py` — negative sampling + candidate pool.
-- `src/eval/evaluate.py` — vòng full-ranking dùng chung cho mọi model.
-- `src/eval/explain.py` — đường giải thích + fidelity (deletion test).
-- `src/models/{course_order,content_based,lightgcn,rgcn}.py` — fit()/score().
-- `src/etl/{filter_cs,build_nodes,build_edges,build_graph}.py` — ETL streaming.
-- `src/train/{trainer,run}.py` — vòng train + entrypoint.
-- `src/serving/{recommender,db}.py` — nạp model + truy vấn.
-
-ĐÃ viết chạy được thật (có thể dựa vào, sửa cẩn thận):
-- `src/eval/metrics.py` — Recall@K, NDCG@K, HitRate@K (pure numpy).
-- `src/models/base.py` — interface `BaseRecommender` (fit/score). Mọi model kế thừa cái này.
-- `src/models/popularity.py` — baseline mẫu, minh họa cách hiện thực interface.
-- `src/graph/schema.py` — hằng số node/edge + `active_schema()`.
-- `tests/test_metrics.py`, `tests/test_split_leakage.py`, `tests/test_evaluate.py`, `tests/test_rgcn.py`,
-  `tests/test_explain.py`, `tests/test_api.py` — **82 pass** (2026-11-26; E2E cần Chromium).
-- Mọi stub ở trên ĐÃ được điền (mức C) trừ `src/serving/` (W07).
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **86 pass** (2026-12-03; E2E cần
+Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
 
@@ -69,10 +57,11 @@ hoặc đổi tên một lần: `mv tasks.mk Makefile` rồi dùng `make <target
 ```bash
 make -f tasks.mk setup      # tạo .venv + torch CPU + requirements
 make -f tasks.mk test       # pytest -v  (leakage BẮT BUỘC pass)
-make -f tasks.mk etl        # lọc CS subset -> Parquet, đo peak RAM   (W02+)
-make -f tasks.mk graph      # build HeteroData + temporal split        (W03)
-make -f tasks.mk baseline   # Popularity + Course-order qua khung eval (W04)
-make -f tasks.mk api        # FastAPI dev tại 127.0.0.1:8000           (W07-08)
+make -f tasks.mk etl        # lọc CS subset -> Parquet, đo peak RAM
+make -f tasks.mk graph      # build HeteroData + temporal split
+make -f tasks.mk baseline   # Popularity + Course-order + Content-based qua khung eval
+make -f tasks.mk report     # bảng L1 từ artifacts (report-final: Holm + kiểm số liệu docs)
+make -f tasks.mk api        # FastAPI + web tại 127.0.0.1:8000
 ```
 
 ## 6. Cấu trúc thư mục
@@ -81,21 +70,22 @@ make -f tasks.mk api        # FastAPI dev tại 127.0.0.1:8000           (W07-08
 configs/      tham số YAML (data, graph, split, model_rgcn)
 src/etl/      lọc dữ liệu + build graph (streaming, an toàn 8GB)
 src/graph/    schema + temporal split (chống leakage) + sampling
-src/models/   base.py (interface) + baselines + rgcn.py
-src/eval/     metrics (DONE) + evaluate + explain
+src/models/   base.py (interface) + baselines + lightgcn.py + rgcn.py
+src/eval/     metrics + evaluate + explain + report + analysis
 src/train/    trainer + run.py (MODEL_REGISTRY, entrypoint)
-src/serving/  api.py (FastAPI) + recommender + db
-tests/        test_metrics, test_split_leakage (BẮT BUỘC pass), test_api
+src/serving/  api.py (FastAPI) + recommender + db + translate
+frontend/     index.html + admin.html + vendor/ (xem frontend/README.md)
+tests/        xem mục 3 (test_split_leakage BẮT BUỘC pass)
 docs/         methodology.md (RQ1-3), architecture.md
-data/         (gitignored) raw + data_dictionary.md (điền tay ở W02)
-notebooks/    eda.ipynb, kaggle_train.ipynb
-artifacts/    output train tải từ Kaggle (model.pt gitignored, giữ metrics.json)
+data/         (gitignored, trừ data_dictionary.md)
+notebooks/    eda.ipynb, kaggle_train.ipynb — khung trống, KHÔNG dùng
+artifacts/    output train local (model.pt gitignored, giữ metrics.json + báo cáo .md)
 ```
 
 ## 7. Research Questions (xem docs/methodology.md)
 
-- **RQ1:** Heterogeneity có ích không? (R-GCN heterogeneous vs GCN homogeneous — kiểm soát).
-- **RQ2:** Message passing theo từng quan hệ (R-GCN) vs gộp chung (homogeneous GCN).
+- **RQ1:** Thông tin dị thể (concept, course) có ích không? (R-GCN đầy đủ vs chỉ student–video).
+- **RQ2:** Message passing theo từng quan hệ (R-GCN) vs gộp chung (GCN homogeneous — đối chứng).
 - **RQ3:** R-GCN vs Course-order (baseline tuần tự MẠNH), chia theo nhóm sinh viên.
 
 Baselines bắt buộc: Popularity, Content-based, **Course-order (mạnh, đừng coi thường)**,
@@ -110,7 +100,7 @@ LightGCN, + GCN homogeneous làm đối chứng.
   - Log dùng `video_id` V_xxx; concept dùng `ccid` → BẮT BUỘC nối qua `video_id-ccid.txt`.
   - Graph Vòng 1 = student, video(ccid), concept, course. `question` xuống Vòng 2.
   - Phạm vi: **học kỳ THU 08–10/2020** (đổi 2026-11-08 — xuân chỉ có 114 video CS);
-    đánh giá chỉ warm users (~487 user test → 5 seeds + bootstrap CI). Chi tiết: `docs/methodology.md`.
+    đánh giá chỉ warm users (ước tính W02 ~487; sau split thật: 841 user test → 5 seeds + bootstrap CI). Chi tiết: `docs/methodology.md`.
   - `data/raw/` đã đủ file Vòng 1, gồm `user-video.json` (3,2G) và `user.json` (807M).
 - **ETL bước 1 xong (2026-11-08):** `src/etl/filter_cs.py` (sinh viên chọn mức C — AI viết)
   → `data/interim/interactions.parquet`: **4.845 user · 4.098 video · 63.212 cạnh**; 15 giây,
@@ -167,7 +157,7 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **W05 XONG — L1 KHÓA (2026-11-15):** 5 seed; `src/eval/report.py` (`make -f tasks.mk report` → artifacts/report_L1.md)
   + `src/eval/analysis.py` (`make -f tasks.mk analysis`, nạp model.pt, kiểm R@10 khớp metrics.json → artifacts/
   analysis_W05.md). Test R@10: R-GCN 0,0698±0,0105 · LightGCN 0,0557 · Content 0,0466 · chỉ S–V 0,0388 ·
-  homogeneous 0,0324 · Course-order 0,1992. **RQ1 CÓ · RQ2 CÓ** (5/5 seed, val + test) · **RQ3 KHÔNG**: 77% GT
+  homogeneous 0,0324 · Course-order 0,1992. **RQ1 CÓ · RQ2 CÓ** (5/5 seed, val + test) · **RQ3 KHÔNG**: 71% GT
   nằm phía trước trong cùng khóa → Course-order (10 video kế tiếp) gần như trúng trọn; R-GCN không biết vị trí
   hiện tại trong khóa. R-GCN ≈ LightGCN trên val; hơn trên test nhờ student inductive (user có lịch sử mới).
 - **W06 — Explainability, L2 (2026-11-15 → 11-22):** `src/eval/explain.py` (thiết kế chốt TRƯỚC khi có số:
@@ -200,7 +190,6 @@ LightGCN, + GCN homogeneous làm đối chứng.
   nhóm lịch sử hiếm người xem R-GCN 0,080 (cao nhất; chỉ S–V 0,010); R-GCN ∪ Course-order chỉ +1,3 điểm % (mức cạnh).
 - **W09 việc 5 (2026-11-27):** `make -f tasks.mk report-final` → artifacts/report_final.md — Holm trên 10 so sánh, mọi kết
   luận giữ nguyên (RQ1/RQ2 HƠN, RQ3 KÉM, contains có đóng góp); kiểm thống nhất 18/18 số liệu docs ↔ artifacts.
-- **Việc tiếp theo:** quyết định L3 (lai Course-order + R-GCN chỉ +1,3 điểm % mức cạnh) hay sang W10 (báo cáo).
 - **Giao diện (2026-11-29):** `frontend/index.html` — dashboard theo bố cục + màu Mazer, font Nunito ở
   `frontend/vendor/nunito/` (OFL); chỉ có trang Tổng quan của sinh viên, mục Quản trị còn "sắp có".
   Thẻ **Đồ thị giải thích** (Cytoscape.js 3.34.4, `frontend/vendor/cytoscape.min.js`, MIT) vẽ đường P1–P4 của top-5 từ
@@ -208,6 +197,11 @@ LightGCN, + GCN homogeneous làm đối chứng.
   `GET /admin/summary` — tính lại từ artifacts bằng chính hàm của report.py / explain.py. Thêm mục **Dữ liệu**
   (`/admin/data`: thống kê đồ thị + 5 kiểm tra leakage chạy lại trên split.pt) và **Tra cứu sinh viên** (`/admin/students`:
   R@10 từng sinh viên test). Không còn mục "sắp có". Tests **86 pass**.
+- **Kiểm tra bổ sung (2026-12-03, methodology.md, tiêu chí chốt trước):** A sinh viên mới (`analysis.py --cold`): R-GCN không
+  hơn Popularity vững (có đăng ký), KÉM rõ khi không có gì · B RQ2 cân tham số (`rgcn_b1_wd0_s*`, `num_bases: 1`): vẫn
+  HƠN homogeneous → không do số tham số · C tune LightGCN (`report.py --extra`): không giá trị nào thắng 3/3 → giữ.
+- **Việc tiếp theo (2026-12-03):** thêm target train lại model chính vào `tasks.mk` · chạy lại 1 seed từ commit sạch · quyết định L3
+  (lai chỉ +1,3 điểm % mức cạnh) · W10 báo cáo (sinh viên chưa muốn bắt đầu).
 
 ## 9. Tài liệu nền sâu hơn
 

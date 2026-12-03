@@ -113,7 +113,7 @@
   R-GCN chỉ S–V (aggregate) 0,065 → trên cùng graph S–V, embedding ID học tốt hơn student aggregate;
   heterogeneity bù lại được khoảng cách đó (R-GCN đầy đủ 0,102). Các run cũ wd 1e-4 giữ trong log làm lịch sử.
 - **2026-11-15 — W05 #10 phân tích (`src/eval/analysis.py`, nạp model.pt 5 seed; R@10 tính lại khớp metrics.json
-  cả 4 model).** (A) 77% cạnh GT test nằm CÙNG KHÓA và PHÍA TRƯỚC video gần nhất; Course-order trúng 100%/95% GT
+  cả 4 model).** (A) 71,3% cạnh GT test nằm CÙNG KHÓA và PHÍA TRƯỚC video gần nhất [sửa 2026-12-03: bản cũ ghi 77% = tỉ lệ CÙNG KHÓA, gồm cả phía sau]; Course-order trúng 100%/95% GT
   +1/+2..+5, R-GCN ~20%. GT "quay lại" (6%): Course-order 0, R-GCN 0,11 → bổ trợ. 22,6% GT khác khóa: mọi model ≈ 0.
   (B) Video chỉ ở val (98 cạnh) / chưa ai xem (94): mọi GNN ≈ 0 top-10, Course-order 0,28. **Giả thuyết "LightGCN
   thua test vì video mới" BỊ BÁC** (R-GCN cũng 0). (C) Thứ hạng median video cold: R-GCN 384 · LightGCN 2.246 ·
@@ -162,3 +162,18 @@
   bỏ contains có đóng góp · covers/enrolled/không lọc không vững — GIỮ NGUYÊN mọi kết luận; khớp tiêu chí đếm seed.
   Kiểm thống nhất 18/18 con số docs ↔ artifacts khớp. Sửa hiển thị: p chạm độ phân giải bootstrap → ghi "≤" (cận trên).
 
+- **2026-12-03 — Kiểm tra bổ sung A: sinh viên mới (`analysis.py --cold`, không train lại).** Thiết kế + tiêu chí chốt
+  trước (docs/methodology.md). 614 user cold test (235 có đăng ký trước mốc) · 750 val (397). Test R@10, nhóm có đăng
+  ký: R-GCN 0,0409±0,006 vs Popularity 0,0275 → +0,013 nhưng CI>0 chỉ 1/5 seed test, 2/5 val → **không thấy khác biệt
+  ổn định**. Nhóm không có gì: R-GCN trả 1 danh sách chung cho mọi người, **kém Popularity** (0,0086 vs 0,0260).
+  Course-order/Content-based không lịch sử = Popularity (rơi về thứ tự phổ biến). LightGCN ~ngẫu nhiên (0,007).
+  Giả thuyết "R-GCN hơn Popularity ở nhóm có đăng ký" KHÔNG đạt tiêu chí.
+- **2026-12-03 — Kiểm tra bổ sung B: RQ2 cân tham số (`rgcn_b1_wd0_s*`, `model.num_bases=1`, 5 seed, `--no-log`).**
+  Tham số tích chập 16.528 vs homogeneous 16.512. Test R@10 0,0589±0,0047 (val 0,0886) vs homogeneous 0,0324 →
+  **B=1 HƠN (val 4/5, test 5/5 seed CI>0)** → lợi thế RQ2 không do số tham số. R-GCN đầy đủ − B=1: +0,011 test,
+  2/5 seed → dung lượng thêm không có lợi ích vững.
+- **2026-12-03 — Kiểm tra bổ sung C: tune LightGCN (`lightgcn_{lr001,lr01,L1,L3,hn0,hn05}_wd0_s{42,1,2}`, 18 run,
+  `--no-log`, CHỈ val).** Mốc val 0,1031±0,0044. lr 0,001: 0,0952 (0/3; seed 42 chạm trần 100 epoch) · lr 0,01: 0,1031
+  (1/3) · 1 lớp 0,0986 (0/3) · 3 lớp 0,0994 (0/3) · hard_neg 0: 0,0932 (0/3) · hard_neg 0,5: 0,1052 (2/3, trong nhiễu).
+  **Không giá trị nào thắng 3/3 → giữ cấu hình; KHÔNG mở test.** Cấu hình tune cho R-GCN cũng là tốt nhất (trong lưới
+  này) cho LightGCN → nghi vấn "LightGCN thiệt vì dùng cấu hình của R-GCN" không đứng. Bảng L1 giữ nguyên.

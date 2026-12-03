@@ -33,7 +33,7 @@ import pandas as pd  # noqa: E402
 import torch  # noqa: E402
 import yaml  # noqa: E402
 
-from src.eval.report import BOOT, BOOT_SEED, RUNS, md_table, per_user, run_dirs  # noqa: E402
+from src.eval.report import BOOT, BOOT_SEED, RUNS, fmt, md_table, per_user, run_dirs  # noqa: E402
 from src.graph.sampling import CandidatePools  # noqa: E402
 from src.graph.schema import COURSE_CONTAINS_VIDEO, STUDENT, VIDEO, WATCHED  # noqa: E402
 from src.models.course_order import CourseOrderRecommender  # noqa: E402
@@ -333,9 +333,115 @@ def ablation_main(cfg, seeds):
     print(md)
 
 
+COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
+            "LightGCN": "lightgcn_wd0_s{seed}"}
+COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
+
+
+def cold_users(sp, phase: str) -> torch.Tensor:
+    """User có đáp án ở giai đoạn nhưng KHÔNG có lượt xem nào trong graph lịch sử (bị loại khỏi bảng chính)."""
+    u = torch.unique(sp["targets"][phase][0])
+    return u[~torch.isin(u, sp["warm"][phase])]
+
+
+def cold_main(cfg, seeds):
+    """Kiểm tra bổ sung A (methodology.md, chốt 2026-12-03): chấm model ĐÃ train trên user cold. Không train lại."""
+    from src.eval.evaluate import evaluate_model
+    from src.train.run import load_model
+
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gtrain = sp["graphs"]["train"]
+    # kiểm nạp model đúng: R-GCN seed đầu trên warm test phải khớp metrics.json
+    m, meta = load_gnn(run_dirs(COLD_GNN["R-GCN"], seeds[:1])[0], gtrain)
+    _, s = evaluate_model(m, sp["graphs"]["test"], sp["targets"]["test"], sp["warm"]["test"], k_values=[10],
+                          bootstrap_samples=10)
+    assert abs(s["global"]["recall@10"] - meta["results"]["test"]["global"]["recall@10"]) < 1e-9
+    print("  [ok] nạp model khớp metrics.json", flush=True)
+
+    res = {}  # (model, phase) -> list[DataFrame per_user] (1 phần tử nếu model xác định)
+    models = [(n, [load_model(p, cfg)]) for n, p in COLD_FIXED.items()]
+    for n, m_ in models:
+        m_[0].fit(gtrain)
+    models += [(n, [load_gnn(d, gtrain)[0] for d in run_dirs(p, seeds)]) for n, p in COLD_GNN.items()]
+    distinct = {}
+    for name, ms in models:
+        for phase in ("val", "test"):
+            users = cold_users(sp, phase)
+            frames = []
+            for m_ in ms:
+                pu, _ = evaluate_model(m_, sp["graphs"][phase], sp["targets"][phase], users, k_values=[10],
+                                       scopes=["global", "enrolled_courses"], bootstrap_samples=10)
+                frames.append(pu.set_index(["scope", "user"]))
+            res[name, phase] = frames
+            if name == "R-GCN" and phase == "test":  # user không có gì: mọi người nhận CÙNG danh sách?
+                none = users[torch.from_numpy(~frames[0].loc["global", "has_enrollment"].reindex(users.tolist()).to_numpy(dtype=bool))]
+                ms[0].prepare(sp["graphs"][phase])
+                top = torch.topk(ms[0].score_batch(none), 10).indices
+                distinct["R-GCN"] = len({tuple(t) for t in top.tolist()})
+        print(f"  [ok] {name}", flush=True)
+
+    groups = {"có đăng ký": True, "không có gì": False, "tất cả": None}
+    rows = []
+    for name, _ in models:
+        row = {"model": name}
+        for phase in ("test", "val"):
+            for g, flag in groups.items():
+                v = []
+                for f in res[name, phase]:
+                    d = f.loc["global"]
+                    d = d if flag is None else d[d["has_enrollment"] == flag]
+                    v.append(d["recall@10"].mean())
+                row[f"{phase} · {g}"] = fmt(np.mean(v), np.std(v, ddof=1) if len(v) > 1 else None)
+        f = [x.loc["enrolled_courses"] for x in res[name, "test"]]
+        row["test · có đăng ký · pool khóa đăng ký"] = fmt(np.mean([d[d["has_enrollment"]]["recall@10"].mean() for d in f]))
+        rows.append(row)
+    table = pd.DataFrame(rows)
+
+    crit = []
+    for a, b in [("R-GCN", "Popularity"), ("R-GCN", "R-GCN bỏ enrolled_in"), ("R-GCN", "Course-order")]:
+        row = {"so sánh (nhóm có đăng ký, R@10)": f"{a} − {b}"}
+        ok = []
+        for phase in ("val", "test"):
+            pos = neg = 0
+            diffs = []
+            for i, s in enumerate(seeds):
+                fa = res[a, phase][i].loc["global"]
+                fb = res[b, phase][min(i, len(res[b, phase]) - 1)].loc["global"]
+                fa = fa[fa["has_enrollment"]]
+                d = (fa["recall@10"] - fb["recall@10"].reindex(fa.index)).to_numpy()
+                bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
+                lo, hi = np.percentile(bs, [2.5, 97.5])
+                pos += lo > 0
+                neg += hi < 0
+                diffs.append(d.mean())
+            row[f"{phase}: chênh TB"] = f"{np.mean(diffs):+.4f}"
+            row[f"{phase}: seed CI>0 / CI<0"] = f"{pos}/{len(seeds)} · {neg}/{len(seeds)}"
+            ok.append((pos, neg))
+        row["kết luận (≥4/5 seed, val + test)"] = (
+            f"{a} HƠN" if all(p >= 4 for p, _ in ok) else f"{a} KÉM" if all(n >= 4 for _, n in ok)
+            else "không thấy khác biệt ổn định")
+        crit.append(row)
+
+    n = {p: (len(cold_users(sp, p)), int(res["Popularity", p][0].loc["global"]["has_enrollment"].sum()),
+             int(torch.isin(sp["targets"][p][0], cold_users(sp, p)).sum())) for p in ("val", "test")}
+    out = ["# Sinh viên mới (cold user) — tự sinh bởi `src/eval/analysis.py --cold`\n",
+           "Thiết kế + tiêu chí chốt trước: docs/methodology.md \"Kiểm tra bổ sung (2026-12-03)\" A. Model ĐÃ train, không "
+           f"train lại. GNN: TB ± std qua seed {seeds}. Pool global, R@10 TB theo user.\n",
+           "\n".join(f"- {p}: {a} user cold ({e} có đăng ký trước mốc) · {c} cạnh đáp án" for p, (a, e, c) in n.items()),
+           f"\n- R-GCN, nhóm không có gì (test, seed {seeds[0]}): {distinct['R-GCN']} danh sách top-10 KHÁC NHAU.\n",
+           "\n## Recall@10 theo nhóm\n", md_table(table),
+           "\n\n## Tiêu chí (paired bootstrap theo user, nhóm có đăng ký)\n", md_table(pd.DataFrame(crit))]
+    md = "\n".join(out) + "\n"
+    print(md)
+    return md
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
     seeds = [int(s) for s in cfg["seeds_for_report"]]
+    if "--cold" in sys.argv:
+        torch.set_num_threads(1)
+        return cold_main(cfg, seeds)
     if "--ablation" in sys.argv:
         torch.set_num_threads(1)
         return ablation_main(cfg, seeds)

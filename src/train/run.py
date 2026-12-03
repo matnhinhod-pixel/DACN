@@ -1,6 +1,6 @@
 """run.py — Entrypoint train/đánh giá một model.
 
-Dùng được cả local (baseline) lẫn Kaggle (GNN trên GPU).
+Dùng cho mọi model; toàn bộ kết quả của dự án chạy local trên CPU.
     python src/train/run.py --model popularity --config configs/model_rgcn.yaml
 
 Luồng:

@@ -9,18 +9,17 @@
 ## TRẠNG THÁI HIỆN TẠI (cập nhật mỗi ngày)
 
 - **Ngày bắt đầu:** 2026-10-31
-- **Tuần/Pha hiện tại:** W02 — Pha 1 (Dữ liệu) — trễ ~1 tuần so với roadmap
-- **Tầng tham vọng đang ở:** L1 (Nền)
-- **Tuần/Pha (cập nhật 2026-11-15):** **W05 XONG — L1 KHÓA** → W06 (Explainability, L2)
-- **Tuần/Pha (cập nhật 2026-11-24):** **W06 XONG — L2 đạt (partial fidelity, vững 5/5 seed)** → W07 (demo FastAPI)
-- **Việc đang làm dở (2026-11-27):** W09 việc 1–5 XONG → quyết định L3 (lai lợi ích nhỏ) hay sang W10
-- **2026-11-15:** bảng L1 5 seed (`make -f tasks.mk report`) + phân tích (`make -f tasks.mk analysis`).
-  RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 77% GT phía trước
-  trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive (lịch sử mới).
+- **Cập nhật:** 2026-12-03
+- **Tuần/Pha hiện tại:** W01–W09 xong (lõi, L1, L2, demo web, ablation, kiểm định) · W10 (báo cáo) CHƯA bắt đầu
+- **Tầng đã đạt:** L1 (khóa 2026-11-15) + L2 (partial fidelity, vững 5/5 seed, 2026-11-24) · L3 chưa quyết
+- **Kết quả:** RQ1 CÓ (0,070 vs 0,039) · RQ2 CÓ (0,070 vs 0,032) · RQ3 KHÔNG (Course-order 0,199: 71% GT
+  phía trước trong cùng khóa). R-GCN ≈ LightGCN trên val, hơn trên test nhờ student inductive.
+- **Đang làm:** việc tồn đọng ngoài W10 (tài liệu, lệnh train lại, kiểm tái lập, user cold)
 - **Đang tắc ở:** không
-- **Đã chốt 2026-11-11:** pool global (chính) + enrolled_courses (phụ), giữ item cold-start
-- **Đổi quyết định 2026-11-08:** học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
-- **Cổng go/no-go sắp tới:** cuối W03 — phải có HeteroData Vòng 1 + split sạch
+
+### Quyết định dữ liệu và đánh giá đã chốt
+- 2026-11-08: học kỳ xuân → **thu 08–10/2020** (xuân chỉ 114 video CS)
+- 2026-11-11: pool global (chính) + enrolled_courses (phụ), giữ item cold-start
 
 ---
 
@@ -188,7 +187,7 @@ Phải TỰ trả lời được, không để AI quyết thay:
 
 - **Target:** Top-K gợi ý VIDEO học tiếp theo (question/concept chỉ là tín hiệu trong graph, không phải target)
 - **Positive:** lần đầu xem video (bỏ qua xem lại cho MVP)
-- **Candidate pool:** video thuộc khóa đã đăng ký + khóa liên quan (pool hẹp — ghi rõ)
+- **Candidate pool:** toàn bộ video, loại video đã xem (chính) · video thuộc khóa đã đăng ký (phụ, trần Recall ~83%)
 - **Graph Vòng 1 (chốt 2026-11-07):** student, video, concept, course + watched, covers, enrolled_in, contains
 - **Graph Vòng 2 (nếu dữ liệu cho phép):** + question, attempted, tests, prerequisite
 - **Dữ liệu:** CS = nhãn khóa ∪ concept CS · học kỳ thu 08–10/2020 · user ≥5 video · chấm warm users
@@ -204,5 +203,5 @@ Phải TỰ trả lời được, không để AI quyết thay:
 
 - Dell Vostro 5510 · i5-11320H · **RAM 8 GB** · Iris Xe (KHÔNG CUDA) · **Ubuntu**
 - ETL streaming ở local (DuckDB/Polars → Parquet), bật swap làm phao
-- Train GNN đẩy lên **Kaggle** (local không GPU); pin version trùng local
+- Train GNN chạy **local trên CPU** (kế hoạch Kaggle ban đầu không cần dùng); version giữ pin
 - Baseline + FastAPI + demo chạy local tốt
