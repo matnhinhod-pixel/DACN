@@ -80,9 +80,13 @@ def recommend(student_id: str, k: int | None = Query(None, ge=1)):
         raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
     out = r.top_k(student_id, k)
     out["as_of"] = local_time(r.cutoff)
-    if not out["has_history"]:
-        out["warning"] = ("Sinh viên chưa có lịch sử trước mốc → gợi ý gần như KHÔNG cá nhân hóa "
-                          "(chỉ dựa trên vector chung của model).")
+    if out["strategy"] == "popularity":
+        out["warning"] = ("Sinh viên chưa có lịch sử và chưa đăng ký khóa nào trước mốc → hiển thị video PHỔ BIẾN "
+                          "nhất (Popularity), KHÔNG cá nhân hóa. Với nhóm này R-GCN chỉ trả một danh sách chung "
+                          "và kém Popularity (docs/methodology.md, Kết quả A).")
+    elif not out["has_history"]:
+        out["warning"] = ("Sinh viên chưa có lịch sử xem trước mốc → R-GCN chỉ dựa trên khóa đã đăng ký, "
+                          "mức cá nhân hóa thấp.")
     return out
 
 

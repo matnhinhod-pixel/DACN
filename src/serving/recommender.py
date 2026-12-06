@@ -7,6 +7,9 @@ Thiết kế (W07 việc 1, 2026-11-25):
 - Xếp hạng giống HỆT `evaluate.py`: pool `serving.pool` (loại video đã xem), sort ổn định, -inf ngoài pool.
 - Student = aggregate (vector chung + message passing) → mọi student_id trong id_maps đều có điểm; student
   không có lịch sử → `has_history=False` (gợi ý gần như KHÔNG cá nhân hóa — API phải nói rõ).
+- Dự phòng (2026-12-06, theo Kết quả A trong methodology.md): student KHÔNG có lượt xem lẫn khóa đăng ký nào
+  → R-GCN chỉ trả một danh sách chung, kém Popularity ~3 lần → phục vụ bằng Popularity (`strategy="popularity"`).
+  Có đăng ký mà chưa xem → vẫn R-GCN (nhỉnh hơn Popularity, chưa vững). Student có lịch sử: giữ nguyên = evaluate.
 - Giải thích: ≤ `serving.paths_per_type` đường mỗi loại, chọn NGẪU NHIÊN xác định theo (student, video) — không
   chọn đường "đẹp" (như W06). Mọi đường qua `verify_path` (correctness). Fidelity CHƯA đo ở đây → gắn nhãn rõ.
 """
@@ -26,7 +29,8 @@ import torch  # noqa: E402
 from src.eval.analysis import load_gnn  # noqa: E402
 from src.eval.explain import PATH_TYPES, PathFinder, describe, load_names, sample_paths, verify_path  # noqa: E402
 from src.graph.sampling import CandidatePools  # noqa: E402
-from src.graph.schema import WATCHED  # noqa: E402
+from src.graph.schema import ENROLLED_IN, WATCHED  # noqa: E402
+from src.models.popularity import PopularityRecommender  # noqa: E402
 from src.serving.translate import SOURCE, Translator  # noqa: E402
 
 
@@ -60,6 +64,9 @@ class ServingRecommender:
         self.names = {k: [self.tr(x)[0] for x in v] for k, v in self.names_zh.items()}
         self.finder = PathFinder(self.graph)
         self.n_history = torch.bincount(self.graph[WATCHED].edge_index[0], minlength=len(self.student_ids))
+        self.n_enrolled = torch.bincount(self.graph[ENROLLED_IN].edge_index[0], minlength=len(self.student_ids))
+        self.popularity = PopularityRecommender()
+        self.popularity.prepare(self.graph)  # đếm trên CÙNG graph lịch sử phục vụ (như khung đánh giá)
 
     # ---------- tra cứu ----------
     def index_of(self, student_id: str) -> int:
@@ -69,11 +76,16 @@ class ServingRecommender:
             raise UnknownStudent(student_id) from None
 
     # ---------- xếp hạng ----------
-    def ranked(self, s: int, k: int) -> tuple[list[int], list[float]]:
+    def strategy(self, s: int) -> str:
+        """'popularity' nếu student không có lượt xem lẫn khóa đăng ký nào trước mốc, ngược lại 'rgcn'."""
+        return "popularity" if int(self.n_history[s]) == 0 and int(self.n_enrolled[s]) == 0 else "rgcn"
+
+    def ranked(self, s: int, k: int, strategy: str = "rgcn") -> tuple[list[int], list[float]]:
         """Top-k video index + điểm cho student index s (cùng quy tắc evaluate.py)."""
         users = torch.tensor([s])
         mask = self.pools.pool_mask(users, self.cfg["pool"])
-        score = self.model.score_batch(users).float().masked_fill(~mask, float("-inf"))
+        model = self.popularity if strategy == "popularity" else self.model
+        score = model.score_batch(users).float().masked_fill(~mask, float("-inf"))
         order = torch.sort(score, dim=1, descending=True, stable=True).indices[0]
         n_ok = int(mask.sum())
         top = order[:min(k, n_ok)]
@@ -114,7 +126,8 @@ class ServingRecommender:
         if not 1 <= k <= int(self.cfg["max_k"]):
             raise ValueError(f"k phải trong [1, {self.cfg['max_k']}]")
         s = self.index_of(student_id)
-        top, scores = self.ranked(s, k)
+        strategy = self.strategy(s)
+        top, scores = self.ranked(s, k, strategy)
         recs = []
         for pos, (v, sc) in enumerate(zip(top, scores), start=1):
             ex = self.explanations(s, v)
@@ -123,7 +136,9 @@ class ServingRecommender:
                          "translated": self.tr(self.names_zh["video"][v])[1], "score": sc, "explanations": ex,
                          "explained": bool(ex)})
         n_hist = int(self.n_history[s])
-        return {"student_id": student_id, "model": self.cfg["model_run"], "phase": self.cfg["phase"],
+        return {"student_id": student_id, "phase": self.cfg["phase"],
+                "model": self.cfg["model_run"] if strategy == "rgcn" else "popularity", "strategy": strategy,
                 "pool": self.cfg["pool"], "k": k, "has_history": n_hist > 0, "n_history": n_hist,
+                "n_enrolled": int(self.n_enrolled[s]),
                 "translation": SOURCE,
                 "recommendations": recs}

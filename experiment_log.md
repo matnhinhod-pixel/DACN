@@ -177,3 +177,6 @@
   (1/3) · 1 lớp 0,0986 (0/3) · 3 lớp 0,0994 (0/3) · hard_neg 0: 0,0932 (0/3) · hard_neg 0,5: 0,1052 (2/3, trong nhiễu).
   **Không giá trị nào thắng 3/3 → giữ cấu hình; KHÔNG mở test.** Cấu hình tune cho R-GCN cũng là tốt nhất (trong lưới
   này) cho LightGCN → nghi vấn "LightGCN thiệt vì dùng cấu hình của R-GCN" không đứng. Bảng L1 giữ nguyên.
+- **2026-12-06 — Tái lập từ commit sạch (`rgcn_repro_s42`, git d16e03f, worktree sạch, `--no-log`).** So với `rgcn_wd0_s42`
+  (0f1f602-dirty): val R@10 0,1038207364 · test R@10 0,0816872038 · NDCG@10 và pool khóa đăng ký — **trùng từng chữ số**,
+  cùng 27 epoch. → Cờ "-dirty" ở các run cũ không làm sai số liệu. Lệnh: `make -f tasks.mk repro`.

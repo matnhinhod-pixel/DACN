@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **86 pass** (2026-12-03; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **87 pass** (2026-12-06; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -60,6 +60,8 @@ make -f tasks.mk test       # pytest -v  (leakage BẮT BUỘC pass)
 make -f tasks.mk etl        # lọc CS subset -> Parquet, đo peak RAM
 make -f tasks.mk graph      # build HeteroData + temporal split
 make -f tasks.mk baseline   # Popularity + Course-order + Content-based qua khung eval
+make -f tasks.mk train-l1   # train lại 4 GNN bảng L1 × 5 seed (~1 giờ; L1_TAG=… để không ghi đè)
+make -f tasks.mk repro      # R-GCN seed 42 → rgcn_repro_s42, so R@10 với rgcn_wd0_s42
 make -f tasks.mk report     # bảng L1 từ artifacts (report-final: Holm + kiểm số liệu docs)
 make -f tasks.mk api        # FastAPI + web tại 127.0.0.1:8000
 ```
@@ -200,8 +202,12 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Kiểm tra bổ sung (2026-12-03, methodology.md, tiêu chí chốt trước):** A sinh viên mới (`analysis.py --cold`): R-GCN không
   hơn Popularity vững (có đăng ký), KÉM rõ khi không có gì · B RQ2 cân tham số (`rgcn_b1_wd0_s*`, `num_bases: 1`): vẫn
   HƠN homogeneous → không do số tham số · C tune LightGCN (`report.py --extra`): không giá trị nào thắng 3/3 → giữ.
-- **Việc tiếp theo (2026-12-03):** thêm target train lại model chính vào `tasks.mk` · chạy lại 1 seed từ commit sạch · quyết định L3
-  (lai chỉ +1,3 điểm % mức cạnh) · W10 báo cáo (sinh viên chưa muốn bắt đầu).
+- **Làm chắc (2026-12-06):** `tasks.mk` thêm `train-l1`, `repro` · chạy lại R-GCN seed 42 từ commit sạch d16e03f → R@10
+  val/test **trùng từng chữ số** · demo: không xem + không đăng ký → Popularity (`recommender.strategy`, 379 sinh viên;
+  theo Kết quả A). Tests **87 pass**.
+- **Kế hoạch tiếp (chốt với sinh viên 2026-12-06):** GĐ2 năng lực xấp xỉ từ hành vi xem (RQ4, dữ liệu sẵn trong
+  `user-video.json`: start/end_point, speed) → GĐ3 gợi ý theo mục tiêu + lộ trình (chỉ demo, Implemented chưa Validated)
+  → GĐ4 tùy chọn (cổng 0 hệ hai tầng / attention / khảo sát nhỏ) → GĐ5 báo cáo W10. Cắt khi trễ: GĐ4 → GĐ3 → GĐ2.
 
 ## 9. Tài liệu nền sâu hơn
 

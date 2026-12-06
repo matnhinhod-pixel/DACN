@@ -150,6 +150,28 @@ def test_recommend_errors_and_cold_student_warning(rec):
 
 
 @needs_model
+def test_cold_fallback_popularity_only_without_history_and_enrollment(rec):
+    """Kết quả A: không xem + không đăng ký → Popularity; có đăng ký hoặc có lịch sử → vẫn R-GCN."""
+    import torch
+    nothing = ((rec.n_history == 0) & (rec.n_enrolled == 0)).nonzero().flatten()
+    enroll_only = ((rec.n_history == 0) & (rec.n_enrolled > 0)).nonzero().flatten()
+    warm = (rec.n_history > 0).nonzero().flatten()
+    assert len(nothing) and len(enroll_only) and len(warm)
+
+    body = client.get("/recommend", params={"student_id": rec.student_ids[int(nothing[0])], "k": 10}).json()
+    assert body["strategy"] == "popularity" and body["model"] == "popularity" and "PHỔ BIẾN" in body["warning"]
+    s = int(nothing[0])
+    mask = rec.pools.pool_mask(torch.tensor([s]), rec.cfg["pool"])[0]
+    pop = rec.popularity.score_batch(torch.tensor([s]))[0].float().masked_fill(~mask, float("-inf"))
+    expect = torch.sort(pop, descending=True, stable=True).indices[:10].tolist()
+    assert [r["video_idx"] for r in body["recommendations"]] == expect
+
+    for u in (int(enroll_only[0]), int(warm[0])):
+        body = client.get("/recommend", params={"student_id": rec.student_ids[u]}).json()
+        assert body["strategy"] == "rgcn" and body["model"] == rec.cfg["model_run"]
+
+
+@needs_model
 def test_profile_endpoint_history_before_cutoff(rec):
     u = int(torch_users(rec, 3)[2])
     sid = rec.student_ids[u]

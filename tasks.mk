@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
+.PHONY: help setup etl graph baseline train-l1 repro report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -23,6 +23,24 @@ baseline:      ## Chạy baseline Popularity + Course-order qua khung đánh gi�
 	python src/train/run.py --model popularity   --config configs/model_rgcn.yaml
 	python src/train/run.py --model course_order --config configs/model_rgcn.yaml
 	python src/train/run.py --model content_based --config configs/model_rgcn.yaml
+
+# Bảng L1: 4 model GNN × L1_SEEDS. 1 run ≈ 2–3 phút CPU → cả bảng ≈ 1 giờ; chạy nền.
+# Mặc định GHI ĐÈ artifacts/<model>_wd0_s*; đặt L1_TAG khác để giữ bản cũ, vd L1_TAG=repro.
+L1_SEEDS ?= 42 1 2 3 4
+L1_TAG ?= wd0
+train-l1:      ## Train lại 4 model GNN của bảng L1 × L1_SEEDS → artifacts/{rgcn,lightgcn,gcn_homogeneous,rgcn_sv}_$(L1_TAG)_s*
+	for s in $(L1_SEEDS); do \
+	  python src/train/run.py --model rgcn     --seed $$s --tag $(L1_TAG)_s$$s --no-log && \
+	  python src/train/run.py --model lightgcn --seed $$s --tag $(L1_TAG)_s$$s --no-log && \
+	  python src/train/run.py --model rgcn     --seed $$s --tag $(L1_TAG)_s$$s --no-log --set model.homogeneous=true && \
+	  python src/train/run.py --model rgcn     --seed $$s --tag sv_$(L1_TAG)_s$$s --no-log --set 'model.relations=[watched]' || exit 1; \
+	done
+
+repro:         ## Tái lập: train R-GCN seed 42 vào rgcn_repro_s42 rồi so R@10 với rgcn_wd0_s42 (KHÔNG ghi đè)
+	python src/train/run.py --model rgcn --seed 42 --tag repro_s42 --no-log
+	python -c "import json; f=lambda r: json.load(open(f'artifacts/{r}/metrics.json')); \
+	a, b = f('rgcn_wd0_s42'), f('rgcn_repro_s42'); \
+	[print(f\"{p:5s} R@10 cũ {a['results'][p]['global']['recall@10']:.4f} ({a['git']})  mới {b['results'][p]['global']['recall@10']:.4f} ({b['git']})\") for p in ('val', 'test')]"
 
 # W09 ablation (thiết kế: docs/methodology.md "W09 — Ablation quan hệ"). 1 run ≈ 2,5 phút CPU; chạy nền khi nhiều seed.
 ABL_SEEDS ?= 42 1 2 3 4

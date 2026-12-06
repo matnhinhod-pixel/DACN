@@ -21,6 +21,24 @@ R-GCN hơn graph chỉ student–video (RQ1) và GCN đồng nhất (RQ2), nhưn
 (RQ3). Giải thích bằng đường đi đạt **partial fidelity**. Chi tiết, kiểm định và giới hạn:
 [docs/methodology.md](docs/methodology.md).
 
+Kiểm tra thêm (tiêu chí chốt trước khi có số):
+- **Vì sao thua Course-order:** 71% video đáp án nằm phía trước trong cùng khóa; R-GCN không biết sinh viên đang ở đâu trong khóa.
+- **Ablation:** bỏ quan hệ khóa–video (`contains`) làm R@10 tụt 0,0698 → 0,0438, đóng góp riêng duy nhất đạt tiêu chí.
+- **RQ2 cân tham số:** R-GCN cùng số tham số với GCN đồng nhất vẫn hơn → lợi thế không do model lớn hơn.
+- **Sinh viên mới:** chưa xem và chưa đăng ký thì R-GCN kém Popularity ~3 lần → demo dùng Popularity cho nhóm này.
+- **Tái lập:** chạy lại từ commit sạch cho số trùng từng chữ số.
+
+## Trạng thái
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| L1 | Bảng so sánh model, RQ1–RQ3, 5 seed, Holm | Xong |
+| L2 | Giải thích bằng đường đi + fidelity có đối chứng | Xong |
+| Demo | FastAPI + web sinh viên / quản trị | Xong |
+| Làm chắc | Target train lại, tái lập, dự phòng sinh viên mới | Xong (2026-12-06) |
+| GĐ2 | Năng lực xấp xỉ từ hành vi xem (RQ4) | Đang làm |
+| GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Kế hoạch |
+| GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Kế hoạch |
+
 ## Cài đặt (Ubuntu, CPU, Python 3.12)
 Makefile của dự án tên là `tasks.mk`, nên lệnh nào cũng kèm `-f tasks.mk`.
 ```bash
@@ -36,6 +54,8 @@ Clone mới chưa có `data/` và `model.pt` (không commit), nên test cần d�
 | `etl` | Lọc CS subset từ file thô → Parquet (đo peak RAM) |
 | `graph` | Build HeteroData + temporal split |
 | `baseline` | Popularity, Course-order, Content-based qua khung đánh giá |
+| `train-l1` | Train lại 4 model GNN của bảng L1 × 5 seed (~1 giờ CPU; ghi đè `*_wd0_s*`, đặt `L1_TAG=…` để giữ bản cũ) |
+| `repro` | Train R-GCN seed 42 vào `rgcn_repro_s42` rồi so R@10 với `rgcn_wd0_s42` |
 | `report`, `analysis` | Bảng L1 và phân tích RQ1–RQ3 từ artifacts đã train |
 | `explain`, `explain-sanity`, `explain-compare`, `explain-best` | Giải thích + fidelity (mỗi lần fidelity ~1 giờ CPU) |
 | `ablation`, `ablation-graph`, `ablation-nofilter` | Chạy ablation (5 seed) |
@@ -46,10 +66,12 @@ Train một model: `src/train/run.py`, ví dụ
 ```bash
 python src/train/run.py --model rgcn --seed 1 --tag thu_s1 --no-log   # → artifacts/rgcn_thu_s1/
 ```
-`tasks.mk` chưa có target riêng để train lại bộ model chính của bảng L1.
+Tái lập đã kiểm (2026-12-06): R-GCN seed 42 chạy lại từ commit sạch d16e03f cho R@10 val/test **trùng từng chữ số**
+với số đã báo cáo (CPU 1 luồng, `train.deterministic: true`).
 
 ## Giao diện
-- `/` — sinh viên: top-5 gợi ý, đồ thị giải thích, hồ sơ học tập.
+- `/` — sinh viên: top-5 gợi ý, đồ thị giải thích, hồ sơ học tập. Sinh viên chưa xem và chưa đăng ký khóa nào
+  (379/4.845) được gợi ý bằng Popularity, có cảnh báo "không cá nhân hóa".
 - `/admin.html` — model & RQ, explainability, dữ liệu, tra cứu sinh viên.
 
 Cần `data/` và các artifacts đã train trên máy. Chi tiết: [frontend/README.md](frontend/README.md).
@@ -70,7 +92,7 @@ src/eval/    metrics, full ranking, explainability, báo cáo
 src/train/   vòng train, entrypoint
 src/serving/ FastAPI (nạp model tĩnh)
 frontend/    HTML + JS thuần, thư viện lưu sẵn (chạy offline)
-tests/       leakage, metrics, evaluate, R-GCN, explain, API + E2E
+tests/       leakage, metrics, evaluate, R-GCN, explain, API + E2E (87 test)
 docs/        methodology.md, architecture.md
 artifacts/   metrics.json + báo cáo (.md) của các run
 ```

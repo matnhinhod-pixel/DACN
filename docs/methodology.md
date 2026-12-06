@@ -510,8 +510,9 @@ ghi kết quả mới cạnh nó. hidden_dim (64) không tune cho model nào.
   biệt ổn định** (giả thuyết ghi trước KHÔNG đạt). R-GCN − bỏ `enrolled_in` +0,023 (test 4/5, val 3/5) → xu hướng: đường
   student → khóa → video là thứ giúp, chưa vững. Trong pool khóa đăng ký, Popularity 0,074 > R-GCN 0,059.
 - **Không có gì:** R-GCN trả **một** danh sách cho mọi người (vector student chung) và danh sách này **kém Popularity
-  ~3 lần**. → Hệ thống thật nên dùng Popularity (hoặc phổ biến trong khóa đăng ký) cho sinh viên chưa có lịch sử;
-  demo hiện cảnh báo "gần như không cá nhân hóa" nhưng vẫn dùng R-GCN.
+  ~3 lần**. → Hệ thống thật nên dùng Popularity (hoặc phổ biến trong khóa đăng ký) cho sinh viên chưa có lịch sử.
+  **Đã áp dụng ở demo (2026-12-06):** không xem + không đăng ký → Popularity (`strategy="popularity"`, 379 sinh viên);
+  có đăng ký mà chưa xem → vẫn R-GCN. Sinh viên có lịch sử không đổi (top-K vẫn = evaluate).
 - Kết luận: tính inductive của R-GCN giúp sinh viên có lịch sử MỚI (W05 E), nhưng **chưa đủ cho sinh viên hoàn toàn mới**.
 
 ### Kết quả B — RQ2 cân tham số (2026-12-03) — `python src/eval/report.py --extra`
