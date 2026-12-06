@@ -110,6 +110,34 @@ def profile(student_id: str, limit: int = Query(20, ge=1, le=200)):
             "note": "concepts_seen = concept của video đã xem (không đo mức hiểu: dữ liệu không có đúng/sai)."}
 
 
+@app.get("/courses")
+def courses(student_id: str):
+    """122 khóa để chọn MỤC TIÊU (GĐ3): đã đăng ký trước, rồi khóa có nhiều video đã xem."""
+    check_student(student_id)
+    return {"student_id": student_id, "courses": get_recommender().courses(student_id)}
+
+
+@app.get("/path")
+def learning_path(student_id: str, course_id: str, target_rank: int | None = Query(None, ge=1),
+                  length: int | None = Query(None, ge=1)):
+    """Lộ trình theo mục tiêu (GĐ3): video chưa xem của khóa từ vị trí hiện tại đến video đích, rút gọn theo điểm
+    model rồi xếp theo thứ tự chương. Implemented, CHƯA Validated."""
+    from src.serving.recommender import UnknownCourse
+    check_student(student_id)
+    r = get_recommender()
+    try:
+        out = r.learning_path(student_id, course_id, target_rank, length)
+    except UnknownCourse:
+        raise HTTPException(404, f"không có khóa '{course_id}' trong dữ liệu") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    out["as_of"] = local_time(r.cutoff)
+    if out["strategy"] == "popularity":
+        out["warning"] = ("Sinh viên chưa có lịch sử và chưa đăng ký khóa nào → lộ trình rút gọn theo độ PHỔ BIẾN, "
+                          "không cá nhân hóa.")
+    return out
+
+
 @app.get("/students")
 def students(limit: int = Query(20, ge=1, le=200)):
     """`limit` student_id CÓ lịch sử, lấy ĐỀU theo chỉ số (xác định). KHÔNG xếp theo độ dài lịch sử: user lịch sử

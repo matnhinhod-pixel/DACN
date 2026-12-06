@@ -36,7 +36,7 @@ Kiểm tra thêm (tiêu chí chốt trước khi có số):
 | Demo | FastAPI + web sinh viên / quản trị | Xong |
 | Làm chắc | Target train lại, tái lập, dự phòng sinh viên mới | Xong (2026-12-06) |
 | GĐ2 | Năng lực xấp xỉ từ hành vi xem (RQ4) | Xong (2026-12-06): **không đạt** — mức phủ không giúp |
-| GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Kế hoạch |
+| GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Implemented, chưa Validated (2026-12-06): `/courses`, `/path`, thẻ lộ trình |
 | GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Kế hoạch |
 
 ## Cài đặt (Ubuntu, CPU, Python 3.12)

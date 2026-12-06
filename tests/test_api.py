@@ -172,6 +172,59 @@ def test_cold_fallback_popularity_only_without_history_and_enrollment(rec):
 
 
 @needs_model
+def test_learning_path_follows_design(rec):
+    """GĐ3: mọi bước thuộc khóa, chưa xem, nằm trong (vị trí, đích], theo thứ tự chương; rút gọn = top-L theo điểm;
+    vị trí = rank video xem GẦN NHẤT trong khóa (tính lại độc lập); đường giải thích có thật."""
+    import torch  # explanations() đã assert verify_path cho từng đường
+
+    w = rec.graph["student", "watched", "video"]
+    n_checked = 0
+    for u in torch_users(rec, 8).tolist():
+        sid = rec.student_ids[u]
+        for c in rec.courses(sid)[:2]:
+            ci = rec.course_of(c["course_id"])
+            vids, ranks = rec.course_seq[ci]
+            rank_of = dict(zip(vids, ranks))
+            m = w.edge_index[0] == u
+            hist = [(t, v) for v, t in zip(w.edge_index[1][m].tolist(), w.edge_time[m].tolist()) if v in rank_of]
+            pos = rank_of[max(hist)[1]] if hist else 0
+            p = rec.learning_path(sid, c["course_id"], length=5)
+            assert p["position"] == pos == c["position"]
+            seen = {v for _, v in hist}
+            rem = [v for v, r in zip(vids, ranks) if pos < r <= p["target_rank"] and v not in seen]
+            assert p["n_remaining"] == len(rem)
+            got = [s["video_idx"] for s in p["steps"]]
+            assert len(got) == min(5, len(rem)) and set(got) <= set(rem)
+            assert [s["rank_in_course"] for s in p["steps"]] == sorted(rank_of[v] for v in got)
+            if len(rem) > 5:  # rút gọn đúng top-L theo điểm
+                sc = {v: s["score"] for v, s in zip(got, p["steps"])}
+                full = rec.model.score_batch(torch.tensor([u]))[0]
+                assert min(sc.values()) >= max(float(full[v]) for v in rem if v not in sc) - 1e-6
+            n_checked += len(got)
+    assert n_checked > 0
+
+
+@needs_model
+def test_path_endpoints_and_errors(rec):
+    sid = rec.student_ids[int(torch_users(rec, 3)[0])]
+    cs = client.get("/courses", params={"student_id": sid}).json()["courses"]
+    assert len(cs) == len(rec.course_ids) and cs[0]["enrolled"] >= cs[-1]["enrolled"]
+    cid = cs[0]["course_id"]
+    body = client.get("/path", params={"student_id": sid, "course_id": cid}).json()
+    assert body["length"] == int(rec.cfg["path_length"]) and "chưa Validated" in body["status"]
+    assert len(body["outline"]) == body["n_videos"]
+    # video đích ngay sau vị trí → lộ trình chỉ trong (pos, đích]
+    t = min(body["position"] + 2, max(o["rank"] for o in body["outline"]))
+    near = client.get("/path", params={"student_id": sid, "course_id": cid, "target_rank": t}).json()
+    assert all(body["position"] < s["rank_in_course"] <= t for s in near["steps"])
+    assert client.get("/path", params={"student_id": sid, "course_id": "C_khong_co"}).status_code == 404
+    assert client.get("/path", params={"student_id": "U_khong_ton_tai", "course_id": cid}).status_code == 404
+    assert client.get("/path", params={"student_id": sid, "course_id": cid, "target_rank": 10_000}).status_code == 422
+    assert client.get("/path", params={"student_id": sid, "course_id": cid,
+                                       "length": int(rec.cfg["max_path_length"]) + 1}).status_code == 422
+
+
+@needs_model
 def test_profile_endpoint_history_before_cutoff(rec):
     u = int(torch_users(rec, 3)[2])
     sid = rec.student_ids[u]
@@ -396,3 +449,17 @@ def test_e2e_ui_unexplained_and_cold_student(rec, live_server):
     dom = render_dom(f"{live_server}/?student={cold}")
     assert f'data-loaded="{cold}"' in dom and "chưa có lịch sử" in dom
     assert 'id="warning" class="alert alert-warning d-none"' not in dom  # cảnh báo HIỆN
+
+
+@needs_model
+@needs_browser
+def test_e2e_ui_learning_path_same_as_api(rec, live_server):
+    """GĐ3: thẻ lộ trình hiện đúng các bước của /path cho khóa mặc định (khóa đầu danh sách /courses)."""
+    import re
+    sid = "U_11810580"
+    dom = render_dom(f"{live_server}/?student={sid}")
+    cid = rec.courses(sid)[0]["course_id"]
+    assert f'data-path-loaded="{sid}|{cid}"' in dom, "thẻ lộ trình chưa vẽ xong / lỗi JS"
+    part = dom.split('id="pathSteps"', 1)[1].split("</section>", 1)[0]
+    want = [s["video_id"] for s in rec.learning_path(sid, cid)["steps"]]
+    assert re.findall(r'data-video-id="([^"]+)"', part) == want and want

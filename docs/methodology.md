@@ -605,6 +605,28 @@ tách quan hệ còn chia nhỏ hàng xóm → mean mỗi quan hệ nhiễu hơn
 làm** theo điều kiện đã ghi. Kết quả âm này vẫn là một phát hiện: mức phủ — tín hiệu "năng lực xấp xỉ" duy nhất có sẵn
 trong MOOCCubeX cho tập CS — không bổ sung thông tin cho R-GCN ở bài toán này.
 
+## GĐ3 — Lộ trình theo mục tiêu (2026-12-06): Implemented, CHƯA Validated
+
+**Lựa chọn (chốt với sinh viên).** Mục tiêu = **khóa X (+ video đích N, mặc định hết khóa)** — không dùng concept: mỗi
+concept trung vị 1 video (p90 6), tên chỉ có tiếng Trung (25k concept, không dịch hết); 122 khóa đã có tên tiếng Việt.
+Lộ trình **rút gọn theo điểm model**, thứ tự luôn theo chương (RQ3: thứ tự khóa là tín hiệu mạnh nhất).
+
+**Thuật toán** (`ServingRecommender.learning_path`, API `/courses`, `/path`; thẻ "Lộ trình theo mục tiêu" trong
+`frontend/index.html`; trên graph phục vụ — lịch sử trước mốc t_val):
+1. Vị trí p = chapter_rank của video sinh viên **xem gần nhất** trong X (hòa thời điểm → video index lớn hơn) — cùng
+   định nghĩa với baseline Course-order. Chưa xem video nào của X → p = 0.
+2. Phần còn lại R = video của X có p < rank ≤ N mà sinh viên chưa xem. Video chưa xem PHÍA TRƯỚC p chỉ được đếm
+   (`n_skipped_before`), không đưa vào lộ trình (người học đã chủ động đi tiếp).
+3. |R| ≤ L (mặc định 10, `serving.path_length`) → lộ trình = R. Ngược lại giữ L video **điểm cao nhất** (cùng điểm với
+   top-K: R-GCN, hoặc Popularity cho nhóm dự phòng), rồi **xếp lại theo chapter_rank**.
+4. Mỗi bước kèm hạng trong gợi ý chung + đường giải thích P1–P4 (correctness kiểm bằng `verify_path`, fidelity chưa đo).
+
+**Không có (nói rõ khi trình bày).** Không có quan hệ tiên quyết (0,31% nhãn) → "lộ trình" = thứ tự giáo trình được
+rút gọn, không phải lập kế hoạch theo kiến thức nền. Không đánh giá offline (không có nhãn "đã đạt mục tiêu") hay
+với người học → **Implemented, chưa Validated**. Rút gọn theo điểm có thể bỏ video nền tảng có điểm thấp.
+Test (`tests/test_api.py`): mọi bước thuộc khóa, chưa xem, trong (p, N], đúng thứ tự chương; rút gọn đúng top-L theo
+điểm; p tính lại độc lập khớp; API 404/422; E2E: thẻ hiện đúng các bước của `/path`.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

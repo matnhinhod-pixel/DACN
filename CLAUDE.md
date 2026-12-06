@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **94 pass** (2026-12-06; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **97 pass** (2026-12-06; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -215,7 +215,10 @@ LightGCN, + GCN homogeneous làm đối chứng.
   `data/backup_20261206/`. 2.5 cờ `model.watch_split` (rgcn.py `split_watched`, 10 quan hệ; `make -f tasks.mk train-rq4`)
   · 2.6 `report.py --rq4` → artifacts/report_RQ4.md: test R@10 0,0638 vs 0,0698, CI>0 0/5 seed (val + test) →
   **RQ4 KHÔNG ĐẠT** ("không thấy khác biệt ổn định", hướng hơi âm) → 2.7 demo KHÔNG làm. Tests **94 pass**.
-  Tiếp: GĐ3 (gợi ý theo mục tiêu + lộ trình, chỉ demo).
+- **GĐ3 (2026-12-06) — Implemented, CHƯA Validated:** lộ trình theo mục tiêu = khóa X (+ video đích). `recommender.py`
+  `learning_path` (vị trí = video xem gần nhất trong khóa như Course-order; phần còn lại > L=10 → top-L điểm R-GCN,
+  xếp lại theo chương), API `/courses` `/path`, thẻ "Lộ trình theo mục tiêu" ở index.html. Thiết kế: methodology.md
+  "GĐ3". Tên video ngoài 20 sinh viên demo chưa dịch (hiện tiếng Trung).
 
 ## 9. Tài liệu nền sâu hơn
 

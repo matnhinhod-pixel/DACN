@@ -217,6 +217,9 @@
   <a class="nav-item" href="#graphCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 6l4 4M18 6l-4 4M6 18l4-4M18 18l-4-4"/></svg>
     Đồ thị giải thích</a>
+  <a class="nav-item" href="#goalCard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h6a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h6"/></svg>
+    Lộ trình mục tiêu</a>
   <a class="nav-item" href="#historyCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
     Lịch sử học</a>
@@ -339,6 +342,24 @@
         <div class="xs muted mb-3">Mỗi lý do là một đường có thật trong lịch sử (đã kiểm). Mức trung thành với model
           (fidelity) đo trên <b>mẫu</b> sinh viên đạt <b>một phần</b>; chưa đo riêng cho từng gợi ý dưới đây.</div>
         <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
+      </section>
+
+      <!-- GĐ3: lộ trình theo mục tiêu -->
+      <section class="card-x mb-4" id="goalCard">
+        <div class="card-title-x">Lộ trình theo mục tiêu <span class="muted xs fw-normal">thử nghiệm — chưa được đánh giá</span></div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-7"><label class="xs muted" for="goalCourse">Khóa mục tiêu</label>
+            <select id="goalCourse" class="form-select form-select-sm" disabled><option>—</option></select></div>
+          <div class="col-md-5"><label class="xs muted" for="goalTarget">Học đến video</label>
+            <select id="goalTarget" class="form-select form-select-sm" disabled><option>—</option></select></div>
+        </div>
+        <div class="xs muted mb-2" id="pathMeta"></div>
+        <div class="alert alert-warning d-none py-1 xs" id="pathWarn"></div>
+        <div id="pathSteps"><div class="muted">Chọn một sinh viên…</div></div>
+        <div class="xs muted mt-2">Lộ trình = các video bạn <b>chưa xem</b> từ vị trí hiện tại (video xem gần nhất trong khóa)
+          đến video đích. Nếu nhiều hơn 10, giữ 10 video R-GCN chấm điểm cao nhất rồi <b>xếp theo thứ tự chương</b>.
+          Thứ tự lấy từ giáo trình, không từ quan hệ tiên quyết (dữ liệu gần như không có). Chưa được đánh giá offline
+          hay với người học (Implemented, chưa Validated).</div>
       </section>
 
       <!-- khóa đang học + chủ đề -->
@@ -552,26 +573,130 @@ function renderRecs(rec) {
       $("graphCard").scrollIntoView({ behavior: "smooth", block: "start" });
     });
     head.append(go);
-    card.append(head);
-
-    const why = el("ul", "why");
-    if (!r.explained) {
-      why.append(el("li", "muted fst-italic",
-        "Không có đường ≤ 3 bước trong lịch sử → gợi ý dựa trên tín hiệu xa hơn, không giải thích được bằng đường."));
-    }
-    for (const e of r.explanations) {
-      const li = el("li");
-      li.append(el("span", `kind kind-${e.kind}`, KIND[e.kind] ?? e.kind));
-      const t = el("div");
-      t.append(el("div", "", e.text));
-      if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
-      t.append(el("div", "xs muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên)`));
-      li.append(t);
-      why.append(li);
-    }
-    card.append(why);
+    card.append(head, whyList(r));
     box.append(card);
   }
+}
+
+// lý do của một video (dùng chung cho top-K và lộ trình)
+function whyList(r) {
+  const why = el("ul", "why");
+  if (!r.explained) {
+    why.append(el("li", "muted fst-italic",
+      "Không có đường ≤ 3 bước trong lịch sử → gợi ý dựa trên tín hiệu xa hơn, không giải thích được bằng đường."));
+  }
+  for (const e of r.explanations) {
+    const li = el("li");
+    li.append(el("span", `kind kind-${e.kind}`, KIND[e.kind] ?? e.kind));
+    const t = el("div");
+    t.append(el("div", "", e.text));
+    if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
+    t.append(el("div", "xs muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên)`));
+    li.append(t);
+    why.append(li);
+  }
+  return why;
+}
+
+// ---------- GĐ3: lộ trình theo mục tiêu (khóa + video đích) ----------
+let goal = null;  // { courses, path } — vẽ lại khi bật/tắt tên gốc
+const zhName = (o, f) => ($("showZh").checked && o[f + "_zh"] && o[f + "_zh"] !== o[f] ? `${o[f]} — ${o[f + "_zh"]}` : o[f]);
+
+function renderGoalCourses(courses, keep) {
+  const sel = $("goalCourse");
+  const groups = [["Khóa đã đăng ký", courses.filter((c) => c.enrolled)],
+                  ["Khóa khác", courses.filter((c) => !c.enrolled)]];
+  sel.replaceChildren(...groups.filter(([, cs]) => cs.length).map(([label, cs]) => {
+    const g = el("optgroup"); g.label = label;
+    g.append(...cs.map((c) => {
+      const o = el("option", "", `${zhName(c, "name")} · ${c.n_watched}/${c.n_videos} video đã xem`);
+      o.value = c.course_id;
+      return o;
+    }));
+    return g;
+  }));
+  if (keep && courses.some((c) => c.course_id === keep)) sel.value = keep;
+  sel.disabled = false;
+}
+
+function renderGoalTargets(p) {
+  // video đích, nhóm theo chương (phần trước " / " của tên video)
+  const sel = $("goalTarget");
+  const byCh = new Map();
+  for (const o of p.outline) {
+    const [ch] = o.title.includes(" / ") ? o.title.split(" / ") : ["(không rõ chương)"];
+    if (!byCh.has(ch)) byCh.set(ch, []);
+    byCh.get(ch).push(o);
+  }
+  const end = el("option", "", `Hết khóa (video ${p.n_videos})`); end.value = "";
+  sel.replaceChildren(end, ...[...byCh].map(([ch, os]) => {
+    const g = el("optgroup"); g.label = ch;
+    g.append(...os.map((o) => {
+      const x = el("option", "", `${o.rank}. ${zhName(o, "title")}${o.watched ? " ✓" : ""}`);
+      x.value = o.rank;
+      return x;
+    }));
+    return g;
+  }));
+  sel.value = p.target_rank === Math.max(...p.outline.map((o) => o.rank)) ? "" : String(p.target_rank);
+  sel.disabled = false;
+}
+
+function renderPath(p) {
+  const box = $("pathSteps");
+  const pos = p.position ? `đang ở video ${p.position}/${p.n_videos}` : "chưa xem video nào của khóa";
+  $("pathMeta").textContent = `${pos} · ${p.n_watched_in_course} video đã xem · còn ${p.n_remaining} video đến đích` +
+    (p.n_remaining > p.steps.length ? ` → hiện ${p.steps.length} video điểm cao nhất` : "") +
+    (p.n_skipped_before ? ` · ${p.n_skipped_before} video phía trước bạn đã bỏ qua (không đưa vào)` : "");
+  $("pathWarn").textContent = p.warning ?? "";
+  $("pathWarn").classList.toggle("d-none", !p.warning);
+  if (!p.steps.length) {
+    box.replaceChildren(el("div", "muted", p.n_remaining === 0 && p.position >= p.target_rank
+      ? "Bạn đã đi qua video đích này — chọn video đích xa hơn." : "Không còn video chưa xem đến đích."));
+    return;
+  }
+  box.replaceChildren(...p.steps.map((s) => {
+    const card = el("div", "rec");
+    card.dataset.videoId = s.video_id;
+    const head = el("div", "d-flex gap-3 align-items-start");
+    head.append(el("span", "rank", s.step));
+    const col = el("div", "flex-grow-1");
+    col.append(named(s, "title", "div", "title"),
+               el("div", "xs muted", `video ${s.rank_in_course} của khóa · điểm ${s.score.toFixed(2)} · ` +
+                 `hạng ${s.global_rank} trong gợi ý chung`));
+    head.append(col);
+    card.append(head, whyList(s));
+    return card;
+  }));
+}
+
+async function loadPath() {
+  if (!last) return;
+  const sid = last.rec.student_id, cid = $("goalCourse").value, t = $("goalTarget").value;
+  const courseChanged = !goal?.path || goal.path.course_id !== cid;
+  const q = `/path?student_id=${encodeURIComponent(sid)}&course_id=${encodeURIComponent(cid)}` +
+            (t && !courseChanged ? `&target_rank=${t}` : "");
+  $("pathSteps").replaceChildren(el("div", "muted", "Đang tính lộ trình…"));
+  try {
+    goal.path = await getJSON(q);
+    renderGoalTargets(goal.path);
+    renderPath(goal.path);
+    document.body.dataset.pathLoaded = `${sid}|${cid}`;  // E2E test
+  } catch (err) {
+    $("pathSteps").replaceChildren(el("div", "text-danger", `Lỗi gọi API — ${err.message}`));
+  }
+}
+
+async function loadGoal(sid) {
+  goal = { courses: (await getJSON(`/courses?student_id=${encodeURIComponent(sid)}`)).courses, path: null };
+  renderGoalCourses(goal.courses);
+  await loadPath();
+}
+
+function renderGoal() {
+  if (!goal) return;
+  renderGoalCourses(goal.courses, goal.path?.course_id);
+  if (goal.path) { renderGoalTargets(goal.path); renderPath(goal.path); }
 }
 
 // ---------- đồ thị giải thích (Cytoscape.js — nhãn vẽ trên canvas, không chèn HTML) ----------
@@ -715,7 +840,7 @@ function render() {
   if (!last) return;
   const { rec, prof } = last;
   renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
-  renderStats(rec, prof); renderRecs(rec); renderGraph(rec); renderHistory(prof);
+  renderStats(rec, prof); renderRecs(rec); renderGraph(rec); renderHistory(prof); renderGoal();
 }
 
 async function load(sid) {
@@ -726,8 +851,10 @@ async function load(sid) {
     const [rec, prof] = await Promise.all([getJSON(`/recommend?student_id=${q}`),
                                            getJSON(`/profile?student_id=${q}&limit=200`)]);
     last = { rec, prof };
+    goal = null;
     render();
     document.body.dataset.loaded = sid;  // E2E test: biết trang đã vẽ xong cho sinh viên nào
+    loadGoal(sid).catch((err) => $("pathSteps").replaceChildren(el("div", "text-danger", `Lỗi gọi API — ${err.message}`)));
   } catch (err) {
     showError(`Lỗi gọi API — ${err.message}`);
   }
@@ -780,6 +907,8 @@ $("themeToggle").addEventListener("change", (e) => {
 });
 
 $("showZh").addEventListener("change", render);
+$("goalCourse").addEventListener("change", loadPath);
+$("goalTarget").addEventListener("change", loadPath);
 $("searchInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.value.trim()) choose(e.target.value.trim());
 });

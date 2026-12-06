@@ -85,3 +85,7 @@ serving:
   max_k: 20
   paths_per_type: 1            # đường giải thích trả về MỖI loại (chọn ngẫu nhiên xác định theo (student, video))
   demo_students: 20            # số sinh viên demo (/students, mẫu đều) — phạm vi bản dịch translations_vi.csv
+  # GĐ3 lộ trình theo mục tiêu (/path, docs/methodology.md "GĐ3"): giữ L video điểm cao nhất của phần còn lại
+  # trong khóa mục tiêu, xếp lại theo chương. Implemented, CHƯA Validated.
+  path_length: 10
+  max_path_length: 20
