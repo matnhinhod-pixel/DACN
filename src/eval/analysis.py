@@ -333,6 +333,94 @@ def ablation_main(cfg, seeds):
     print(md)
 
 
+GATE_N = 100  # GĐ4 cổng 0: số ứng viên tầng 1 (cố định, không dò)
+
+
+def gate0_main(cfg, seeds):
+    """GĐ4 cổng 0 (methodology.md, chốt 2026-12-06): Course-order top-100 → R-GCN xếp lại. CHỈ val, không train lại."""
+    from src.eval.metrics import recall_at_k
+    from src.models.course_order import EPS
+
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    g, gtrain = sp["graphs"]["val"], sp["graphs"]["train"]
+    users = sp["warm"]["val"].long().sort().values
+    t = sp["targets"]["val"]
+    keep = torch.isin(t[0], users)
+    gt = {u: set() for u in users.tolist()}
+    for u, v in zip(t[0, keep].tolist(), t[1, keep].tolist()):
+        gt[u].add(v)
+    mask = CandidatePools(g).pool_mask(users, "global")
+
+    def ranked_lists(scores: torch.Tensor, k: int) -> list[list[int]]:
+        """Top-k trong pool, sort ổn định (hòa → index nhỏ) — đúng evaluate.py."""
+        s = scores.float().masked_fill(~mask, float("-inf"))
+        order = torch.sort(s, dim=1, descending=True, stable=True).indices[:, :k]
+        valid = torch.gather(mask, 1, order)
+        return [o[ok].tolist() for o, ok in zip(order, valid)]
+
+    def mean_recall(lists, k):
+        return np.array([recall_at_k(r, gt[u], k) for u, r in zip(users.tolist(), lists)])
+
+    co = CourseOrderRecommender()
+    co.fit(gtrain)
+    co.prepare(g)
+    s_co = co.score_batch(users)
+    co_lists = ranked_lists(s_co, GATE_N)
+    r100_co, r10_co = mean_recall(co_lists, GATE_N), mean_recall(co_lists, K)
+    ref = json.loads((ROOT / "artifacts/course_order/metrics.json").read_text())["results"]["val"]["global"]["recall@10"]
+    assert abs(r10_co.mean() - ref) < 1e-9, f"Course-order R@10 val {r10_co.mean():.6f} ≠ metrics.json {ref:.6f}"
+    print("  [ok] Course-order khớp metrics.json (val)", flush=True)
+
+    cand = [torch.tensor(sorted(c), dtype=torch.long) for c in co_lists]  # sort theo index → hòa điểm: index nhỏ trước
+    n_course = np.array([int((s_co[i, c] > EPS).sum()) for i, c in enumerate(cand)])
+    oracle = np.array([min(len(gt[u] & set(c.tolist())), K) / len(gt[u]) for u, c in zip(users.tolist(), cand)])
+
+    rer, r100_rg, crit = [], [], []
+    for d in run_dirs(RUNS["R-GCN"], seeds):
+        m, meta = load_gnn(d, gtrain)
+        m.prepare(g)
+        with torch.no_grad():
+            s = m.score_batch(users).float()
+        full = ranked_lists(s, GATE_N)
+        r10_full = mean_recall(full, K)
+        ref = meta["results"]["val"]["global"]["recall@10"]
+        assert abs(r10_full.mean() - ref) < 1e-9, f"{d.name}: R@10 val {r10_full.mean():.6f} ≠ metrics.json {ref:.6f}"
+        r100_rg.append(mean_recall(full, GATE_N).mean())
+        lists = [c[torch.sort(s[i, c], descending=True, stable=True).indices].tolist() for i, c in enumerate(cand)]
+        r = mean_recall(lists, K)
+        rer.append(r.mean())
+        diff = r - r10_co
+        bs = diff[np.random.default_rng(BOOT_SEED + int(meta.get("seed", 0))).integers(
+            0, len(diff), size=(BOOT, len(diff)))].mean(axis=1)
+        lo, hi = np.percentile(bs, [2.5, 97.5])
+        crit.append({"run": d.name, "R-GCN full R@10": f"{r10_full.mean():.4f}", "xếp lại R@10": f"{r.mean():.4f}",
+                     "chênh vs Course-order": f"{diff.mean():+.4f}", "CI95": f"[{lo:+.4f}; {hi:+.4f}]"})
+        print(f"  [ok] {d.name}: khớp metrics.json (val)", flush=True)
+
+    c1, c2 = r100_co.mean() >= 0.5, np.mean(rer) >= r10_co.mean()
+    passed = c1 and c2
+    summary = pd.DataFrame([
+        {"đại lượng": "(1) Recall@100 Course-order (trần tầng 2)", "giá trị": f"{r100_co.mean():.4f}",
+         "điều kiện": f"≥ 0,5 → {'ĐẠT' if c1 else 'KHÔNG'}"},
+        {"đại lượng": "(2) R@10 Course-order", "giá trị": f"{r10_co.mean():.4f}", "điều kiện": ""},
+        {"đại lượng": "(3) R@10 xếp lại bằng R-GCN (TB 5 seed)", "giá trị": fmt(np.mean(rer), np.std(rer, ddof=1)),
+         "điều kiện": f"≥ (2) → {'ĐẠT' if c2 else 'KHÔNG'}"},
+        {"đại lượng": "mô tả: trần R@10 trong C_u (oracle)", "giá trị": f"{oracle.mean():.4f}", "điều kiện": ""},
+        {"đại lượng": "mô tả: R-GCN full ranking Recall@100 (TB 5 seed)", "giá trị": f"{np.mean(r100_rg):.4f}",
+         "điều kiện": ""},
+        {"đại lượng": "mô tả: ứng viên từ thứ tự khóa / user (TB · trung vị)",
+         "giá trị": f"{n_course.mean():.1f} · {np.median(n_course):.0f}", "điều kiện": "phần còn lại = phá hòa phổ biến"},
+    ])
+    md = "\n".join([
+        "# GĐ4 cổng 0 — hệ hai tầng — tự sinh bởi `src/eval/analysis.py --gate0`\n",
+        f"VAL · pool global · {len(users)} warm user · tầng 1 = top-{GATE_N} Course-order · tầng 2 = điểm R-GCN đã train "
+        f"(seed {seeds}), không train lại. Thiết kế + tiêu chí chốt trước: docs/methodology.md \"GĐ4 cổng 0\".\n",
+        md_table(summary), "\n\n## Theo seed (paired bootstrap theo user, chỉ mô tả)\n", md_table(pd.DataFrame(crit)),
+        f"\n\n**Kết luận theo tiêu chí chốt trước: {'ĐẠT → đi tiếp 4.2' if passed else 'KHÔNG ĐẠT → dừng, sang GĐ5'}.**\n"])
+    print(md)
+    return md
+
+
 COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
             "LightGCN": "lightgcn_wd0_s{seed}"}
 COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
@@ -442,6 +530,9 @@ def main():
     if "--cold" in sys.argv:
         torch.set_num_threads(1)
         return cold_main(cfg, seeds)
+    if "--gate0" in sys.argv:
+        torch.set_num_threads(1)
+        return gate0_main(cfg, seeds)
     if "--ablation" in sys.argv:
         torch.set_num_threads(1)
         return ablation_main(cfg, seeds)

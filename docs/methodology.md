@@ -627,6 +627,44 @@ với người học → **Implemented, chưa Validated**. Rút gọn theo đi�
 Test (`tests/test_api.py`): mọi bước thuộc khóa, chưa xem, trong (p, N], đúng thứ tự chương; rút gọn đúng top-L theo
 điểm; p tính lại độc lập khớp; API 404/422; E2E: thẻ hiện đúng các bước của `/path`.
 
+## GĐ4 cổng 0 — hệ hai tầng: thiết kế CHỐT 2026-12-06 (TRƯỚC khi có số)
+
+**Câu hỏi.** Có đáng xây hệ hai tầng (Course-order tạo ứng viên → R-GCN xếp hạng lại, ~3 ngày) không? Cổng 0 đo bằng
+model ĐÃ train, KHÔNG train lại, **chỉ trên VAL** (test không chạm — để dành cho 4.2 nếu đi tiếp).
+
+**Định nghĩa** (`python src/eval/analysis.py --gate0`; graph lịch sử `graphs["val"]`, đáp án `targets["val"]`, warm val):
+- Tầng 1: C_u = **top-100** của Course-order hiện có (pool global, loại đã xem, sort ổn định — đúng `evaluate.py`).
+  N = 100 cố định, không dò.
+- Tầng 2 thử rẻ: xếp C_u theo điểm R-GCN `rgcn_wd0_s*` (5 seed), hòa → video index nhỏ trước.
+- Kiểm nạp đúng: R@10 Course-order và R-GCN (full ranking) tính lại phải khớp `metrics.json` (val).
+
+**Đo:** (1) Recall@100 của Course-order = **trần** của mọi tầng 2 · (2) R@10 Course-order · (3) R@10 xếp lại (TB 5 seed).
+Chỉ mô tả: trần R@10 trong C_u (oracle: min(|GT ∩ C_u|, 10) / |GT|) · số ứng viên thật sự từ thứ tự khóa (điểm > EPS,
+phần còn lại là phá hòa theo độ phổ biến) · paired bootstrap (3) − (2) theo seed.
+
+**Tiêu chí đi tiếp 4.2 ⇔ (1) ≥ 0,5 VÀ TB qua seed của (3) ≥ (2).** Không đạt → dừng, ghi kết quả âm, sang GĐ5; không
+thử biến thể khác (N khác, trộn điểm, …). Đạt → 4.2 có thiết kế + tiêu chí riêng (≥ 4/5 seed, val + test), chốt trước.
+Không thêm vào họ Holm của L1.
+
+### Kết quả cổng 0 (2026-12-06) — KHÔNG ĐẠT
+
+VAL, 689 warm user, R@10 Course-order và R-GCN tính lại khớp `metrics.json` (cả 5 seed):
+
+| đại lượng | giá trị |
+|---|---|
+| (1) Recall@100 Course-order — trần tầng 2 | 0,6436 (≥ 0,5: đạt) |
+| (2) R@10 Course-order | 0,2156 |
+| (3) R@10 Course-order top-100 → xếp lại bằng R-GCN | 0,1760 ± 0,0072 (< (2): **không đạt**) |
+| mô tả: trần R@10 trong C_u (oracle) · R-GCN full ranking R@10 | 0,6326 · 0,1038 |
+| mô tả: ứng viên từ thứ tự khóa / user (TB · trung vị) | 71,6 · 82 |
+
+Chênh (3) − (2) theo seed: −0,028 … −0,048, CI 95% < 0 ở **5/5 seed** (mô tả). **Kết luận theo tiêu chí chốt trước:
+không đi tiếp 4.2.** Diễn giải: lọc theo khóa giúp R-GCN rất nhiều (0,104 → 0,176 — thêm bằng chứng cho RQ3: thiếu thông
+tin vị trí là điểm yếu chính), nhưng **trong** tập ứng viên, thứ tự "video kế tiếp" vẫn tốt hơn thứ tự theo điểm R-GCN.
+Trần oracle 0,63 cho thấy còn khoảng trống lớn, nhưng thứ đóng được khoảng trống đó phải là một tầng 2 *biết vị trí*
+(train trên tập ứng viên, đặc trưng khoảng cách tới video gần nhất) — chưa kiểm, ghi vào **Hướng phát triển**, không
+thử thêm ở đây (tránh dò sau khi thấy số).
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

@@ -219,6 +219,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
   `learning_path` (vị trí = video xem gần nhất trong khóa như Course-order; phần còn lại > L=10 → top-L điểm R-GCN,
   xếp lại theo chương), API `/courses` `/path`, thẻ "Lộ trình theo mục tiêu" ở index.html. Thiết kế: methodology.md
   "GĐ3". Tên video ngoài 20 sinh viên demo chưa dịch (hiện tiếng Trung).
+- **GĐ4 cổng 0 (2026-12-06) — KHÔNG ĐẠT:** `analysis.py --gate0` (chỉ val, không train lại): Course-order top-100 →
+  R-GCN xếp lại R@10 0,176 ± 0,007 < Course-order 0,216 (CI<0 5/5 seed); trần Recall@100 0,64. → không làm 4.2 hệ hai
+  tầng; "tầng 2 biết vị trí" vào Hướng phát triển. Attention (4.3) / khảo sát (4.4): chưa quyết.
 
 ## 9. Tài liệu nền sâu hơn
 

@@ -37,7 +37,7 @@ Kiểm tra thêm (tiêu chí chốt trước khi có số):
 | Làm chắc | Target train lại, tái lập, dự phòng sinh viên mới | Xong (2026-12-06) |
 | GĐ2 | Năng lực xấp xỉ từ hành vi xem (RQ4) | Xong (2026-12-06): **không đạt** — mức phủ không giúp |
 | GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Implemented, chưa Validated (2026-12-06): `/courses`, `/path`, thẻ lộ trình |
-| GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Kế hoạch |
+| GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Cổng 0 hệ hai tầng **không đạt** (2026-12-06): Course-order top-100 → R-GCN xếp lại 0,176 < Course-order 0,216 (val) → không làm 4.2 |
 
 ## Cài đặt (Ubuntu, CPU, Python 3.12)
 Makefile của dự án tên là `tasks.mk`, nên lệnh nào cũng kèm `-f tasks.mk`.

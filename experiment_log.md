@@ -187,3 +187,8 @@
   nhóm tỉ lệ xem kỹ đều chênh âm (−0,010 / −0,003 / −0,005); ‖W_r‖ của full và partial gần bằng nhau. → Mức phủ không
   bổ sung thông tin cho dự đoán video kế tiếp; GĐ2 việc 2.7 (demo "mức nắm concept") KHÔNG làm. Báo cáo:
   `python src/eval/report.py --rq4` → artifacts/report_RQ4.md.
+- **2026-12-06 — GĐ4 cổng 0: hệ hai tầng (không train lại, CHỈ val; tiêu chí chốt trước trong methodology.md).**
+  Tầng 1 = top-100 Course-order, tầng 2 = xếp lại bằng điểm `rgcn_wd0_s*` (5 seed). Recall@100 Course-order 0,6436
+  (≥ 0,5 đạt) · R@10 Course-order 0,2156 · R@10 xếp lại 0,1760 ± 0,0072 (CI<0 5/5 seed) → **KHÔNG ĐẠT, không làm 4.2**.
+  Mô tả: R-GCN full 0,1038 → lọc theo khóa 0,1760; trần oracle trong ứng viên 0,6326. Tầng 2 biết vị trí → hướng phát
+  triển. Lệnh: `python src/eval/analysis.py --gate0` (in ra màn hình, ~5 giây).
