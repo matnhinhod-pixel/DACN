@@ -15,13 +15,15 @@ from src.models.rgcn import RGCNRecommender  # noqa: E402
 CFG = {"hidden_dim": 16, "num_layers": 2, "dropout": 0.0, "num_bases": None}
 
 
-def toy_graph(watched=None):
+def toy_graph(watched=None, coverage=None):
     g = HeteroData()
     g["student"].num_nodes, g["video"].num_nodes = 4, 6
     g["concept"].num_nodes, g["course"].num_nodes = 3, 2
     w = watched if watched is not None else torch.tensor([[0, 0, 1, 1, 2], [0, 1, 0, 1, 3]])
     g["student", "watched", "video"].edge_index = w
     g["student", "watched", "video"].edge_time = torch.arange(w.size(1))
+    if coverage is not None:  # RQ4 — split.py gắn TRƯỚC ToUndirected nên chiều ngược có bản sao
+        g["student", "watched", "video"].coverage = coverage
     # video 5: KHÔNG ai xem, chỉ có concept 2 + khóa 1 → item cold-start
     g["video", "covers", "concept"].edge_index = torch.tensor([[0, 1, 3, 5], [0, 0, 1, 2]])
     g["student", "enrolled_in", "course"].edge_index = torch.tensor([[0, 1, 2], [0, 0, 1]])
@@ -222,6 +224,50 @@ def test_relations_filter_keeps_only_named_and_reverse():
     assert len(full.edge_types) == 8
     with pytest.raises(AssertionError):
         RGCNRecommender({**CFG, "relations": ["khong_co"]}).build(g)
+
+
+# Cạnh mặc định: (0,0) (0,1) (1,0) (1,1) (2,3). User 0 xem KỸ, user 1 xem LƯỚT cùng 2 video; 0.5 đúng ngưỡng → full.
+COV = torch.tensor([0.9, 0.5, 0.2, 0.1, 0.7])
+
+
+def test_split_watched_partitions_by_threshold_and_keeps_original():
+    """RQ4: watched → full (c ≥ ngưỡng) + partial, cả chiều ngược; graph gốc không bị sửa."""
+    from src.models.rgcn import split_watched
+
+    g = toy_graph(coverage=COV)
+    g2 = split_watched(g, 0.5)
+    full = g2["student", "watched_full", "video"].edge_index
+    part = g2["student", "watched_partial", "video"].edge_index
+    assert set(zip(*full.tolist())) == {(0, 0), (0, 1), (2, 3)}
+    assert set(zip(*part.tolist())) == {(1, 0), (1, 1)}
+    assert torch.equal(g2["video", "rev_watched_full", "student"].edge_index, full.flip(0))
+    assert torch.equal(g2["video", "rev_watched_partial", "student"].edge_index, part.flip(0))
+    assert ("student", "watched", "video") not in g2.edge_types
+    assert ("student", "watched", "video") in g.edge_types and g["student", "watched", "video"].num_edges == 5
+    with pytest.raises(ValueError, match="coverage"):
+        split_watched(toy_graph(), 0.5)
+
+
+def test_watch_split_adds_relations_and_separates_full_from_partial():
+    """Bật cờ → 10 quan hệ; user 0 (kỹ) ≠ user 1 (lướt) dù cùng video. Tắt → y hệt mốc (embedding trùng)."""
+    g, users = toy_graph(coverage=COV), torch.arange(4)
+    ms = {}
+    for ws in (None, 0.5):
+        torch.manual_seed(0)
+        ms[ws] = RGCNRecommender({**CFG, "watch_split": ws})
+        ms[ws].build(g)
+        ms[ws].prepare(g)
+    assert len(ms[0.5].edge_types) == 10 and len(ms[None].edge_types) == 8
+    e_on, e_off = ms[0.5]._emb["student"], ms[None]._emb["student"]
+    assert torch.allclose(e_off[0], e_off[1], atol=1e-6)
+    assert not torch.allclose(e_on[0], e_on[1], atol=1e-4)
+    torch.manual_seed(0)
+    base = RGCNRecommender(CFG)
+    base.build(g)
+    base.prepare(g)
+    assert torch.equal(base.score_batch(users), ms[None].score_batch(users))
+    with pytest.raises(ValueError):
+        RGCNRecommender({**CFG, "watch_split": 0.5, "recent_k": 5})
 
 
 def test_lightgcn_propagation_matches_pyg_reference():

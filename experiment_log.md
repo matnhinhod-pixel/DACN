@@ -180,3 +180,10 @@
 - **2026-12-06 — Tái lập từ commit sạch (`rgcn_repro_s42`, git d16e03f, worktree sạch, `--no-log`).** So với `rgcn_wd0_s42`
   (0f1f602-dirty): val R@10 0,1038207364 · test R@10 0,0816872038 · NDCG@10 và pool khóa đăng ký — **trùng từng chữ số**,
   cùng 27 epoch. → Cờ "-dirty" ở các run cũ không làm sai số liệu. Lệnh: `make -f tasks.mk repro`.
+- **2026-12-06 — RQ4: tách watched theo mức phủ (`rgcn_ws50_wd0_s*`, `model.watch_split=0.5`, 10 quan hệ, 5 seed,
+  `--no-log`; thiết kế + tiêu chí chốt TRƯỚC khi có số).** Val R@10 0,0973±0,0082 vs 0,1038 · test 0,0638±0,0062 vs
+  0,0698. Paired bootstrap watch_split − R-GCN: val −0,0065 (CI>0 0/5, CI<0 1/5) · test −0,0059 (0/5, 1/5) →
+  **không đạt: "không thấy khác biệt ổn định"** (hướng hơi âm). Mô tả: c trung vị 0,70 (test), 62% cạnh full; theo 3
+  nhóm tỉ lệ xem kỹ đều chênh âm (−0,010 / −0,003 / −0,005); ‖W_r‖ của full và partial gần bằng nhau. → Mức phủ không
+  bổ sung thông tin cho dự đoán video kế tiếp; GĐ2 việc 2.7 (demo "mức nắm concept") KHÔNG làm. Báo cáo:
+  `python src/eval/report.py --rq4` → artifacts/report_RQ4.md.

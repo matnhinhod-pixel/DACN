@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline train-l1 repro report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
+.PHONY: help setup etl graph baseline train-l1 repro train-rq4 report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -41,6 +41,13 @@ repro:         ## Tái lập: train R-GCN seed 42 vào rgcn_repro_s42 rồi so R
 	python -c "import json; f=lambda r: json.load(open(f'artifacts/{r}/metrics.json')); \
 	a, b = f('rgcn_wd0_s42'), f('rgcn_repro_s42'); \
 	[print(f\"{p:5s} R@10 cũ {a['results'][p]['global']['recall@10']:.4f} ({a['git']})  mới {b['results'][p]['global']['recall@10']:.4f} ({b['git']})\") for p in ('val', 'test')]"
+
+# RQ4 (thiết kế chốt 2026-12-06: docs/methodology.md "RQ4"). So với rgcn_wd0_s* — cùng seed, chỉ đổi cờ watch_split.
+RQ4_SEEDS ?= 42 1 2 3 4
+train-rq4:     ## RQ4: R-GCN tách watched_full / watched_partial (coverage ≥ 0,5) × RQ4_SEEDS → artifacts/rgcn_ws50_wd0_s*
+	for s in $(RQ4_SEEDS); do \
+	  python src/train/run.py --model rgcn --seed $$s --tag ws50_wd0_s$$s --no-log --set model.watch_split=0.5 || exit 1; \
+	done
 
 # W09 ablation (thiết kế: docs/methodology.md "W09 — Ablation quan hệ"). 1 run ≈ 2,5 phút CPU; chạy nền khi nhiều seed.
 ABL_SEEDS ?= 42 1 2 3 4

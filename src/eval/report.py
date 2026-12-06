@@ -3,6 +3,7 @@
     python src/eval/report.py                    # in bảng + ghi artifacts/report_L1.md
     python src/eval/report.py --ablation         # W09: ablation quan hệ → artifacts/report_W09_ablation.md
     python src/eval/report.py --final            # W09: kiểm định cuối (Holm) + kiểm thống nhất → report_final.md
+    python src/eval/report.py --rq4              # RQ4: watch_split vs R-GCN (tiêu chí chốt trước) → report_RQ4.md
 
 Đọc artifacts/<run>/metrics.json (mean theo user, mỗi seed) và per_user_<phase>.parquet
 (metric từng user) của các run đã chạy bằng src/train/run.py, rồi tính:
@@ -490,8 +491,121 @@ def extra_report(seeds: list[int]) -> str:
     return "\n".join(out)
 
 
+# RQ4 (docs/methodology.md "RQ4 — mức độ tương tác", thiết kế chốt 2026-12-06 TRƯỚC khi có số)
+WS = "rgcn_ws50_wd0_s{seed}"
+WS_THRESHOLD = 0.5
+COV_BINS = [0, 0.1, 0.5, 0.9, 1.0001]
+COV_LABELS = ["< 0,1", "0,1–0,5", "0,5–0,9", "≥ 0,9"]
+
+
+def rq4_coverage(sp: dict) -> pd.DataFrame:
+    """Phân bố coverage trên từng graph lịch sử (mỗi graph một mốc) — chỉ mô tả."""
+    from src.graph.schema import WATCHED
+    stats = json.loads((ROOT / "data/processed/splits/split_stats.json").read_text())["coverage"]
+    rows = []
+    for ph in ("train", "val", "test"):
+        c = sp["graphs"][ph][WATCHED].coverage.numpy()
+        share = pd.Series(pd.cut(c, COV_BINS, right=False, labels=COV_LABELS)).value_counts(normalize=True)
+        rows.append({"graph": ph, "cạnh": len(c), "trung vị c": f"{np.median(c):.2f}",
+                     **{lab: f"{share[lab]:.0%}" for lab in COV_LABELS},
+                     "full (≥ 0,5)": f"{(c >= WS_THRESHOLD).mean():.0%}",
+                     "độ dài dự phòng": f"{stats[ph]['duration_fallback'] / stats[ph]['edges']:.0%}",
+                     "không có đoạn hợp lệ": stats[ph]["no_segment"]})
+    return pd.DataFrame(rows)
+
+
+def rq4_summary(seeds: list[int]) -> pd.DataFrame:
+    rows = []
+    for name, pat in [("R-GCN (mốc L1)", RUNS["R-GCN"]), ("R-GCN watch_split 0,5", WS)]:
+        res = [json.loads((d / "metrics.json").read_text()) for d in run_dirs(pat, seeds)]
+        row = {"model": name}
+        for phase in ("val", "test"):
+            for k in ("recall@10", "ndcg@10"):
+                v = np.array([r["results"][phase]["global"][k] for r in res])
+                row[f"{phase} {k}"] = fmt(v.mean(), v.std(ddof=1))
+        row["epoch dừng"] = ",".join(str(len(r.get("train_history", [])) or "?") for r in res)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def rq4_groups(sp: dict, seeds: list[int]) -> pd.DataFrame:
+    """Test: 3 nhóm sinh viên bằng nhau theo tỉ lệ cạnh watched_full trong lịch sử (graph test) — chỉ mô tả."""
+    from src.graph.schema import WATCHED
+    s = sp["graphs"]["test"][WATCHED]
+    hist = pd.DataFrame({"user": s.edge_index[0].numpy(), "full": (s.coverage >= WS_THRESHOLD).numpy()})
+    share = hist.groupby("user")["full"].mean()
+    users = sp["warm"]["test"].numpy()
+    a = pd.concat([user_r10(WS, x, "test")["recall@10"] for x in seeds], axis=1).mean(axis=1)
+    b = pd.concat([user_r10(RUNS["R-GCN"], x, "test")["recall@10"] for x in seeds], axis=1).mean(axis=1)
+    df = pd.DataFrame({"share": share.reindex(users)}, index=users)
+    df["a"], df["b"] = a.reindex(users), b.reindex(users)
+    has = df["share"].notna()
+    # rank(method="first") → 3 nhóm số user bằng nhau kể cả khi nhiều user cùng tỉ lệ (vd 1,0)
+    df["nhóm"] = "không có lịch sử xem"
+    df.loc[has, "nhóm"] = pd.qcut(df.loc[has, "share"].rank(method="first"), 3,
+                                  labels=["thấp", "giữa", "cao"]).astype(str)
+    rows = []
+    for g, d in df.groupby("nhóm", sort=False):
+        rows.append({"nhóm (tỉ lệ watched_full)": g, "user": len(d),
+                     "khoảng tỉ lệ": "—" if d["share"].isna().all() else
+                     f"{d['share'].min():.2f}–{d['share'].max():.2f}",
+                     "R-GCN R@10": f"{d['b'].mean():.4f}", "watch_split R@10": f"{d['a'].mean():.4f}",
+                     "chênh": f"{(d['a'] - d['b']).mean():+.4f}"})
+    order = {"thấp": 0, "giữa": 1, "cao": 2}
+    return pd.DataFrame(rows).sort_values("nhóm (tỉ lệ watched_full)", key=lambda c: c.map(order).fillna(3))
+
+
+def rq4_weights(sp: dict, seeds: list[int]) -> pd.DataFrame:
+    """Chuẩn Frobenius của W_r đã học (mỗi lớp) cho các quan hệ watched_* — TB ± std qua seed. Chỉ mô tả:
+    chuẩn lớn ≠ quan trọng hơn (embedding đầu vào cũng được học), chỉ để xem model có đối xử hai quan hệ khác nhau."""
+    import torch
+
+    from src.models.rgcn import RGCNRecommender
+    m = RGCNRecommender({"watch_split": WS_THRESHOLD})
+    m.build(sp["graphs"]["train"])
+    names = [et[1] for et in m.edge_types]
+    norms = []
+    for d in run_dirs(WS, seeds):
+        sd = torch.load(d / "model.pt", weights_only=True)
+        n_layers = len([k for k in sd if k.endswith(".weight") and k.startswith("convs.")])
+        norms.append({(layer, r): float(sd[f"convs.{layer}.weight"][names.index(r)].norm())
+                      for layer in range(n_layers) for r in names if "watched" in r})
+    rows = []
+    for r in [x for x in names if "watched" in x]:
+        row = {"quan hệ": r}
+        for layer in range(len({k[0] for k in norms[0]})):
+            v = np.array([n[(layer, r)] for n in norms])
+            row[f"lớp {layer + 1} ‖W_r‖"] = fmt(v.mean(), v.std(ddof=1))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def rq4_report(seeds: list[int]) -> str:
+    import torch
+    cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    out = ["# RQ4 — tách watched theo mức phủ (watched_full c ≥ 0,5 / watched_partial) — "
+           "`python src/eval/report.py --rq4`\n",
+           "Thiết kế + tiêu chí chốt 2026-12-06 TRƯỚC khi có số (docs/methodology.md \"RQ4\"). Chỉ đổi một biến "
+           f"(`model.watch_split: {WS_THRESHOLD}`), cùng 5 seed {seeds} với mốc `rgcn_wd0_s*`. Pool global, warm user. "
+           f"**Đạt ⇔ CI 95% (paired bootstrap {BOOT} lần theo user) của watch_split − R-GCN > 0 ở ≥ {MIN_SEEDS}/"
+           f"{len(seeds)} seed trên CẢ val lẫn test.** Một so sánh, báo cáo riêng — không thuộc họ Holm L1.\n",
+           "## 1. Kết quả\n", md_table(rq4_summary(seeds)), "\n",
+           md_table(pd.DataFrame([{"so sánh (A − B)": "watch_split − R-GCN", **seed_criterion(WS, RUNS["R-GCN"], seeds)}])),
+           "\n", "## 2. Phân bố mức phủ c (chỉ mô tả)\n", md_table(rq4_coverage(sp)), "\n",
+           "## 3. Theo nhóm sinh viên — test, R@10 TB qua seed (chỉ mô tả, không kiểm định)\n",
+           md_table(rq4_groups(sp, seeds)), "\n",
+           "## 4. Trọng số học được của các quan hệ watched_* (chỉ mô tả)\n", md_table(rq4_weights(sp, seeds)), "\n"]
+    return "\n".join(out)
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    if "--rq4" in sys.argv:
+        md = rq4_report([int(s) for s in cfg["seeds_for_report"]])
+        (ROOT / "artifacts" / "report_RQ4.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
     if "--extra" in sys.argv:
         print(extra_report([int(s) for s in cfg["seeds_for_report"]]))
         return

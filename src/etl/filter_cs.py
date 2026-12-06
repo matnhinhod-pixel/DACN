@@ -3,6 +3,7 @@
 Đầu ra (data/interim/):
     cs_videos.parquet       ccid | by_label | by_concept      (tập video CS, ~4.8K)
     interactions.parquet    user_id | ccid | ts               (cạnh watched, lần đầu xem)
+    watch_segments.parquet  user_id | ccid | start_point | end_point | ts   (mọi đoạn xem của các cặp trên — RQ4)
     filter_cs_stats.json    số dòng sau mỗi bước (điền data_dictionary.md)
 
 Luồng (giải thích: docs/methodology.md, quyết định: data/data_dictionary.md):
@@ -130,28 +131,34 @@ def build_interactions(con, cfg: dict, user_video: str, ignore_errors: bool) -> 
     start, end = window_epochs(cfg)
     min_n = int(cfg["min_interactions_per_user"])
 
-    # [2]+[3]+[4]: bung seq, ts = segment sớm nhất của mỗi lần xem, nối ccid CS,
-    # rồi min(ts) theo (user, ccid) trên TOÀN BỘ thời gian (xem lại không thành positive).
+    # [2]+[3]: stream log MỘT lần, bung seq, chỉ giữ lượt xem video CS (kèm danh sách đoạn xem).
     con.execute(f"""
-        CREATE TEMP TABLE first_view AS
+        CREATE TEMP TABLE cs_views AS
         WITH s AS (
             SELECT user_id, unnest(seq) AS v
             FROM read_json('{user_video}', format='newline_delimited',
                 columns={{'user_id': 'VARCHAR',
                           'seq': 'STRUCT(video_id VARCHAR,
-                                         segment STRUCT(local_start_time BIGINT)[])[]'}},
+                                         segment STRUCT(start_point DOUBLE, end_point DOUBLE,
+                                                        local_start_time BIGINT)[])[]'}},
                 maximum_object_size={int(db['max_object_size'])},
                 ignore_errors={'true' if ignore_errors else 'false'})
-        ),
-        e AS (
-            SELECT user_id, v.video_id AS video_id,
-                   list_min(list_transform(v.segment, x -> x.local_start_time)) AS ts
-            FROM s
         )
-        SELECT e.user_id, m.ccid, min(e.ts) AS ts
-        FROM e JOIN cs_vmap m USING (video_id)
-        WHERE e.ts IS NOT NULL
-        GROUP BY e.user_id, m.ccid
+        SELECT s.user_id, m.ccid, s.v.segment AS seg
+        FROM s JOIN cs_vmap m ON m.video_id = s.v.video_id
+    """)
+    # [4]: ts = segment sớm nhất của mỗi lần xem, rồi min(ts) theo (user, ccid) trên TOÀN BỘ thời gian
+    # (xem lại không thành positive).
+    con.execute("""
+        CREATE TEMP TABLE first_view AS
+        WITH e AS (
+            SELECT user_id, ccid, list_min(list_transform(seg, x -> x.local_start_time)) AS ts
+            FROM cs_views
+        )
+        SELECT user_id, ccid, min(ts) AS ts
+        FROM e
+        WHERE ts IS NOT NULL
+        GROUP BY user_id, ccid
     """)
 
     # [5a] Cắt cửa sổ [start, end) — SAU khi đã lấy lần đầu xem
@@ -166,6 +173,17 @@ def build_interactions(con, cfg: dict, user_video: str, ignore_errors: bool) -> 
         JOIN (SELECT user_id FROM in_window GROUP BY user_id HAVING count(*) >= {min_n}) u
         USING (user_id)
     """)
+    # [5c] RQ4: mọi đoạn xem (MỌI thời điểm) của các cặp (user, ccid) trong interactions. Lọc theo mốc
+    # thời gian làm ở split.py (mỗi graph lịch sử một mốc) — ETL không biết mốc nên KHÔNG lọc ở đây.
+    con.execute("""
+        CREATE TEMP TABLE watch_segments AS
+        WITH x AS (SELECT user_id, ccid, unnest(seg) AS g FROM cs_views)
+        SELECT x.user_id, x.ccid, g.start_point AS start_point, g.end_point AS end_point,
+               g.local_start_time AS ts
+        FROM x JOIN interactions i USING (user_id, ccid)
+        WHERE g.local_start_time IS NOT NULL
+    """)
+    con.execute("DROP TABLE cs_views")
 
     return {
         "window_start_epoch": start,
@@ -177,6 +195,7 @@ def build_interactions(con, cfg: dict, user_video: str, ignore_errors: bool) -> 
         "interactions": count(con, "interactions"),
         "users": count(con, "interactions", "DISTINCT user_id"),
         "videos": count(con, "interactions", "DISTINCT ccid"),
+        "watch_segments": count(con, "watch_segments"),
     }
 
 
@@ -232,6 +251,8 @@ def main():
     con.execute(f"COPY cs_videos TO '{out_dir / 'cs_videos.parquet'}' (FORMAT parquet)")
     con.execute(f"""COPY (SELECT * FROM interactions ORDER BY ts, user_id, ccid)
                     TO '{out_dir / 'interactions.parquet'}' (FORMAT parquet)""")
+    con.execute(f"""COPY (SELECT * FROM watch_segments ORDER BY user_id, ccid, ts, start_point, end_point)
+                    TO '{out_dir / 'watch_segments.parquet'}' (FORMAT parquet)""")
     stats["seconds"] = round(time.time() - t0, 1)
     (out_dir / "filter_cs_stats.json").write_text(
         json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -89,6 +89,12 @@ Peak RAM 3,6–4,2 GB, ~15 giây (DuckDB `memory_limit=3GB`). 5 sanity check pas
 | **Sau user ≥5 → `interactions.parquet`** | **63.212 cạnh · 4.845 user · 4.098 video** |
 | Video CS / user | p50=9, p75=15, p90=25, p99=69, max=151 |
 | Khoảng thời gian thực tế | 2020-08-02 → 2020-10-31 (giờ Asia/Shanghai) |
+| `watch_segments.parquet` (RQ4, thêm 2026-12-06) | 603.170 đoạn xem của 63.212 cặp trên (mọi cặp có ≥1 đoạn; 1.099 đoạn end ≤ start bị bỏ khi tính) |
+| Mức phủ c (graph test, mốc t_val) | trung vị 0,70 · **62% cạnh c ≥ 0,5** (train/val: 64%) · 8% cạnh dùng độ dài dự phòng (< 5 người xem) |
+
+Thêm `watch_segments` (2026-12-06): ETL đọc log MỘT lần, giữ thêm `start_point`/`end_point`; `interactions.parquet`
+và `cs_videos.parquet` tạo lại **trùng 100%** bản cũ; ~21 giây, peak RAM 4,2 GB. Log không có độ dài video → ước lượng
+ở `split.py` (methodology.md "RQ4"). Khác file mẫu (mọi ngành, xuân: chỉ 35% cặp phủ ≥ 50%).
 
 So sánh phạm vi trên file đầy đủ (user ≥5, split 70/15/15 theo thời gian):
 

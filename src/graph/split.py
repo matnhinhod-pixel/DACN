@@ -14,6 +14,8 @@ NGUYÊN TẮC (giải thích đầy đủ: docs/methodology.md "Chống leakage"
    (test dùng train+val làm lịch sử: dữ liệu trước t_val đã là quá khứ khi dự đoán sau t_val;
     model KHÔNG train lại trên val, cạnh val chỉ làm ngữ cảnh. Chốt 2026-11-10.)
 5. Cạnh ngược thêm SAU khi cắt, trên từng graph lịch sử.
+6. RQ4: watched có thuộc tính `coverage` (mức phủ video) tính RIÊNG mỗi graph, chỉ từ đoạn xem trước mốc
+   của graph đó (train/val → t_train, test → t_val). id_maps luôn đọc ở processed_dir chính (id ổn định).
 
 Đầu vào:  data/processed/hetero_graph.pt (build_graph.py — cạnh xuôi, chưa split)
 Đầu ra:   data/processed/splits/split.pt  (+ split_stats.json)
@@ -90,14 +92,19 @@ def split_message_supervision(train_idx: torch.Tensor, disjoint_train_ratio: flo
     return msg, sup
 
 
-def history_graph(full, watched_idx: torch.Tensor, enroll_cut: int, add_reverse: bool):
-    """Graph lịch sử: watched chỉ gồm watched_idx, enrolled_in chỉ enroll_ts < enroll_cut."""
+def history_graph(full, watched_idx: torch.Tensor, enroll_cut: int, add_reverse: bool,
+                  coverage: torch.Tensor | None = None):
+    """Graph lịch sử: watched chỉ gồm watched_idx, enrolled_in chỉ enroll_ts < enroll_cut.
+    coverage (RQ4): mức phủ từng cạnh watched đã tính với CÙNG mốc → thuộc tính cạnh (cạnh ngược nhận bản sao)."""
     g = copy.copy(full)  # copy nông; mọi tensor bị thay đều được gán mới bên dưới
     for et in full.edge_types:
         g[et].edge_index = full[et].edge_index.clone()
     w = full[WATCHED]
     g[WATCHED].edge_index = w.edge_index[:, watched_idx]
     g[WATCHED].edge_time = w.edge_time[watched_idx]
+    if coverage is not None:
+        assert len(coverage) == len(watched_idx)
+        g[WATCHED].coverage = coverage
     keep = full[ENROLLED_IN].edge_time < enroll_cut
     g[ENROLLED_IN].edge_index = full[ENROLLED_IN].edge_index[:, keep]
     g[ENROLLED_IN].edge_time = full[ENROLLED_IN].edge_time[keep]
@@ -105,6 +112,57 @@ def history_graph(full, watched_idx: torch.Tensor, enroll_cut: int, add_reverse:
         from torch_geometric.transforms import ToUndirected
         g = ToUndirected()(g)  # thêm (dst, rev_rel, src) cho mọi quan hệ — SAU khi đã cắt
     return g
+
+
+def watch_coverage(seg: dict, edge_index: torch.Tensor, cutoff: int, num_videos: int,
+                   quantile: float = 0.9, min_viewers: int = 5) -> tuple[torch.Tensor, dict]:
+    """RQ4: mức phủ c(u, v) ∈ [0, 1] cho từng cạnh watched, CHỈ dùng đoạn xem có ts < cutoff.
+
+    seg: {"u", "v", "start", "end", "ts"} mảng numpy cùng độ dài (index student / video của graph).
+    Độ dài D(v) = phân vị `quantile` của end_point lớn nhất mỗi người xem v (≥ min_viewers người), ít hơn → max.
+    c = độ dài HỢP các khoảng [start, end] của u trên v / D(v), kẹp [0, 1]. Cạnh không có đoạn hợp lệ → 0.
+    """
+    import pandas as pd
+
+    keep = (seg["ts"] < cutoff) & (seg["end"] > seg["start"])
+    df = pd.DataFrame({k: seg[k][keep] for k in ("u", "v", "start", "end")})
+    df["start"] = df["start"].clip(lower=0)
+    df = df.sort_values(["u", "v", "start", "end"], kind="stable").reset_index(drop=True)
+    # hợp khoảng: phần mới của mỗi đoạn = end − max(start, end lớn nhất của các đoạn TRƯỚC trong cùng cặp)
+    prev_end = df.groupby(["u", "v"], sort=False)["end"].cummax().groupby([df["u"], df["v"]], sort=False).shift(1)
+    df["new"] = (df["end"] - np.maximum(df["start"], prev_end.fillna(-np.inf))).clip(lower=0)
+    per_pair = df.groupby(["u", "v"], sort=False).agg(union=("new", "sum"), maxend=("end", "max")).reset_index()
+
+    by_v = per_pair.groupby("v")["maxend"]
+    n_view = by_v.size()
+    dur = np.where(n_view >= min_viewers, by_v.quantile(quantile), by_v.max())
+    D = np.zeros(num_videos)
+    D[n_view.index.to_numpy()] = dur
+    per_pair["c"] = np.clip(per_pair["union"] / np.maximum(D[per_pair["v"].to_numpy()], 1e-9), 0, 1)
+
+    key = per_pair["u"].to_numpy().astype(np.int64) * num_videos + per_pair["v"].to_numpy()
+    lookup = pd.Series(per_pair["c"].to_numpy(), index=key)
+    ek = edge_index[0].numpy().astype(np.int64) * num_videos + edge_index[1].numpy()
+    c = lookup.reindex(ek).fillna(0.0).to_numpy()
+    fallback = (n_view < min_viewers).reindex(edge_index[1].numpy()).fillna(True).to_numpy()
+    info = {"edges": int(len(c)), "no_segment": int((~np.isin(ek, key)).sum()),
+            "duration_fallback": int(fallback.sum()), "full_ge_0.5": int((c >= 0.5).sum())}
+    return torch.tensor(c, dtype=torch.float32), info
+
+
+def load_segments(path: Path, processed: Path) -> dict | None:
+    """watch_segments.parquet (ID gốc) → mảng index theo id_maps.json. Thiếu file → None."""
+    if not path.exists():
+        return None
+    import pandas as pd
+    ids = json.loads((processed / "id_maps.json").read_text(encoding="utf-8"))
+    s_idx = {s: i for i, s in enumerate(ids["student"])}
+    v_idx = {v: i for i, v in enumerate(ids["video"])}
+    df = pd.read_parquet(path)
+    u, v = df["user_id"].map(s_idx), df["ccid"].map(v_idx)
+    assert u.notna().all() and v.notna().all(), "watch_segments có ID ngoài id_maps.json"
+    return {"u": u.to_numpy(np.int64), "v": v.to_numpy(np.int64), "start": df["start_point"].to_numpy(float),
+            "end": df["end_point"].to_numpy(float), "ts": df["ts"].to_numpy(np.int64)}
 
 
 def pairs(ei: torch.Tensor) -> set:
@@ -166,11 +224,24 @@ def main():
     rev = bool(gcfg.get("add_reverse_edges", True))
     train_val = torch.cat([ts["train"], ts["val"]]).sort().values
 
+    seg = load_segments(Path(cfg["watch_segments"]), Path(cfg["processed_dir"])) if cfg.get("watch_segments") else None
+    cov_cfg = cfg.get("coverage", {})
+    cov_info = {}
+
+    def cov(name, idx, cut):
+        if seg is None:
+            return None
+        c, cov_info[name] = watch_coverage(seg, w.edge_index[:, idx], cut, full["video"].num_nodes,
+                                           float(cov_cfg.get("quantile", 0.9)), int(cov_cfg.get("min_viewers", 5)))
+        return c
+
     graphs = {
-        "train": history_graph(full, msg, ts["t_train"], rev),
-        "val": history_graph(full, ts["train"], ts["t_train"], rev),
-        "test": history_graph(full, train_val, ts["t_val"], rev),
+        "train": history_graph(full, msg, ts["t_train"], rev, cov("train", msg, ts["t_train"])),
+        "val": history_graph(full, ts["train"], ts["t_train"], rev, cov("val", ts["train"], ts["t_train"])),
+        "test": history_graph(full, train_val, ts["t_val"], rev, cov("test", train_val, ts["t_val"])),
     }
+    if seg is None:
+        print("  [!] không có watch_segments → graph không có coverage (RQ4 không chạy được)")
     targets = {"train_sup": w.edge_index[:, sup], "val": w.edge_index[:, ts["val"]],
                "test": w.edge_index[:, ts["test"]]}
     hist_users = {"val": torch.unique(w.edge_index[0, ts["train"]]),
@@ -206,6 +277,7 @@ def main():
         "enrolled_in_edges": {k: graphs[k][ENROLLED_IN].num_edges for k in graphs},
         "graph_edge_types": [list(et) for et in graphs["test"].edge_types],
         "num_students": full[STUDENT].num_nodes,
+        "coverage": cov_info,
         "seed": cfg["seed"],
     }
     (out / "split_stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2),

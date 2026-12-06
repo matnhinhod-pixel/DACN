@@ -37,6 +37,8 @@ student ─watched→ video ─covers→ concept
   cùng dữ liệu không?
 - **RQ3:** R-GCN có vượt baseline Course-order không, và ở nhóm sinh viên nào
   (ít/nhiều tương tác)?
+- **RQ4 (thêm 2026-12-06, mở rộng):** Phân biệt *xem kỹ* với *xem lướt* (mức độ tương tác, năng lực xấp xỉ)
+  có cải thiện gợi ý không? Thiết kế: mục "RQ4 — mức độ tương tác".
 
 ## Model lõi
 Popularity · Content-based · Course-order · LightGCN · R-GCN · đối chứng
@@ -538,6 +540,70 @@ Mốc (cấu hình chung) val R@10 0,1031 ± 0,0044 (seed 42, 1, 2). Chỉ nhìn
 - **Không giá trị nào thắng 3/3 → giữ cấu hình, KHÔNG mở test, bảng L1 giữ nguyên.** Kết luận "R-GCN ≈ LightGCN trên
   val, hơn trên test (không vững sau Holm)" không đổi. Nghi vấn "LightGCN thiệt vì dùng cấu hình tune cho R-GCN" không
   đứng trong lưới đã thử. Giới hạn: lưới nhỏ (6 giá trị), không tune hidden_dim cho model nào.
+
+## RQ4 — mức độ tương tác: thiết kế CHỐT 2026-12-06 (TRƯỚC khi có số)
+
+**Động cơ.** Hệ thống hiện chỉ biết sinh viên *đã xem* video nào, không biết xem kỹ hay lướt. MOOCCubeX không có
+nhãn đúng/sai nối được concept (0,04% log làm bài), nhưng log xem có từng đoạn: `start_point`, `end_point` (giây trong
+video), `speed`, `local_start_time`. Soi trên file mẫu 100 MB (mọi ngành, xuân 2020; gộp theo cặp sinh viên–video):
+phủ < 10% video: 36% · 10–50%: 29% · 50–90%: 19% · ≥ 90%: 16% → tín hiệu phân hóa mạnh. Xem lại hiếm (2,8% cặp)
+→ không dùng. Log **không có độ dài video** → phải ước lượng. Cần kiểm lại phân bố trên đúng tập CS thu 2020 (báo cáo
+cùng kết quả, không dùng để đổi thiết kế).
+
+**Định nghĩa (mỗi graph lịch sử dùng mốc của chính nó: train/val → t_train, test → t_val; ký hiệu mốc = T).**
+- Chỉ dùng đoạn có `local_start_time < T` và `end_point > start_point`. Các `video_id` cùng `ccid` gộp chung.
+- Độ dài ước lượng D_T(v) = phân vị 90 của "end_point lớn nhất mỗi người xem" trên mọi người xem v trước T, nếu có
+  ≥ 5 người xem; ít hơn → end_point lớn nhất quan sát được trước T. Báo cáo tỉ lệ cạnh rơi vào trường hợp dự phòng.
+- Mức phủ c_T(u, v) = độ dài HỢP các khoảng [start, end] của u trên v (trước T) / D_T(v), kẹp vào [0, 1].
+  Tốc độ xem không dùng (phủ tính theo giây video, không theo thời gian thực).
+
+**Model.** Cờ `model.watch_split: 0.5` (null = như cũ). Cạnh `watched` (và chiều ngược) tách thành hai quan hệ:
+`watched_full` (c ≥ 0,5) và `watched_partial` (c < 0,5) → 10 quan hệ thay vì 8. R-GCN vốn có trọng số riêng mỗi quan hệ
+nên **không đổi kiến trúc**; chỉ đổi đúng một biến này, mọi thứ khác theo cấu hình chốt. Ngưỡng **cố định 0,5**, không
+dò ngưỡng. Thư mục `rgcn_ws50_wd0_s{seed}`, 5 seed {42, 1, 2, 3, 4}.
+
+**Không đổi.** Đáp án vẫn là "có xem" (bất kể mức phủ), split, tập cạnh, pool global, khung đánh giá. Mức phủ là thuộc
+tính cạnh `coverage` trong graph lịch sử, model khác bỏ qua.
+
+**Chống leakage.**
+- ETL lưu đoạn xem kèm thời gian; `split.py` tính `coverage` cho từng graph lịch sử bằng mốc của graph đó.
+- Test đơn vị: thêm đoạn xem sau mốc không làm đổi `coverage` hay D_T. Test dữ liệu thật: mọi đoạn dùng có thời gian < T.
+- Tập cạnh, đáp án của `split.pt` tạo lại phải TRÙNG bản cũ; chạy lại `make -f tasks.mk repro` phải ra đúng số đã báo cáo.
+
+**Tiêu chí (giống mục Kiểm tra bổ sung).** RQ4 **đạt** ⇔ R-GCN `watch_split` − R-GCN: hiệu R@10 theo user, paired
+bootstrap 2.000 lần, CI 95% không chứa 0 ở **≥ 4/5 seed trên CẢ val lẫn test**. Không đạt → "không thấy khác biệt ổn
+định": mức phủ không bổ sung thông tin cho bài toán dự đoán video kế tiếp. Một so sánh, ghi trước → báo cáo riêng,
+không thêm vào họ Holm của L1 (đã khóa).
+
+**Chỉ mô tả (không đổi kết luận):** phân bố c trên tập CS · kết quả chia theo nhóm sinh viên (tỉ lệ cạnh `watched_full`,
+ba nhóm bằng nhau) · trọng số học được của hai quan hệ.
+
+**Dữ liệu thật sau ETL (2026-12-06, trước khi train):** 603.170 đoạn xem; graph test: trung vị c = 0,70, **62% cạnh
+`watched_full`** (train/val 64%), 8% cạnh dùng độ dài dự phòng, 47 cạnh train không có đoạn hợp lệ (c = 0). Phân bố
+lệch về phía xem kỹ so với file mẫu nhưng hai quan hệ đều đủ lớn → giữ nguyên thiết kế (ngưỡng 0,5). Split tạo lại trùng
+100% bản cũ (mốc, đáp án, warm, mọi cạnh); `make -f tasks.mk repro` ra đúng mọi số đã báo cáo.
+
+**Demo (chỉ khi RQ4 đạt):** "mức nắm concept xấp xỉ" = trung bình c của các video thuộc concept đó trong lịch sử;
+hiển thị kiểu "bạn đã xem kỹ concept X". Gọi là **xấp xỉ từ hành vi xem**, không gọi là năng lực: xem hết ≠ hiểu.
+
+### Kết quả RQ4 (2026-12-06) — KHÔNG ĐẠT
+
+`rgcn_ws50_wd0_s*` (5 seed) vs `rgcn_wd0_s*`, pool global, warm user (`python src/eval/report.py --rq4` →
+artifacts/report_RQ4.md):
+
+| | val R@10 | test R@10 | chênh TB (val · test) | seed CI>0 · CI<0 (val · test) |
+|---|---|---|---|---|
+| R-GCN (mốc) | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 | | |
+| R-GCN watch_split 0,5 | 0,0973 ± 0,0082 | 0,0638 ± 0,0062 | −0,0065 · −0,0059 | 0/5 · 1/5 — 0/5 · 1/5 |
+
+**Kết luận theo tiêu chí chốt trước: "không thấy khác biệt ổn định"** — tách xem kỹ / xem lướt không giúp dự đoán video
+kế tiếp (hướng hơi âm, chỉ 1/5 seed có CI < 0 nên cũng không kết luận "kém"). Mô tả (không đổi kết luận): cả ba nhóm sinh
+viên theo tỉ lệ cạnh xem kỹ đều chênh âm (thấp −0,010 · giữa −0,003 · cao −0,005); chuẩn ‖W_r‖ của watched_full và
+watched_partial gần bằng nhau (lớp 1: 8,10 vs 8,17) → model không tách bạch hai quan hệ. Giải thích khả dĩ (chưa kiểm
+chứng): đáp án là "có xem" bất kể mức phủ, và tín hiệu chính của bài toán là vị trí trong khóa (RQ3), không phải độ kỹ;
+tách quan hệ còn chia nhỏ hàng xóm → mean mỗi quan hệ nhiễu hơn. **Demo "mức nắm concept xấp xỉ" (GĐ2 việc 2.7) không
+làm** theo điều kiện đã ghi. Kết quả âm này vẫn là một phát hiện: mức phủ — tín hiệu "năng lực xấp xỉ" duy nhất có sẵn
+trong MOOCCubeX cho tập CS — không bổ sung thông tin cho R-GCN ở bài toán này.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến

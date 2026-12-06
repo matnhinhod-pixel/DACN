@@ -30,10 +30,15 @@ graph chỉ student–video; concept/course không vào message passing. Cũng d
 
 Đối chứng RQ2 (`model.homogeneous: true`): gộp mọi quan hệ thành MỘT (cùng W cho mọi cạnh),
 giữ nguyên mọi thứ khác (embedding, số lớp, cách train) → khác biệt chỉ do "tách quan hệ hay không".
+
+RQ4 (`model.watch_split: 0.5`, thiết kế chốt 2026-12-06 — docs/methodology.md): tách watched (+ chiều ngược)
+thành watched_full (coverage ≥ ngưỡng) và watched_partial → 10 quan hệ. `coverage` do split.py tính RIÊNG cho
+từng graph lịch sử, chỉ từ đoạn xem trước mốc của graph đó → không leakage. Ngưỡng CỐ ĐỊNH, không dò.
 """
 
 from __future__ import annotations
 
+import copy
 from typing import Sequence
 
 import torch
@@ -42,11 +47,38 @@ import torch.nn.functional as F
 from torch_geometric.nn import RGCNConv
 
 from src.graph.schema import (COURSE_CONTAINS_VIDEO, NEXT_IN_COURSE, PREV_IN_COURSE, STUDENT,
-                              VIDEO)
+                              VIDEO, WATCHED)
 
 from .base import BaseRecommender
 
 REV_WATCHED = (VIDEO, "rev_watched", STUDENT)  # tên do ToUndirected sinh ở split.py
+# RQ4: quan hệ ẢO chỉ tồn tại trong model (graph trên đĩa vẫn là watched + coverage)
+WATCHED_FULL = (STUDENT, "watched_full", VIDEO)
+WATCHED_PARTIAL = (STUDENT, "watched_partial", VIDEO)
+REV_WATCHED_FULL = (VIDEO, "rev_watched_full", STUDENT)
+REV_WATCHED_PARTIAL = (VIDEO, "rev_watched_partial", STUDENT)
+_WATCH_SPLIT = {WATCHED: (WATCHED_FULL, WATCHED_PARTIAL),
+                REV_WATCHED: (REV_WATCHED_FULL, REV_WATCHED_PARTIAL)}
+
+
+def split_watched(g, threshold: float):
+    """Bản sao NÔNG của g: watched/rev_watched → *_full (coverage ≥ ngưỡng) + *_partial. g gốc không đổi.
+
+    Cạnh không có đoạn xem hợp lệ trước mốc có coverage 0 → partial (đúng thiết kế chốt).
+    """
+    g2 = copy.copy(g)
+    for et, (full, part) in _WATCH_SPLIT.items():
+        if et not in g2.edge_types:
+            continue
+        s = g2[et]
+        if "coverage" not in s:
+            raise ValueError(f"model.watch_split cần thuộc tính coverage trên {et} — chạy lại "
+                             "`make -f tasks.mk graph` (split.py) với watch_segments.parquet")
+        m = s.coverage >= threshold
+        g2[full].edge_index = s.edge_index[:, m]
+        g2[part].edge_index = s.edge_index[:, ~m]
+        del g2[et]
+    return g2
 
 
 def course_sequence_edges(g) -> torch.Tensor:
@@ -158,6 +190,10 @@ class RGCNRecommender(BaseRecommender):
         self.next_in_course = bool(self.config.get("next_in_course", False))
         rk = self.config.get("recent_k")
         self.recent_k = int(rk) if rk else None  # None/0 = dùng toàn bộ lịch sử (mốc)
+        ws = self.config.get("watch_split")
+        self.watch_split = float(ws) if ws is not None else None  # None = watched một quan hệ (mốc)
+        if self.watch_split is not None and self.recent_k:
+            raise ValueError("watch_split và recent_k chưa hỗ trợ dùng chung (đổi một biến mỗi run)")
         if self.homogeneous:
             self.name = "gcn_homogeneous"
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -176,6 +212,8 @@ class RGCNRecommender(BaseRecommender):
         if keep:  # chỉ giữ quan hệ được nêu tên (+ chiều ngược rev_<tên>) — RQ1 / ablation
             types = [et for et in types if et[1].removeprefix("rev_") in set(keep)]
             assert types, f"model.relations={keep} không khớp quan hệ nào"
+        if self.watch_split is not None:  # RQ4: thay watched/rev_watched bằng bản full + partial
+            types = [t for et in types for t in _WATCH_SPLIT.get(et, (et,))]
         self.edge_types = sorted(types)  # cố định id quan hệ
         num_nodes = {nt: train_graph[nt].num_nodes for nt in self.node_types}
         m = self.config
@@ -192,6 +230,8 @@ class RGCNRecommender(BaseRecommender):
 
     def typed_edges(self, graph):
         """(edge_index, edge_type, offset) trên chỉ số node CHUNG — đúng đầu vào encoder nhận."""
+        if self.watch_split is not None:
+            graph = split_watched(graph, self.watch_split)
         masks = None
         if self.recent_k:
             # student CHỈ nhận tin từ K video xem gần nhất (cạnh video→student); cạnh xuôi

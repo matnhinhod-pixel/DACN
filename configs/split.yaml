@@ -22,3 +22,10 @@ test_ratio:  0.15      # train + val + test = 1.0
 disjoint_train_ratio: 0.3   # 30% cạnh train làm nhãn, 70% làm message-passing
 
 seed: 42
+
+# RQ4 (docs/methodology.md "RQ4 — mức độ tương tác", chốt 2026-12-06): thuộc tính `coverage` của cạnh watched,
+# tính RIÊNG cho từng graph lịch sử, chỉ từ đoạn xem có ts < mốc của graph đó. Thiếu file → bỏ qua (không có coverage).
+watch_segments: data/interim/watch_segments.parquet
+coverage:
+  quantile: 0.9      # độ dài video ước lượng = phân vị này của "end_point lớn nhất mỗi người xem"
+  min_viewers: 5     # ít người xem hơn → dùng end_point lớn nhất quan sát được

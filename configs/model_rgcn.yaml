@@ -25,6 +25,9 @@ model:
   # Thử 2026-11-14 (3 seed): K=5 val 0,0820, K=10 val 0,0929 vs 0,0982 → không giữ tổng thể
   # (nhưng giúp user lịch sử >20 video ×3 — xem experiment_log).
   recent_k: null
+  # RQ4 (chốt 2026-12-06, docs/methodology.md): ngưỡng coverage tách watched → watched_full / watched_partial
+  # (10 quan hệ). null = watched một quan hệ (mốc L1). Thí nghiệm: --set model.watch_split=0.5, KHÔNG dò ngưỡng.
+  watch_split: null
 
 train:
   # Trần; thực tế dừng bằng early stopping. Nâng 50 → 100 (2026-11-14): R-GCN chỉ student–video chạm

@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **87 pass** (2026-12-06; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **94 pass** (2026-12-06; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -89,6 +89,7 @@ artifacts/    output train local (model.pt gitignored, giữ metrics.json + báo
 - **RQ1:** Thông tin dị thể (concept, course) có ích không? (R-GCN đầy đủ vs chỉ student–video).
 - **RQ2:** Message passing theo từng quan hệ (R-GCN) vs gộp chung (GCN homogeneous — đối chứng).
 - **RQ3:** R-GCN vs Course-order (baseline tuần tự MẠNH), chia theo nhóm sinh viên.
+- **RQ4 (mở rộng, chốt 2026-12-06):** tách `watched` thành xem kỹ / xem lướt (mức phủ ≥ 0,5) có giúp không → **KHÔNG** (2026-12-06).
 
 Baselines bắt buộc: Popularity, Content-based, **Course-order (mạnh, đừng coi thường)**,
 LightGCN, + GCN homogeneous làm đối chứng.
@@ -208,6 +209,13 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Kế hoạch tiếp (chốt với sinh viên 2026-12-06):** GĐ2 năng lực xấp xỉ từ hành vi xem (RQ4, dữ liệu sẵn trong
   `user-video.json`: start/end_point, speed) → GĐ3 gợi ý theo mục tiêu + lộ trình (chỉ demo, Implemented chưa Validated)
   → GĐ4 tùy chọn (cổng 0 hệ hai tầng / attention / khảo sát nhỏ) → GĐ5 báo cáo W10. Cắt khi trễ: GĐ4 → GĐ3 → GĐ2.
+- **GĐ2 (2026-12-06):** 2.2 thiết kế RQ4 chốt (methodology.md) · 2.3 xong: `filter_cs.py` ghi thêm
+  `data/interim/watch_segments.parquet`; `split.py` gắn `coverage` vào watched (mỗi graph một mốc, `configs/split.yaml`);
+  split tạo lại trùng 100%, repro trùng mọi số; test chống leakage coverage (dữ liệu giả + thật). Bản sao lưu cũ:
+  `data/backup_20261206/`. 2.5 cờ `model.watch_split` (rgcn.py `split_watched`, 10 quan hệ; `make -f tasks.mk train-rq4`)
+  · 2.6 `report.py --rq4` → artifacts/report_RQ4.md: test R@10 0,0638 vs 0,0698, CI>0 0/5 seed (val + test) →
+  **RQ4 KHÔNG ĐẠT** ("không thấy khác biệt ổn định", hướng hơi âm) → 2.7 demo KHÔNG làm. Tests **94 pass**.
+  Tiếp: GĐ3 (gợi ý theo mục tiêu + lộ trình, chỉ demo).
 
 ## 9. Tài liệu nền sâu hơn
 
