@@ -90,10 +90,17 @@ def demo_strings(n_students: int) -> list[tuple[str, str]]:
     out = [("course", n) for n in r.names_zh["course"]]
     for s in students(limit=n_students)["students"]:
         sid = s["student_id"]
-        for rec in r.top_k(sid)["recommendations"]:
+        # top-K gốc + "Có thể bạn bỏ lỡ" + bước lộ trình của khóa mặc định (khóa đầu /courses) — kèm đường giải thích
+        items = r.top_k(sid)["recommendations"] + r.top_k(sid, exclude_next=True)["recommendations"]
+        items += r.learning_path(sid, r.courses(sid)[0]["course_id"])["steps"]
+        for rec in items:
             out.append(("video", r.names_zh["video"][rec["video_idx"]]))
             for e in rec["explanations"]:
                 out += [(kind, r.names_zh[kind][idx]) for kind, idx in e["via"].items() if kind in r.names_zh]
+        nxt = r.next_up(sid)
+        out += [("video", r.names_zh["video"][x["video_idx"]]) for x in nxt["items"]]
+        if nxt.get("last_video"):
+            out.append(("video", r.names_zh["video"][nxt["last_video"]["video_idx"]]))
         for h in db.history(sid, 20):
             out += [("video", r.names_zh["video"][h["video_idx"]]), ("course", h["course_name"])]
         out += [("course", c["name"]) for c in db.enrolled_courses(sid)]

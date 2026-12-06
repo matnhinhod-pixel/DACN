@@ -5,7 +5,9 @@
   · đồ thị giải thích (Cytoscape.js, vendor/, MIT) · cột phải col-3 (thẻ sinh viên, xem gần đây, donut số đường theo loại). Chỉ tham khảo bố cục/màu,
   KHÔNG chép mã Mazer: CSS tự viết + Bootstrap 5.3.3 (vendor/) + font Nunito (vendor/nunito, OFL) → chạy offline.
   FastAPI phục vụ tại "/" (cùng origin với API → không cần CORS): make -f tasks.mk api → http://127.0.0.1:8000/
-  Trang KHÔNG chứa logic gợi ý/dịch: chỉ hiển thị JSON của /students, /recommend, /profile.
+  Trang KHÔNG chứa logic gợi ý/dịch: chỉ hiển thị JSON của /students, /recommend, /profile, /next, /session,
+  /courses, /path. Sát thực tế (2026-12-06): hai thẻ "Học tiếp" (Course-order) + "Có thể bạn bỏ lỡ" (R-GCN, bỏ trùng),
+  nút "✓ Đã xem" (POST /session/watch → tính lại, không train lại), mỗi gợi ý một lý do chính + "Xem thêm".
   Dữ liệu chèn bằng textContent (không chèn HTML) → tên lạ không phá được trang.
 -->
 <html lang="vi">
@@ -162,6 +164,20 @@
     .kind-P3_enrolled { background: var(--p3); }
     .kind-P4_collaborative { background: var(--p4); }
     .zh { color: var(--muted); font-size: 12.5px; }
+    .why-more summary { cursor: pointer; color: var(--link); font-size: 12.5px; font-weight: 700; padding: 6px 0 0; }
+    .why-more .why { margin-top: 4px; }
+    .scope { font-size: 11px; color: var(--muted); }
+    .kind-next { background: var(--primary); color: var(--primary-fg); }
+    .ctx { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 11.5px; font-weight: 700; margin-top: 4px; }
+    .ctx-skipped { background: #fff3cd; color: #664d03; }
+    .ctx-ahead { background: var(--soft); color: var(--heading); }
+    .ctx-new { background: var(--soft); color: var(--muted); }
+    [data-theme="dark"] .ctx-skipped { background: #4d3d06; color: #ffe08a; }
+    .watch-btn { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
+                 padding: 3px 10px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
+    .watch-btn:hover { background: var(--soft); }
+    .watch-btn:disabled { opacity: .5; cursor: wait; }
+    .btn-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
     .hist li { padding: 9px 0; border-bottom: 1px solid var(--border); color: var(--heading); font-weight: 600; font-size: 14px; }
     .hist li .xs { font-weight: 400; }
     .hist li:last-child { border-bottom: 0; }
@@ -211,9 +227,12 @@
   <a class="nav-item active" href="#top">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
     Tổng quan</a>
+  <a class="nav-item" href="#nextCard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    Học tiếp</a>
   <a class="nav-item" href="#recsCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.3 9.2l6.1-.6z"/></svg>
-    Gợi ý cho bạn</a>
+    Có thể bạn bỏ lỡ</a>
   <a class="nav-item" href="#graphCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 6l4 4M18 6l-4 4M6 18l4-4M18 18l-4-4"/></svg>
     Đồ thị giải thích</a>
@@ -277,8 +296,9 @@
         <div style="flex:1;min-width:0">
           <h2 id="hello">Xin chào 👋</h2>
           <h3>Hôm nay bạn muốn học gì tiếp?</h3>
-          <p>Gợi ý dựa trên lịch sử học và đồ thị khóa học – concept. Mỗi gợi ý kèm lý do có thật trong lịch sử của bạn.</p>
-          <a class="btn-primary-x" href="#recsCard">Xem gợi ý</a>
+          <p>"Học tiếp" theo thứ tự khóa bạn đang học; "Có thể bạn bỏ lỡ" do R-GCN chọn từ lịch sử học và đồ thị
+            khóa học – concept, kèm lý do có thật trong lịch sử của bạn.</p>
+          <a class="btn-primary-x" href="#nextCard">Xem gợi ý</a>
         </div>
         <!-- minh họa tự vẽ: chồng sách + mũ tốt nghiệp, tô theo bảng màu -->
         <svg width="180" height="140" viewBox="0 0 170 140" aria-hidden="true">
@@ -312,6 +332,25 @@
         </div></div>
       </div>
 
+      <!-- 1. Học tiếp (Course-order) -->
+      <section class="card-x mb-4" id="nextCard">
+        <div class="card-title-x">Học tiếp <span class="muted xs fw-normal" id="nextMeta"></span></div>
+        <div id="nextItems"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
+        <div class="xs muted mt-2">Video đứng ngay sau video bạn xem gần nhất, theo thứ tự giáo trình của khóa. Đây là
+          baseline <b>Course-order</b> — cách mạnh nhất đã đo trên dữ liệu (test Recall@10 0,199, gấp ~3 lần R-GCN):
+          71% video người học xem tiếp nằm phía trước trong cùng khóa. Lý do = chính quy tắc này.</div>
+      </section>
+
+      <!-- 2. Có thể bạn bỏ lỡ (R-GCN, bỏ video đã có ở Học tiếp) -->
+      <section class="card-x mb-4" id="recsCard">
+        <div class="card-title-x">Có thể bạn bỏ lỡ <span class="muted xs fw-normal" id="meta"></span></div>
+        <div class="xs muted mb-3">R-GCN chọn từ lịch sử học + đồ thị khóa – concept, <b>bỏ</b> các video đã có ở "Học tiếp".
+          Phần lớn là video bạn đã bỏ qua trong khóa đang học (63% trên sinh viên test); nhãn vàng/xám cho biết từng video
+          nằm ở đâu. Mỗi gợi ý hiện <b>một</b> lý do chính — một đường có thật trong lịch sử (đã kiểm); mức trung thành với
+          model (fidelity) đo trên mẫu đạt <b>một phần</b>.</div>
+        <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
+      </section>
+
       <!-- đồ thị giải thích -->
       <section class="card-x mb-4" id="graphCard">
         <div class="card-title-x">Đồ thị giải thích <span class="muted xs fw-normal">đường có thật trong lịch sử của bạn</span></div>
@@ -332,16 +371,8 @@
           <span><span class="ln" style="background:var(--p4)"></span>P4 Cộng tác</span>
         </div>
         <div class="xs mt-2" id="graphInfo" style="color:var(--heading)">Bấm vào một node để xem tên đầy đủ.</div>
-        <div class="xs muted mt-1">Mỗi gợi ý vẽ tối đa 1 đường mỗi loại (chọn ngẫu nhiên, giống thẻ gợi ý bên dưới).
+        <div class="xs muted mt-1">Vẽ các gợi ý của thẻ "Có thể bạn bỏ lỡ", tối đa 1 đường mỗi loại (chọn ngẫu nhiên, giống thẻ đó).
           Đường cho biết gợi ý <b>nối</b> với lịch sử ra sao; mức ảnh hưởng thật lên model chỉ đo được một phần (W06).</div>
-      </section>
-
-      <!-- top-5 -->
-      <section class="card-x mb-4" id="recsCard">
-        <div class="card-title-x">Top-5 gợi ý cho bạn <span class="muted xs fw-normal" id="meta"></span></div>
-        <div class="xs muted mb-3">Mỗi lý do là một đường có thật trong lịch sử (đã kiểm). Mức trung thành với model
-          (fidelity) đo trên <b>mẫu</b> sinh viên đạt <b>một phần</b>; chưa đo riêng cho từng gợi ý dưới đây.</div>
-        <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
       </section>
 
       <!-- GĐ3: lộ trình theo mục tiêu -->
@@ -395,6 +426,14 @@
           <div class="bar"><span id="bar30" style="background:var(--p3);width:0%"></span></div>
           <div class="xs muted mt-1" id="lbl30">30 ngày: —</div>
         </div>
+      </div>
+
+      <div class="card-x mb-4" id="sessionCard">
+        <div class="card-title-x">Đã xem trong phiên <button class="watch-btn" type="button" id="sessionReset" disabled>Đặt lại</button></div>
+        <div class="xs" id="sessionInfo" style="color:var(--heading)"></div>
+        <ol id="sessionList" class="hist list-unstyled mb-0"></ol>
+        <div class="xs muted mt-2">Bấm "✓ Đã xem" ở một video để giả định bạn vừa xem nó: gợi ý và lộ trình tính lại ngay
+          bằng model đã train (không train lại). Chỉ lưu trong bộ nhớ server, không ghi vào dữ liệu.</div>
       </div>
 
       <div class="card-x mb-4" id="historyCard">
@@ -520,7 +559,7 @@ function renderTopics(p) {
 function renderStats(rec, p) {
   const n = rec.recommendations.length;
   const k = rec.recommendations.filter((r) => r.explained).length;
-  $("nHist").textContent = p.n_history;
+  $("nHist").textContent = last?.sess?.n ? `${p.n_history} +${last.sess.n}` : p.n_history;
   $("nCourses").textContent = p.enrolled_courses.length;
   $("nExpl").textContent = `${k}/${n}`;
   $("nConcepts").textContent = p.concepts_seen.length;
@@ -563,8 +602,8 @@ function renderRecs(rec) {
     const head = el("div", "d-flex gap-3 align-items-start");
     head.append(el("span", "rank", r.rank));
     const col = el("div", "flex-grow-1");
-    col.append(named(r, "title", "div", "title"),
-               el("div", "xs muted", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
+    col.append(named(r, "title", "div", "title"), contextTag(r.context),
+               el("div", "xs muted mt-1", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
     head.append(col);
     const go = el("button", "to-graph", "Xem trên đồ thị");
     go.type = "button";
@@ -572,30 +611,100 @@ function renderRecs(rec) {
       selectGraph(r.rank);
       $("graphCard").scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    head.append(go);
+    const btns = el("div", "btn-col");
+    btns.append(go, watchButton(r.video_id));
+    head.append(btns);
     card.append(head, whyList(r));
     box.append(card);
   }
 }
 
-// lý do của một video (dùng chung cho top-K và lộ trình)
+// một lý do (một đường giải thích)
+function whyLine(e) {
+  const li = el("li");
+  li.append(el("span", `kind kind-${e.kind}`, KIND[e.kind] ?? e.kind));
+  const t = el("div");
+  t.append(el("div", "", e.text));
+  if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
+  t.append(el("div", "xs muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên) · ` +
+    (e.scope === "video" ? "nói vì sao VIDEO này" : "chỉ nói vì sao KHÓA này")));
+  li.append(t);
+  return li;
+}
+
+// lý do của một video (dùng chung cho "bỏ lỡ" và lộ trình): MỘT lý do chính (API đánh dấu primary — ưu tiên đường
+// giải thích video P4/P1 rồi mới đến đường giải thích khóa P3/P2), các lý do còn lại gấp trong "Xem thêm"
 function whyList(r) {
+  const box = el("div");
   const why = el("ul", "why");
+  box.append(why);
   if (!r.explained) {
     why.append(el("li", "muted fst-italic",
       "Không có đường ≤ 3 bước trong lịch sử → gợi ý dựa trên tín hiệu xa hơn, không giải thích được bằng đường."));
+    return box;
   }
-  for (const e of r.explanations) {
+  const [main, ...rest] = r.explanations;
+  why.append(whyLine(main));
+  if (rest.length) {
+    const more = el("details", "why-more");
+    more.append(el("summary", "", `Xem thêm ${rest.length} lý do`));
+    const ul = el("ul", "why");
+    ul.append(...rest.map(whyLine));
+    more.append(ul);
+    box.append(more);
+  }
+  return box;
+}
+
+// nút "✓ Đã xem" (phiên demo)
+function watchButton(videoId) {
+  const b = el("button", "watch-btn", "✓ Đã xem");
+  b.type = "button";
+  b.title = "Giả định bạn vừa xem video này → gợi ý tính lại ngay";
+  b.dataset.watch = videoId;
+  b.addEventListener("click", () => markWatched(videoId, b));
+  return b;
+}
+
+// nhãn vị trí của video "bỏ lỡ" so với chỗ bạn đang học
+function contextTag(c) {
+  if (!c || c.kind === "new") return el("span", "ctx ctx-new", "Khóa bạn chưa học");
+  const course = zhName(c, "course_name");
+  return c.kind === "skipped"
+    ? el("span", "ctx ctx-skipped", `Bạn đã bỏ qua · video ${c.rank_in_course}/${c.n_videos} của «${course}», bạn đang ở ${c.position}`)
+    : el("span", "ctx ctx-ahead", `Phía trước · video ${c.rank_in_course}/${c.n_videos} của «${course}», bạn đang ở ${c.position}`);
+}
+
+// ---------- Học tiếp (Course-order) ----------
+function renderNext(n) {
+  const box = $("nextItems");
+  if (!n.items.length) {
+    $("nextMeta").textContent = "";
+    box.replaceChildren(el("div", "muted", n.note ?? "Chưa có video học tiếp."));
+    return;
+  }
+  $("nextMeta").textContent = `khóa ${zhName(n, "course_name")} · đang ở video ${n.position}/${n.n_videos}`;
+  box.replaceChildren(...n.items.map((it) => {
+    const card = el("div", "rec");
+    card.dataset.nextId = it.video_id;  // E2E test
+    const head = el("div", "d-flex gap-3 align-items-start");
+    head.append(el("span", "rank", it.rank));
+    const col = el("div", "flex-grow-1");
+    col.append(named(it, "title", "div", "title"),
+               el("div", "xs muted", `video ${it.rank_in_course}/${n.n_videos} của khóa`));
+    head.append(col, watchButton(it.video_id));
+    const why = el("ul", "why");
     const li = el("li");
-    li.append(el("span", `kind kind-${e.kind}`, KIND[e.kind] ?? e.kind));
-    const t = el("div");
-    t.append(el("div", "", e.text));
-    if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
-    t.append(el("div", "xs muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên)`));
-    li.append(t);
+    li.append(el("span", "kind kind-next", "Thứ tự khóa"));
+    const lastTitle = $("showZh").checked && n.last_video.title_zh !== n.last_video.title
+      ? `${n.last_video.title} — ${n.last_video.title_zh}` : n.last_video.title;
+    li.append(el("div", "", it.gap === 1
+      ? `Video kế tiếp ngay sau «${lastTitle}» — video bạn xem gần nhất trong khóa.`
+      : `Cách «${lastTitle}» (video bạn xem gần nhất) ${it.gap} bước theo thứ tự khóa.`));
     why.append(li);
-  }
-  return why;
+    card.append(head, why);
+    return card;
+  }));
 }
 
 // ---------- GĐ3: lộ trình theo mục tiêu (khóa + video đích) ----------
@@ -664,7 +773,7 @@ function renderPath(p) {
     col.append(named(s, "title", "div", "title"),
                el("div", "xs muted", `video ${s.rank_in_course} của khóa · điểm ${s.score.toFixed(2)} · ` +
                  `hạng ${s.global_rank} trong gợi ý chung`));
-    head.append(col);
+    head.append(col, watchButton(s.video_id));
     card.append(head, whyList(s));
     return card;
   }));
@@ -687,9 +796,9 @@ async function loadPath() {
   }
 }
 
-async function loadGoal(sid) {
+async function loadGoal(sid, keep) {
   goal = { courses: (await getJSON(`/courses?student_id=${encodeURIComponent(sid)}`)).courses, path: null };
-  renderGoalCourses(goal.courses);
+  renderGoalCourses(goal.courses, keep);  // keep: giữ khóa mục tiêu đang chọn khi tính lại sau "Đã xem"
   await loadPath();
 }
 
@@ -836,25 +945,61 @@ function renderHistory(p) {
   }) : [el("li", "muted", "— chưa có lịch sử trước mốc —")]));
 }
 
-function render() {
-  if (!last) return;
-  const { rec, prof } = last;
-  renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
-  renderStats(rec, prof); renderRecs(rec); renderGraph(rec); renderHistory(prof); renderGoal();
+// ---------- phiên demo: "Đã xem" → tính lại ngay ----------
+function renderSession(s, info) {
+  $("sessionReset").disabled = !s.n;
+  $("sessionInfo").textContent = info ?? (s.n ? `${s.n}/${s.max} video giả định đã xem` : "Chưa đánh dấu video nào.");
+  $("sessionList").replaceChildren(...[...s.watched].reverse().map((v) => named(v, "title", "li", "")));
 }
 
-async function load(sid) {
+async function markWatched(videoId, btn) {
+  if (!last) return;
+  const sid = last.rec.student_id;
+  document.querySelectorAll("button[data-watch]").forEach((b) => { b.disabled = true; });
+  try {
+    const r = await fetch(`/session/watch?student_id=${encodeURIComponent(sid)}&video_id=${encodeURIComponent(videoId)}`,
+                          { method: "POST" });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
+    await load(sid, { keepCourse: $("goalCourse").value,
+                      info: `Đã tính lại gợi ý sau ${(body.recompute_ms / 1000).toFixed(2)} giây (không train lại).` });
+  } catch (err) {
+    showError(`Không đánh dấu được — ${err.message}`);
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function resetSession() {
+  if (!last) return;
+  const sid = last.rec.student_id;
+  await fetch(`/session?student_id=${encodeURIComponent(sid)}`, { method: "DELETE" });
+  await load(sid, { keepCourse: $("goalCourse").value, info: "Đã đặt lại phiên — trở về lịch sử gốc." });
+}
+
+function render() {
+  if (!last) return;
+  const { rec, prof, next, sess } = last;
+  renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
+  renderStats(rec, prof); renderNext(next); renderRecs(rec); renderGraph(rec); renderHistory(prof);
+  renderSession(sess, last.info); renderGoal();
+}
+
+async function load(sid, opts = {}) {
   showError("");
-  $("recs").replaceChildren(el("div", "muted", "Đang tính gợi ý…"));
+  if (!opts.info) $("recs").replaceChildren(el("div", "muted", "Đang tính gợi ý…"));
   try {
     const q = encodeURIComponent(sid);
-    const [rec, prof] = await Promise.all([getJSON(`/recommend?student_id=${q}`),
-                                           getJSON(`/profile?student_id=${q}&limit=200`)]);
-    last = { rec, prof };
+    const [rec, prof, next, sess] = await Promise.all([getJSON(`/recommend?student_id=${q}&exclude_next=true`),
+                                                       getJSON(`/profile?student_id=${q}&limit=200`),
+                                                       getJSON(`/next?student_id=${q}`),
+                                                       getJSON(`/session?student_id=${q}`)]);
+    last = { rec, prof, next, sess, info: opts.info };
     goal = null;
     render();
     document.body.dataset.loaded = sid;  // E2E test: biết trang đã vẽ xong cho sinh viên nào
-    loadGoal(sid).catch((err) => $("pathSteps").replaceChildren(el("div", "text-danger", `Lỗi gọi API — ${err.message}`)));
+    document.body.dataset.session = sess.n;
+    loadGoal(sid, opts.keepCourse).catch((err) =>
+      $("pathSteps").replaceChildren(el("div", "text-danger", `Lỗi gọi API — ${err.message}`)));
   } catch (err) {
     showError(`Lỗi gọi API — ${err.message}`);
   }
@@ -908,6 +1053,7 @@ $("themeToggle").addEventListener("change", (e) => {
 
 $("showZh").addEventListener("change", render);
 $("goalCourse").addEventListener("change", loadPath);
+$("sessionReset").addEventListener("click", resetSession);
 $("goalTarget").addEventListener("change", loadPath);
 $("searchInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.value.trim()) choose(e.target.value.trim());

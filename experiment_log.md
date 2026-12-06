@@ -192,3 +192,7 @@
   (≥ 0,5 đạt) · R@10 Course-order 0,2156 · R@10 xếp lại 0,1760 ± 0,0072 (CI<0 5/5 seed) → **KHÔNG ĐẠT, không làm 4.2**.
   Mô tả: R-GCN full 0,1038 → lọc theo khóa 0,1760; trần oracle trong ứng viên 0,6326. Tầng 2 biết vị trí → hướng phát
   triển. Lệnh: `python src/eval/analysis.py --gate0` (in ra màn hình, ~5 giây).
+- **2026-12-06 — Hướng ứng dụng (chỉ tầng phục vụ, không train, không đổi số liệu).** Hai thẻ "Học tiếp" (Course-order,
+  `/next`) / "Có thể bạn bỏ lỡ" (R-GCN trừ "Học tiếp"; mô tả test user: 63,2% gợi ý nằm trước vị trí hiện tại) · phiên
+  "Đã xem" (`/session`, tính lại embedding ~0,53 s CPU, chính xác, chỉ trong bộ nhớ) · một lý do chính (P4 > P1 > P3 > P2
+  theo W06) + "Xem thêm". Implemented + Tested, chưa Validated với người dùng.

@@ -10,6 +10,8 @@ W07 việc 3 (2026-11-25):
   dữ liệu không có đúng/sai).
 - /students: vài student_id CÓ lịch sử để UI chọn (614/4.845 student không có lịch sử trong graph test).
 - "/" (2026-11-26): trang demo frontend/index.html (mount ở CUỐI file, sau mọi route API).
+- Sát thực tế (2026-12-06): /next ("Học tiếp" = Course-order) · /recommend?exclude_next=true ("Có thể bạn bỏ lỡ")
+  · /session (GET / POST watch / DELETE): lượt xem giả định trong phiên → gợi ý tính lại ngay, không train lại.
 """
 
 from __future__ import annotations
@@ -72,13 +74,14 @@ def health():
 
 
 @app.get("/recommend")
-def recommend(student_id: str, k: int | None = Query(None, ge=1)):
-    """Top-K video + đường giải thích cho một sinh viên."""
+def recommend(student_id: str, k: int | None = Query(None, ge=1), exclude_next: bool = False):
+    """Top-K video + đường giải thích cho một sinh viên. exclude_next=true: bỏ video đã có trong /next (thẻ
+    "Có thể bạn bỏ lỡ"); mặc định false = đúng top-K của khung đánh giá."""
     check_student(student_id)
     r = get_recommender()
     if k is not None and k > int(r.cfg["max_k"]):
         raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
-    out = r.top_k(student_id, k)
+    out = r.top_k(student_id, k, exclude_next)
     out["as_of"] = local_time(r.cutoff)
     if out["strategy"] == "popularity":
         out["warning"] = ("Sinh viên chưa có lịch sử và chưa đăng ký khóa nào trước mốc → hiển thị video PHỔ BIẾN "
@@ -88,6 +91,44 @@ def recommend(student_id: str, k: int | None = Query(None, ge=1)):
         out["warning"] = ("Sinh viên chưa có lịch sử xem trước mốc → R-GCN chỉ dựa trên khóa đã đăng ký, "
                           "mức cá nhân hóa thấp.")
     return out
+
+
+@app.get("/next")
+def next_up(student_id: str, k: int | None = Query(None, ge=1)):
+    """"Học tiếp" = Course-order (baseline mạnh nhất đã đo, test R@10 0,199): video kế tiếp sau video xem gần nhất
+    trong khóa. Lý do = chính quy tắc (đúng theo cách xây dựng)."""
+    check_student(student_id)
+    r = get_recommender()
+    if k is not None and k > int(r.cfg["max_k"]):
+        raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
+    out = r.next_up(student_id, k)
+    out["as_of"] = local_time(r.cutoff)
+    return out
+
+
+# ---- Phiên demo (2026-12-06): đánh dấu "Đã xem" → gợi ý tính lại ngay, KHÔNG train lại, chỉ trong bộ nhớ ----
+@app.get("/session")
+def session(student_id: str):
+    check_student(student_id)
+    return get_recommender().session_info(student_id)
+
+
+@app.post("/session/watch")
+def session_watch(student_id: str, video_id: str):
+    from src.serving.recommender import UnknownVideo
+    check_student(student_id)
+    try:
+        return get_recommender().add_watch(student_id, video_id)
+    except UnknownVideo:
+        raise HTTPException(404, f"không có video '{video_id}' trong dữ liệu") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@app.delete("/session")
+def session_reset(student_id: str):
+    check_student(student_id)
+    return get_recommender().reset_session(student_id)
 
 
 @app.get("/profile")
@@ -232,8 +273,8 @@ def admin_summary() -> dict:
     n_checked = n_bad = 0
     for st_row in students(int(rec.cfg["demo_students"]))["students"]:
         s_idx = rec.index_of(st_row["student_id"])
-        for v in rec.ranked(s_idx, int(rec.cfg["default_k"]))[0]:
-            for p in (p for ps in rec.shown_paths(s_idx, v)[1].values() for p in ps):
+        for v in rec.ranked(s_idx, int(rec.cfg["default_k"]), view=rec.base)[0]:  # gốc: bỏ qua phiên demo
+            for p in (p for ps in rec.shown_paths(s_idx, v, rec.base)[1].values() for p in ps):
                 n_checked += 1
                 n_bad += not E.verify_path(rec.graph, p)
 

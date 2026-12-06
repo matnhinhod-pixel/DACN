@@ -665,6 +665,35 @@ Trần oracle 0,63 cho thấy còn khoảng trống lớn, nhưng thứ đóng �
 (train trên tập ứng viên, đặc trưng khoảng cách tới video gần nhất) — chưa kiểm, ghi vào **Hướng phát triển**, không
 thử thêm ở đây (tránh dò sau khi thấy số).
 
+## Hướng ứng dụng (2026-12-06): Implemented + Tested, CHƯA Validated với người dùng
+
+Mục tiêu: demo sát cách một sinh viên thật dùng hệ thống, **không đổi model, không train lại, không đổi số liệu L1/L2**.
+Ba thay đổi, đều chỉ ở tầng phục vụ (`src/serving/`, `frontend/index.html`):
+
+1. **Hai thẻ riêng** (dựa trên kết quả RQ3 + cổng 0: mỗi phương pháp làm đúng việc nó mạnh):
+   - **"Học tiếp"** (`GET /next`) = Course-order: các video kế tiếp sau video xem gần nhất trong khóa neo (điểm > EPS,
+     bỏ phần chỉ còn tie-break popularity). Đây là phương pháp mạnh nhất đã đo (test R@10 0,199 — bảng L1).
+   - **"Có thể bạn bỏ lỡ"** (`GET /recommend?exclude_next=true`) = thứ hạng R-GCN như evaluate, **loại** các video đã
+     nằm trong "Học tiếp" (cùng k). Mỗi gợi ý kèm `context`: *skipped* (nằm TRƯỚC vị trí hiện tại trong khóa — video
+     bị bỏ qua), *ahead* (phía sau), *new* (khóa chưa học). Mô tả (test user, gợi ý R-GCN sau khi loại "Học tiếp"): 63,2% gợi ý là
+     *skipped* → tên thẻ phản ánh đúng phần lớn nội dung.
+   - Thẻ "bỏ lỡ" **không có metric offline tương ứng** (ground truth là video xem kế tiếp, không phải video "nên xem
+     lại") → chỉ là Implemented; giá trị thật cần khảo sát người dùng (4.4, chưa quyết).
+2. **Cập nhật trực tiếp khi bấm "Đã xem"** (`POST/GET/DELETE /session`): lượt xem giả định được thêm vào graph của
+   RIÊNG sinh viên đó (cạnh watched + rev_watched, `edge_time` = mốc graph + i, coverage = 1) rồi tính lại embedding
+   bằng **chính model đã train** (student = aggregate inductive → không cần train lại). Tính lại đầy đủ, chính xác
+   (~0,5 s CPU), không xấp xỉ. Chỉ trong bộ nhớ: graph gốc + sinh viên khác không đổi (test kiểm), tối đa
+   `serving.max_session_watches` lượt, LRU `serving.session_cache` sinh viên. "Học tiếp" và lộ trình GĐ3 cũng dùng
+   graph phiên.
+3. **Một lý do chính mỗi gợi ý**, các lý do còn lại trong "Xem thêm". Thứ tự `PRIMARY_ORDER` lấy từ kết quả W06 (không
+   chọn lại sau khi thấy giao diện): đường cấp VIDEO trước (P4 cộng tác 67,4% faithful / +21,4 điểm so với chưa train,
+   rồi P1 concept 61,9% / +16,1), đường cấp KHÓA sau (P3 70,9%, P2 56,9%) vì P2/P3 giải thích "vì sao khóa này" chứ
+   không phải "vì sao video này". Mỗi lý do ghi rõ phạm vi (video / khóa).
+
+Kiểm chứng (`tests/test_api.py`): "Học tiếp" = tính lại độc lập tiền tố Course-order; "bỏ lỡ" = thứ hạng evaluate trừ
+"Học tiếp"; phiên xem = tính lại độc lập trên `graph.clone()` cho cùng điểm, sinh viên khác không đổi; E2E bấm "Đã xem"
+→ hai thẻ đổi đúng. **Không** khẳng định hai thẻ giúp sinh viên học tốt hơn — chưa đo với người dùng.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

@@ -224,6 +224,119 @@ def test_path_endpoints_and_errors(rec):
                                        "length": int(rec.cfg["max_path_length"]) + 1}).status_code == 422
 
 
+# ---------- sát thực tế (2026-12-06): hai danh sách, cập nhật tức thì, một lý do chính ----------
+def course_order_prefix(rec, graph, u, k):
+    """Độc lập với recommender: Course-order mới, cùng quy tắc evaluate.py, chỉ giữ phần thứ tự khóa (> EPS)."""
+    import torch
+
+    from src.graph.sampling import CandidatePools
+    from src.models.course_order import EPS, CourseOrderRecommender
+    co = CourseOrderRecommender()
+    co.prepare(graph)
+    mask = CandidatePools(graph).pool_mask(torch.tensor([u]), rec.cfg["pool"])[0]
+    sc = co.score_batch(torch.tensor([u]))[0].float().masked_fill(~mask, float("-inf"))
+    return [v for v in torch.sort(sc, descending=True, stable=True).indices[:k].tolist() if sc[v] > EPS]
+
+
+@needs_model
+def test_next_up_is_course_order_prefix_after_last_video(rec):
+    """"Học tiếp" = tiền tố đúng của Course-order (evaluate.py); mọi video nằm SAU video xem gần nhất, gần trước."""
+    w = rec.graph["student", "watched", "video"]
+    for u in torch_users(rec, 15).tolist():
+        sid = rec.student_ids[u]
+        n = rec.next_up(sid, 10)
+        got = [x["video_idx"] for x in n["items"]]
+        assert got == course_order_prefix(rec, rec.graph, u, 10)
+        m = w.edge_index[0] == u
+        last_v = max(zip(w.edge_time[m].tolist(), w.edge_index[1][m].tolist()))[1]  # hòa → index lớn (Course-order)
+        assert n["last_video"]["video_idx"] == last_v
+        assert n["position"] == rec.rank_of[rec.course_of(n["course_id"])][last_v]
+        gaps = [x["gap"] for x in n["items"]]
+        assert all(g > 0 for g in gaps) and gaps == sorted(gaps)
+        assert all(x["rank_in_course"] - n["position"] == x["gap"] for x in n["items"])
+
+
+@needs_model
+def test_recommend_exclude_next_and_context(rec):
+    """"Có thể bạn bỏ lỡ" = thứ tự R-GCN (evaluate) bỏ các video của "Học tiếp"; nhãn vị trí đúng với lịch sử."""
+    from src.eval.analysis import ranks_and_topk
+    from src.serving.recommender import PRIMARY_ORDER, SCOPE
+
+    users = torch_users(rec, 10)
+    _, top = ranks_and_topk(rec.model, rec.graph, users)
+    for u, row in zip(users.tolist(), top.tolist()):
+        sid = rec.student_ids[u]
+        nxt = {x["video_idx"] for x in rec.next_up(sid, 5)["items"]}
+        out = rec.top_k(sid, 5, exclude_next=True)
+        assert [r["video_idx"] for r in out["recommendations"]] == [v for v in row if v not in nxt][:5]
+        assert out["n_excluded"] == len(nxt)
+        for r in out["recommendations"]:
+            c = r["context"]
+            if c["kind"] == "new":
+                assert all(rec.position(u, ci) == 0 for ci in rec.video_courses.get(r["video_idx"], []))
+            else:
+                ci = rec.course_of(c["course_id"])
+                assert c["position"] == rec.position(u, ci) > 0
+                assert (c["rank_in_course"] < c["position"]) == (c["kind"] == "skipped")
+            kinds = [e["kind"] for e in r["explanations"]]
+            assert kinds == sorted(kinds, key=PRIMARY_ORDER.index)  # lý do chính theo thứ tự đã chốt
+            if kinds:
+                assert [e["primary"] for e in r["explanations"]] == [True] + [False] * (len(kinds) - 1)
+            assert all(e["scope"] == SCOPE[e["kind"]] for e in r["explanations"])
+    sid = rec.student_ids[int(users[0])]
+    body = client.get("/recommend", params={"student_id": sid, "exclude_next": True}).json()
+    assert body["exclude_next"] is True
+    assert client.get("/next", params={"student_id": sid}).json()["items"]
+    assert client.get("/next", params={"student_id": sid, "k": int(rec.cfg["max_k"]) + 1}).status_code == 422
+    assert client.get("/next", params={"student_id": "U_khong_ton_tai"}).status_code == 404
+
+
+@needs_model
+def test_session_watch_recomputes_exactly_without_retraining_and_is_isolated(rec):
+    """Đã xem → khung nhìn riêng = graph + cạnh mới, embedding tính lại bằng model ĐÃ train (đối chiếu với graph dựng
+    độc lập); video vừa xem biến mất khỏi gợi ý, thành video gần nhất; sinh viên khác + graph gốc không đổi."""
+    import copy
+
+    import torch
+
+    from src.graph.sampling import CandidatePools
+    u, u2 = (int(x) for x in torch_users(rec, 2))
+    sid, sid2 = rec.student_ids[u], rec.student_ids[u2]
+    before, before2 = rec.top_k(sid, 10), rec.top_k(sid2, 10)
+    n_edges = rec.graph["student", "watched", "video"].edge_index.size(1)
+    v = rec.next_up(sid)["items"][0]["video_idx"]
+    try:
+        r = client.post("/session/watch", params={"student_id": sid, "video_id": rec.video_ids[v]})
+        assert r.status_code == 200 and r.json()["n"] == 1 and r.json()["recompute_ms"] > 0
+        # graph dựng ĐỘC LẬP (clone sâu + nối cạnh), model đã train nạp lại embedding
+        g = rec.graph.clone()
+        for et, (a, b) in ((("student", "watched", "video"), (u, v)), (("video", "rev_watched", "student"), (v, u))):
+            st = g[et]
+            st.edge_index = torch.cat([st.edge_index, torch.tensor([[a], [b]])], 1)
+            st.edge_time = torch.cat([st.edge_time, torch.tensor([rec.cutoff])])
+            st.coverage = torch.cat([st.coverage, torch.tensor([1.0])])
+        m = copy.copy(rec.model)
+        m.prepare(g)
+        mask = CandidatePools(g).pool_mask(torch.tensor([u]), rec.cfg["pool"])
+        sc = m.score_batch(torch.tensor([u])).float().masked_fill(~mask, float("-inf"))
+        want = torch.sort(sc, dim=1, descending=True, stable=True).indices[0, :10].tolist()
+        after = rec.top_k(sid, 10)
+        assert [x["video_idx"] for x in after["recommendations"]] == want and after["session_watches"] == 1
+        assert v not in want
+        n = rec.next_up(sid)
+        assert n["last_video"]["video_idx"] == v and v not in {x["video_idx"] for x in n["items"]}
+        assert [x["video_idx"] for x in n["items"]] == course_order_prefix(rec, g, u, int(rec.cfg["default_k"]))
+        assert rec.top_k(sid2, 10)["recommendations"] == before2["recommendations"]
+        assert rec.graph["student", "watched", "video"].edge_index.size(1) == n_edges
+        # lỗi: xem lại video đã có · video không tồn tại
+        assert client.post("/session/watch", params={"student_id": sid, "video_id": rec.video_ids[v]}).status_code == 422
+        assert client.post("/session/watch", params={"student_id": sid, "video_id": "V_khong_co"}).status_code == 404
+        assert client.get("/session", params={"student_id": sid}).json()["n"] == 1
+    finally:
+        assert client.delete("/session", params={"student_id": sid}).json()["n"] == 0
+    assert rec.top_k(sid, 10)["recommendations"] == before["recommendations"]
+
+
 @needs_model
 def test_profile_endpoint_history_before_cutoff(rec):
     u = int(torch_users(rec, 3)[2])
@@ -298,6 +411,13 @@ def test_demo_students_fully_translated_and_ranking_unchanged(rec):
         shown += [e["text"] for x in body["recommendations"] for e in x["explanations"]]
         shown += [h["title"] for h in prof["history"]] + [c["concept_name"] for c in prof["concepts_seen"]]
         shown += [c["name"] for c in prof["enrolled_courses"]]
+        # 2026-12-06: thẻ "Có thể bạn bỏ lỡ", "Học tiếp", bước lộ trình của khóa mặc định
+        miss = client.get("/recommend", params={"student_id": sid, "exclude_next": True}).json()["recommendations"]
+        nxt = client.get("/next", params={"student_id": sid}).json()
+        steps = rec.learning_path(sid, rec.courses(sid)[0]["course_id"])["steps"]
+        for x in miss + steps:
+            shown += [x["title"]] + [e["text"] for e in x["explanations"]]
+        shown += [x["title"] for x in nxt["items"]] + ([nxt["last_video"]["title"]] if nxt.get("last_video") else [])
         assert not [t for t in shown if t and cjk.search(t)], sid
         assert all(x["translated"] and x["title_zh"] == rec.names_zh["video"][x["video_idx"]]
                    for x in body["recommendations"])
@@ -431,10 +551,14 @@ def test_e2e_ui_shows_same_top5_as_evaluation(rec, live_server):
     dom = render_dom(f"{live_server}/?student={sid}")
     assert f'data-loaded="{sid}"' in dom, "trang chưa vẽ xong / lỗi JS"
     assert 'id="error" class="alert alert-danger d-none"' in dom  # không có lỗi hiển thị
+    # thẻ "Học tiếp" = Course-order · thẻ "Có thể bạn bỏ lỡ" = thứ tự evaluate của R-GCN bỏ video "Học tiếp"
+    nxt = [x["video_id"] for x in rec.next_up(sid)["items"]]
+    assert re.findall(r'data-next-id="([^"]+)"', dom) == nxt and nxt
     _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([rec.index_of(sid)]))
-    want = [rec.video_ids[v] for v in top[0, :5].tolist()]
+    want = [v for v in (rec.video_ids[v] for v in top[0].tolist()) if v not in nxt][:5]
     got = cards(dom)
     assert [v for v, _ in got] == want and all(e == "true" for _, e in got)
+    assert "Xem thêm" in dom and "ctx-skipped" in dom
     rec_part = dom.split('id="recs"', 1)[1].split("</section>", 1)[0]
     assert not re.search(r"[㐀-鿿]", rec_part), "tắt tên gốc mà vẫn còn chữ Hán trong gợi ý"
     assert re.search(r"[㐀-鿿]", render_dom(f"{live_server}/?student={sid}&zh=1").split('id="recs"', 1)[1])
@@ -443,8 +567,9 @@ def test_e2e_ui_shows_same_top5_as_evaluation(rec, live_server):
 @needs_model
 @needs_browser
 def test_e2e_ui_unexplained_and_cold_student(rec, live_server):
-    dom = render_dom(f"{live_server}/?student=U_100203")  # ca kém đã biết: 0/5 có đường
-    assert [e for _, e in cards(dom)] == ["false"] * 5 and "Không có đường ≤ 3 bước" in dom
+    dom = render_dom(f"{live_server}/?student=U_100203")  # ca kém đã biết: gợi ý không có đường
+    want = [("true" if r["explained"] else "false") for r in rec.top_k("U_100203", exclude_next=True)["recommendations"]]
+    assert [e for _, e in cards(dom)] == want and "false" in want and "Không có đường ≤ 3 bước" in dom
     cold = rec.student_ids[int((rec.n_history == 0).nonzero()[0])]
     dom = render_dom(f"{live_server}/?student={cold}")
     assert f'data-loaded="{cold}"' in dom and "chưa có lịch sử" in dom
@@ -463,3 +588,34 @@ def test_e2e_ui_learning_path_same_as_api(rec, live_server):
     part = dom.split('id="pathSteps"', 1)[1].split("</section>", 1)[0]
     want = [s["video_id"] for s in rec.learning_path(sid, cid)["steps"]]
     assert re.findall(r'data-video-id="([^"]+)"', part) == want and want
+
+
+@needs_model
+@needs_browser
+def test_e2e_ui_session_watch_updates_cards(rec, live_server):
+    """Phiên demo trên server THẬT: POST một lượt xem → trang hiện lượt xem đó, "Học tiếp" + "bỏ lỡ" = đúng API sau
+    khi tính lại; DELETE → về như cũ."""
+    import json as _json
+    import re
+    import urllib.request
+
+    sid = "U_11810580"
+
+    def call(method, path):
+        req = urllib.request.Request(f"{live_server}{path}", method=method)
+        return _json.loads(urllib.request.urlopen(req, timeout=60).read())
+
+    v = call("GET", f"/next?student_id={sid}")["items"][0]
+    try:
+        assert call("POST", f"/session/watch?student_id={sid}&video_id={v['video_id']}")["n"] == 1
+        dom = render_dom(f"{live_server}/?student={sid}")
+        assert f'data-loaded="{sid}"' in dom and 'data-session="1"' in dom
+        part = dom.split('id="sessionList"', 1)[1].split("</ol>", 1)[0]
+        assert v["title"] in part
+        nxt = [x["video_id"] for x in call("GET", f"/next?student_id={sid}")["items"]]
+        assert re.findall(r'data-next-id="([^"]+)"', dom) == nxt and v["video_id"] not in nxt
+        miss = [x["video_id"] for x in call("GET", f"/recommend?student_id={sid}&exclude_next=true")["recommendations"]]
+        assert [x for x, _ in cards(dom)] == miss
+    finally:
+        assert call("DELETE", f"/session?student_id={sid}")["n"] == 0
+    assert 'data-session="0"' in render_dom(f"{live_server}/?student={sid}")

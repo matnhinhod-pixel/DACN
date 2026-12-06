@@ -104,6 +104,12 @@ class CourseOrderRecommender(BaseRecommender):
             out[ok] += torch.where(after, 1.0 / gap.clamp(min=1), torch.zeros_like(gap))
         return out
 
+    def anchor(self, user: int) -> tuple[int, int]:
+        """(khóa được chọn, chapter_rank của video gần nhất) — điểm neo của gợi ý; (-1, 0) nếu không có.
+        Dùng để GIẢI THÍCH danh sách "Học tiếp" ở demo; không đổi cách cho điểm."""
+        c = int(self._user_course[user])
+        return c, int(self._user_last_rank[user]) if c >= 0 else 0
+
     def score(self, student_id, candidate_items: Sequence) -> list[float]:
         s = self.score_batch(torch.tensor([int(student_id)]))[0]
         return [float(s[int(i)]) for i in candidate_items]
