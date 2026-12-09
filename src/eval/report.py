@@ -421,21 +421,29 @@ def final_report(seeds: list[int]) -> str:
     return "\n".join(out)
 
 
+def seed_diffs(pat_a: str, pat_b: str, seeds: list[int], phase: str) -> list[dict]:
+    """A − B (R@10) ghép cặp theo user, từng seed: chênh TB + CI 95% paired bootstrap (dùng chung cho bảng + trang Quản trị)."""
+    out = []
+    for s in seeds:
+        a = user_r10(pat_a, s, phase)["recall@10"]
+        b = user_r10(pat_b, s, phase)["recall@10"]
+        assert a.index.equals(b.index), "khác tập user — không ghép cặp được"
+        d = (a - b).to_numpy()
+        bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
+        lo, hi = np.percentile(bs, [2.5, 97.5])
+        out.append({"seed": s, "a": float(a.mean()), "b": float(b.mean()), "diff": float(d.mean()),
+                    "ci_low": float(lo), "ci_high": float(hi)})
+    return out
+
+
 def seed_criterion(pat_a: str, pat_b: str, seeds: list[int]) -> dict:
     """A − B theo user, từng seed, paired bootstrap → đếm seed CI>0 / CI<0 trên val và test (tiêu chí W09)."""
     row, ok = {}, []
     for phase in ("val", "test"):
-        pos = neg = 0
-        diffs = []
-        for s in seeds:
-            a = user_r10(pat_a, s, phase)["recall@10"]
-            b = user_r10(pat_b, s, phase)["recall@10"]
-            assert a.index.equals(b.index), "khác tập user — không ghép cặp được"
-            d = (a - b).to_numpy()
-            bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
-            lo, hi = np.percentile(bs, [2.5, 97.5])
-            pos, neg = pos + (lo > 0), neg + (hi < 0)
-            diffs.append(d.mean())
+        rows = seed_diffs(pat_a, pat_b, seeds, phase)
+        pos = sum(r["ci_low"] > 0 for r in rows)
+        neg = sum(r["ci_high"] < 0 for r in rows)
+        diffs = [r["diff"] for r in rows]
         row[f"{phase}: chênh TB"] = f"{np.mean(diffs):+.4f}"
         row[f"{phase}: seed CI>0 · CI<0"] = f"{pos}/{len(seeds)} · {neg}/{len(seeds)}"
         ok.append((pos, neg))

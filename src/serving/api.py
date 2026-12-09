@@ -362,7 +362,11 @@ def admin_data() -> dict:
 @lru_cache(maxsize=1)
 def admin_students() -> dict:
     """Trang Quản trị · Tra cứu: R@10 từng sinh viên test (R-GCN TB 5 seed, Course-order) — report.per_user."""
+    import pandas as pd
+    import torch
     import yaml
+
+    from src.graph.schema import WATCHED
 
     from src.eval import report as R
 
@@ -372,11 +376,104 @@ def admin_students() -> dict:
     assert a.index.equals(b.index), "khác tập user"
     ids = get_recommender().student_ids
     demo = {s["student_id"] for s in students(int(get_recommender().cfg["demo_students"]))["students"]}
+    # độ phổ biến lịch sử = TB số người xem các video trong lịch sử (graph phục vụ = lịch sử test) — như
+    # analysis.popularity_table (W09 mục F)
+    w = get_recommender().graph[WATCHED].edge_index
+    n_watch = torch.bincount(w[1], minlength=len(get_recommender().video_ids)).float()
+    hist_pop = pd.Series(n_watch[w[1]].numpy()).groupby(w[0].numpy()).mean()
     rows = [{"student_id": ids[u], "n_history": int(r.n_history), "n_gt": int(r.n_gt), "n_gt_new": int(r.n_gt_cold_item),
              "enrolled": bool(r.has_enrollment), "r10_rgcn": float(r["recall@10"]), "r10_co": float(b.at[u, "recall@10"]),
-             "demo": ids[u] in demo}
+             "hist_pop": _num(hist_pop.get(u)), "demo": ids[u] in demo}
             for u, r in a.iterrows()]
     return {"seeds": seeds, "phase": "test", "pool": "global", "rows": rows}
+
+
+# ---- So với thực tế (2026-12-09): top-10 của 3 phương pháp cạnh nhau + video sinh viên THẬT SỰ xem sau mốc ----
+# Chỉ HIỂN THỊ kết quả đánh giá (tập test, sau khi đã chốt model) — không dùng để chọn gì. Khung nhìn GỐC (bỏ phiên demo).
+COMPARE = [("Popularity", "popularity", "popularity"), ("Course-order", "course_order", "course_order"),
+           ("R-GCN", "rgcn", None)]  # (tên, strategy của recommender.ranked, thư mục artifacts; None = serving.model_run)
+
+
+@lru_cache(maxsize=1)
+def test_truth() -> tuple[dict[int, list[int]], dict]:
+    """(đáp án test của warm user, R@10 đã lưu theo user của từng phương pháp — để đối chiếu)."""
+    import pandas as pd
+    import torch
+    rec = get_recommender()
+    sp = torch.load(rec.root / "data/processed/splits/split.pt", weights_only=False)
+    warm = set(sp["warm"]["test"].tolist())
+    t = sp["targets"]["test"]
+    gt: dict[int, set[int]] = {}
+    for u, v in zip(t[0].tolist(), t[1].tolist()):
+        if u in warm:
+            gt.setdefault(u, set()).add(v)
+    saved = {}
+    for name, _, run in COMPARE:
+        d = pd.read_parquet(rec.root / "artifacts" / (run or rec.cfg["model_run"]) / "per_user_test.parquet")
+        saved[name] = d[d.scope == "global"].set_index("user")
+    return {u: sorted(v) for u, v in gt.items()}, saved
+
+
+def admin_compare(student_id: str, k: int = 10) -> dict:
+    from src.graph.schema import WATCHED
+
+    rec = get_recommender()
+    s = check_student(student_id)
+    gt, saved = test_truth()
+    if s not in gt:
+        raise HTTPException(404, f"{student_id} không thuộc tập sinh viên được chấm trên test")
+    truth = set(gt[s])
+    n_all = len(rec.video_ids)
+    methods = []
+    rank_of: dict[str, dict[int, int]] = {}
+    for name, strategy, _ in COMPARE:
+        order, _ = rec.ranked(s, n_all, strategy=strategy, view=rec.base)
+        rank_of[name] = {v: i + 1 for i, v in enumerate(order)}
+        top = order[:k]
+        hits = sum(v in truth for v in top)
+        methods.append({"name": name, "recall": hits / len(truth),
+                        "recall_saved": _num(saved[name].at[s, "recall@10"]) if s in saved[name].index else None,
+                        "items": [{**rec._video(v), "hit": v in truth} for v in top]})
+    w = rec.graph[WATCHED]
+    m = w.edge_index[0] == s
+    vids, ts = w.edge_index[1][m].tolist(), w.edge_time[m].tolist()
+    last = [rec._video(v) for v, _ in sorted(zip(vids, ts), key=lambda x: (x[1], x[0]), reverse=True)[:5]]
+    truth_rows = [{**rec._video(v), "ranks": {n: rank_of[n].get(v) for n in rank_of}} for v in gt[s]]
+    return {"student_id": student_id, "k": k, "model_run": rec.cfg["model_run"], "n_history": len(vids), "n_videos": n_all,
+            "recent": last, "truth": truth_rows, "methods": methods}
+
+
+@app.get("/admin/compare")
+def admin_compare_route(student_id: str):
+    """So với thực tế: top-10 Popularity / Course-order / R-GCN (seed phục vụ) + đáp án test của MỘT sinh viên."""
+    return admin_compare(student_id)
+
+
+@lru_cache(maxsize=1)
+def admin_extensions() -> dict:
+    """Mở rộng đã thử (kết quả ÂM): RQ4 watch_split và GĐ4 cổng 0 — số từ CHÍNH hàm của report.py / analysis.py."""
+    import yaml
+
+    from src.eval import analysis as A
+    from src.eval import report as R
+
+    root = get_recommender().root
+    cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
+    seeds = list(cfg["seeds_for_report"])
+    rq4 = {ph: R.seed_diffs(R.WS, R.RUNS["R-GCN"], seeds, ph) for ph in ("val", "test")}
+    crit = R.seed_criterion(R.WS, R.RUNS["R-GCN"], seeds)
+    return {"seeds": seeds, "min_seeds": R.MIN_SEEDS, "rq4": {"threshold": R.WS_THRESHOLD, **rq4,
+                                                              "verdict": crit["kết luận (≥4/5 seed, val + test)"]},
+            "gate0": A.gate0_compute(cfg, seeds)}
+
+
+@app.get("/admin/extensions")
+def admin_extensions_route():
+    """Mở rộng đã thử: RQ4 (tách xem kỹ / xem lướt) + GĐ4 cổng 0 (hệ hai tầng). Tính lại từ artifacts, ~10 s lần đầu."""
+    try:
+        return admin_extensions()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu artifacts: {e}") from None
 
 
 @app.get("/admin/data")

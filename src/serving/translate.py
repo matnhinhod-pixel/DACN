@@ -84,12 +84,16 @@ def write_rows(rows: list[dict], path: Path = CSV_PATH) -> None:
 
 def demo_strings(n_students: int) -> list[tuple[str, str]]:
     """(kind, tên GỐC) xuất hiện trong /recommend + /profile của sinh viên demo (cùng mẫu /students) + mọi khóa."""
-    from src.serving.api import get_db, get_recommender, students
+    from src.serving.api import admin_compare, get_db, get_recommender, students, test_truth
 
     r, db = get_recommender(), get_db()
     out = [("course", n) for n in r.names_zh["course"]]
+    gt = test_truth()[0]
     for s in students(limit=n_students)["students"]:
         sid = s["student_id"]
+        if r.index_of(sid) in gt:  # trang Quản trị · So với thực tế (chỉ sinh viên demo thuộc tập test)
+            c = admin_compare(sid)
+            out += [("video", x["title_zh"]) for x in [i for m in c["methods"] for i in m["items"]] + c["truth"] + c["recent"]]
         # top-K gốc + "Có thể bạn bỏ lỡ" + bước lộ trình của khóa mặc định (khóa đầu /courses) — kèm đường giải thích
         items = r.top_k(sid)["recommendations"] + r.top_k(sid, exclude_next=True)["recommendations"]
         items += r.learning_path(sid, r.courses(sid)[0]["course_id"])["steps"]

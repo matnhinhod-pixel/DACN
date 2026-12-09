@@ -336,8 +336,9 @@ def ablation_main(cfg, seeds):
 GATE_N = 100  # GĐ4 cổng 0: số ứng viên tầng 1 (cố định, không dò)
 
 
-def gate0_main(cfg, seeds):
-    """GĐ4 cổng 0 (methodology.md, chốt 2026-12-06): Course-order top-100 → R-GCN xếp lại. CHỈ val, không train lại."""
+def gate0_compute(cfg, seeds) -> dict:
+    """GĐ4 cổng 0 (methodology.md, chốt 2026-12-06): Course-order top-100 → R-GCN xếp lại. CHỈ val, không train lại.
+    Trả số (dùng chung cho gate0_main và trang Quản trị); kiểm R@10 tính lại khớp metrics.json."""
     from src.eval.metrics import recall_at_k
     from src.models.course_order import EPS
 
@@ -393,29 +394,42 @@ def gate0_main(cfg, seeds):
         bs = diff[np.random.default_rng(BOOT_SEED + int(meta.get("seed", 0))).integers(
             0, len(diff), size=(BOOT, len(diff)))].mean(axis=1)
         lo, hi = np.percentile(bs, [2.5, 97.5])
-        crit.append({"run": d.name, "R-GCN full R@10": f"{r10_full.mean():.4f}", "xếp lại R@10": f"{r.mean():.4f}",
-                     "chênh vs Course-order": f"{diff.mean():+.4f}", "CI95": f"[{lo:+.4f}; {hi:+.4f}]"})
+        crit.append({"run": d.name, "seed": int(meta.get("seed", 0)), "full_r10": float(r10_full.mean()),
+                     "rerank_r10": float(r.mean()), "diff": float(diff.mean()), "ci_low": float(lo), "ci_high": float(hi)})
         print(f"  [ok] {d.name}: khớp metrics.json (val)", flush=True)
 
-    c1, c2 = r100_co.mean() >= 0.5, np.mean(rer) >= r10_co.mean()
+    return {"n_users": len(users), "n_cand": GATE_N, "seeds": list(seeds), "r100_co": float(r100_co.mean()),
+            "r10_co": float(r10_co.mean()), "rerank_mean": float(np.mean(rer)), "rerank_std": float(np.std(rer, ddof=1)),
+            "oracle": float(oracle.mean()), "r100_rgcn": float(np.mean(r100_rg)),
+            "n_course_mean": float(n_course.mean()), "n_course_median": float(np.median(n_course)),
+            "c1": bool(r100_co.mean() >= 0.5), "c2": bool(np.mean(rer) >= r10_co.mean()), "per_seed": crit}
+
+
+def gate0_main(cfg, seeds):
+    """In bảng markdown cổng 0 (số từ gate0_compute)."""
+    G = gate0_compute(cfg, seeds)
+    c1, c2 = G["c1"], G["c2"]
     passed = c1 and c2
     summary = pd.DataFrame([
-        {"đại lượng": "(1) Recall@100 Course-order (trần tầng 2)", "giá trị": f"{r100_co.mean():.4f}",
+        {"đại lượng": "(1) Recall@100 Course-order (trần tầng 2)", "giá trị": f"{G['r100_co']:.4f}",
          "điều kiện": f"≥ 0,5 → {'ĐẠT' if c1 else 'KHÔNG'}"},
-        {"đại lượng": "(2) R@10 Course-order", "giá trị": f"{r10_co.mean():.4f}", "điều kiện": ""},
-        {"đại lượng": "(3) R@10 xếp lại bằng R-GCN (TB 5 seed)", "giá trị": fmt(np.mean(rer), np.std(rer, ddof=1)),
+        {"đại lượng": "(2) R@10 Course-order", "giá trị": f"{G['r10_co']:.4f}", "điều kiện": ""},
+        {"đại lượng": "(3) R@10 xếp lại bằng R-GCN (TB 5 seed)", "giá trị": fmt(G["rerank_mean"], G["rerank_std"]),
          "điều kiện": f"≥ (2) → {'ĐẠT' if c2 else 'KHÔNG'}"},
-        {"đại lượng": "mô tả: trần R@10 trong C_u (oracle)", "giá trị": f"{oracle.mean():.4f}", "điều kiện": ""},
-        {"đại lượng": "mô tả: R-GCN full ranking Recall@100 (TB 5 seed)", "giá trị": f"{np.mean(r100_rg):.4f}",
+        {"đại lượng": "mô tả: trần R@10 trong C_u (oracle)", "giá trị": f"{G['oracle']:.4f}", "điều kiện": ""},
+        {"đại lượng": "mô tả: R-GCN full ranking Recall@100 (TB 5 seed)", "giá trị": f"{G['r100_rgcn']:.4f}",
          "điều kiện": ""},
         {"đại lượng": "mô tả: ứng viên từ thứ tự khóa / user (TB · trung vị)",
-         "giá trị": f"{n_course.mean():.1f} · {np.median(n_course):.0f}", "điều kiện": "phần còn lại = phá hòa phổ biến"},
+         "giá trị": f"{G['n_course_mean']:.1f} · {G['n_course_median']:.0f}", "điều kiện": "phần còn lại = phá hòa phổ biến"},
     ])
+    crit = pd.DataFrame([{"run": c["run"], "R-GCN full R@10": f"{c['full_r10']:.4f}", "xếp lại R@10": f"{c['rerank_r10']:.4f}",
+                          "chênh vs Course-order": f"{c['diff']:+.4f}", "CI95": f"[{c['ci_low']:+.4f}; {c['ci_high']:+.4f}]"}
+                         for c in G["per_seed"]])
     md = "\n".join([
         "# GĐ4 cổng 0 — hệ hai tầng — tự sinh bởi `src/eval/analysis.py --gate0`\n",
-        f"VAL · pool global · {len(users)} warm user · tầng 1 = top-{GATE_N} Course-order · tầng 2 = điểm R-GCN đã train "
+        f"VAL · pool global · {G['n_users']} warm user · tầng 1 = top-{GATE_N} Course-order · tầng 2 = điểm R-GCN đã train "
         f"(seed {seeds}), không train lại. Thiết kế + tiêu chí chốt trước: docs/methodology.md \"GĐ4 cổng 0\".\n",
-        md_table(summary), "\n\n## Theo seed (paired bootstrap theo user, chỉ mô tả)\n", md_table(pd.DataFrame(crit)),
+        md_table(summary), "\n\n## Theo seed (paired bootstrap theo user, chỉ mô tả)\n", md_table(crit),
         f"\n\n**Kết luận theo tiêu chí chốt trước: {'ĐẠT → đi tiếp 4.2' if passed else 'KHÔNG ĐẠT → dừng, sang GĐ5'}.**\n"])
     print(md)
     return md

@@ -694,6 +694,23 @@ Kiểm chứng (`tests/test_api.py`): "Học tiếp" = tính lại độc lập 
 "Học tiếp"; phiên xem = tính lại độc lập trên `graph.clone()` cho cùng điểm, sinh viên khác không đổi; E2E bấm "Đã xem"
 → hai thẻ đổi đúng. **Không** khẳng định hai thẻ giúp sinh viên học tốt hơn — chưa đo với người dùng.
 
+## Trang Quản trị — trực quan hóa kết quả (2026-12-09): Implemented + Tested, chỉ MÔ TẢ
+
+Không đổi model, không thêm thí nghiệm; mọi số tính lại từ artifacts bằng chính hàm của `report.py` / `analysis.py`
+(không gõ tay). Dữ liệu test chỉ được HIỂN THỊ — model và cấu hình đã khóa từ W05, không chọn lại gì sau khi xem.
+
+1. **"So với thực tế"** (`GET /admin/compare?student_id=…`, thẻ trong mục Tra cứu sinh viên, `admin.html?compare=<id>`):
+   với một sinh viên test, đặt cạnh nhau top-10 của Popularity / Course-order / R-GCN và các video sinh viên đó THỰC SỰ
+   xem tiếp (ground truth test), đánh dấu ✓ video trúng, kèm hạng của từng video thật trong mỗi phương pháp. Dùng graph
+   gốc (`rec.base`), không bị phiên "Đã xem" ảnh hưởng. Test: R@10 hiển thị = `per_user_test.parquet` đã lưu; top-10
+   R-GCN = `ranks_and_topk` của evaluate.
+2. **Nhóm theo độ phổ biến lịch sử** (công tắc trong thẻ nhóm sinh viên): chia tứ phân vị theo số người xem trung bình của
+   các video trong lịch sử (như W09 việc 4). Kết quả mô tả: R-GCN cao nhất ở nhóm lịch sử hiếm người xem, nhưng
+   **Course-order vẫn cao hơn R-GCN ở mọi nhóm** → không có nhóm nào R-GCN thắng.
+3. **"Mở rộng đã thử"** (`GET /admin/extensions`): biểu đồ CI từng seed của RQ4 (val + test) và cổng 0 GĐ4 (R-GCN đầy
+   đủ / xếp lại top-100 Course-order / Course-order / trần oracle), cả hai **KHÔNG ĐẠT**. Test: số khớp report_RQ4.md và
+   `analysis.py --gate0`.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

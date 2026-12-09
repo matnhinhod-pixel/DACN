@@ -401,6 +401,7 @@ def test_demo_students_fully_translated_and_ranking_unchanged(rec):
     import torch
 
     from src.eval.analysis import ranks_and_topk
+    from src.serving.api import admin_compare, test_truth
     cjk = re.compile(r"[㐀-鿿]")
     sids = [s["student_id"] for s in client.get("/students", params={"limit": int(rec.cfg["demo_students"])}
                                                 ).json()["students"]]
@@ -418,6 +419,9 @@ def test_demo_students_fully_translated_and_ranking_unchanged(rec):
         for x in miss + steps:
             shown += [x["title"]] + [e["text"] for e in x["explanations"]]
         shown += [x["title"] for x in nxt["items"]] + ([nxt["last_video"]["title"]] if nxt.get("last_video") else [])
+        if rec.index_of(sid) in test_truth()[0]:  # 2026-12-09: Quản trị · So với thực tế
+            c = admin_compare(sid)
+            shown += [x["title"] for x in [i for m in c["methods"] for i in m["items"]] + c["truth"] + c["recent"]]
         assert not [t for t in shown if t and cjk.search(t)], sid
         assert all(x["translated"] and x["title_zh"] == rec.names_zh["video"][x["video_idx"]]
                    for x in body["recommendations"])
@@ -487,6 +491,94 @@ def test_admin_data_and_students_match_split():
     rows = admin_students()["rows"]
     assert {r["student_id"] for r in rows} == {ids["student"][i] for i in sp["warm"]["test"].tolist()}
     assert all(0 <= r["r10_rgcn"] <= 1 and 0 <= r["r10_co"] <= 1 for r in rows)
+
+
+@needs_model
+def test_admin_compare_same_as_evaluation_and_ignores_session(rec):
+    """So với thực tế: top-10 mỗi phương pháp = thứ hạng khung đánh giá; R@10 = per_user_test.parquet đã lưu;
+    đáp án = cạnh test của split; dùng khung nhìn GỐC (phiên demo không làm đổi)."""
+    import torch
+
+    from src.eval.analysis import ranks_and_topk
+    from src.serving.api import admin_compare, test_truth
+
+    sp = torch.load(ROOT / "data/processed/splits/split.pt", weights_only=False)
+    gt, _ = test_truth()
+    t = sp["targets"]["test"]
+    warm = sp["warm"]["test"].tolist()
+    assert set(gt) == set(warm)
+    for u in warm[::25]:
+        sid = rec.student_ids[u]
+        c = admin_compare(sid)
+        want_gt = sorted(set(t[1][t[0] == u].tolist()))
+        assert [x["video_idx"] for x in c["truth"]] == want_gt
+        for m in c["methods"]:
+            hits = [x["video_idx"] for x in m["items"] if x["hit"]]
+            assert set(hits) <= set(want_gt) and abs(m["recall"] - len(hits) / len(want_gt)) < 1e-12
+            assert abs(m["recall"] - m["recall_saved"]) < 1e-9, (sid, m["name"])
+            for x in c["truth"]:  # hạng của đáp án nhất quán với top-10
+                r = x["ranks"][m["name"]]
+                assert (r is not None and r <= c["k"]) == (x["video_idx"] in hits)
+        rg = next(m for m in c["methods"] if m["name"] == "R-GCN")
+        _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([u]))
+        assert [x["video_idx"] for x in rg["items"]] == top[0].tolist()
+    # phiên demo của sinh viên này không ảnh hưởng
+    sid = rec.student_ids[warm[0]]
+    before = admin_compare(sid)
+    v = next(x for x in rec.next_up(sid)["items"])
+    try:
+        rec.add_watch(sid, v["video_id"])
+        assert admin_compare(sid) == before
+    finally:
+        rec.reset_session(sid)
+    cold = rec.student_ids[int((rec.n_history == 0).nonzero()[0])]
+    assert client.get("/admin/compare", params={"student_id": cold}).status_code == 404
+    assert client.get("/admin/compare", params={"student_id": "khong-co"}).status_code == 404
+
+
+@needs_model
+def test_admin_extensions_same_as_reports():
+    """Mở rộng đã thử: RQ4 = report.seed_criterion · cổng 0 = analysis.gate0_compute (khớp methodology.md)."""
+    from src.eval import report as R
+    from src.serving.api import admin_extensions
+
+    X = admin_extensions()
+    seeds = X["seeds"]
+    crit = R.seed_criterion(R.WS, R.RUNS["R-GCN"], seeds)
+    assert X["rq4"]["verdict"] == crit["kết luận (≥4/5 seed, val + test)"] == "không thấy khác biệt ổn định"
+    for ph in ("val", "test"):
+        rows = X["rq4"][ph]
+        assert [r["seed"] for r in rows] == seeds
+        assert f"{sum(r['diff'] for r in rows) / len(rows):+.4f}" == crit[f"{ph}: chênh TB"]
+    G = X["gate0"]
+    assert G["c1"] and not G["c2"] and len(G["per_seed"]) == len(seeds)
+    assert (f"{G['r100_co']:.4f}", f"{G['r10_co']:.4f}", f"{G['rerank_mean']:.4f}", f"{G['oracle']:.4f}") == \
+        ("0.6436", "0.2156", "0.1760", "0.6326")  # docs/methodology.md "Kết quả cổng 0"
+    assert all(s["ci_high"] < 0 for s in G["per_seed"])
+
+
+@needs_model
+def test_admin_students_history_popularity_groups_match_w09(rec):
+    """Tra cứu · nhóm theo độ phổ biến lịch sử: R@10 R-GCN theo tứ phân vị = analysis.popularity_table (W09 mục F)."""
+    import numpy as np
+    import pandas as pd
+    import torch
+
+    from src.eval.analysis import popularity_table
+    from src.eval.report import RUNS
+    from src.serving.api import admin_students
+
+    d = admin_students()
+    rows = pd.DataFrame(d["rows"])
+    sp = torch.load(ROOT / "data/processed/splits/split.pt", weights_only=False)
+    users = sp["warm"]["test"].long().sort().values
+    ref = popularity_table(sp, users, d["seeds"], {"R-GCN": RUNS["R-GCN"]})
+    x = rows["hist_pop"]
+    e = np.quantile(x, [0.25, 0.5, 0.75])  # nội suy tuyến tính như pandas.qcut và admin.html quartileGroups
+    g = np.select([x <= e[0], x <= e[1], x <= e[2]], [0, 1, 2], 3)
+    got = rows.assign(g=g).groupby("g")
+    assert got.size().tolist() == ref["số user"].tolist()
+    assert np.allclose(got["r10_rgcn"].mean().to_numpy(), ref["R-GCN"].to_numpy(), atol=1e-12)
 
 
 # ---------- E2E (W07, 2026-11-26): split.pt → model → API (uvicorn thật) → UI (Chromium headless) ----------
@@ -619,3 +711,23 @@ def test_e2e_ui_session_watch_updates_cards(rec, live_server):
     finally:
         assert call("DELETE", f"/session?student_id={sid}")["n"] == 0
     assert 'data-session="0"' in render_dom(f"{live_server}/?student={sid}")
+
+
+@needs_model
+@needs_browser
+def test_e2e_admin_compare_and_extensions(rec, live_server):
+    """Trang Quản trị: ?compare=<sid> vẽ 3 cột top-10, số dòng ✓ = số trúng của API; mục "Mở rộng đã thử" vẽ xong."""
+    import json as _json
+    import urllib.request
+
+    from src.serving.api import test_truth
+
+    sid = next(s for s in ("U_11810580", *rec.student_ids) if rec.index_of(s) in test_truth()[0])
+    urllib.request.urlopen(f"{live_server}/admin/extensions", timeout=300)  # làm nóng (nạp 5 model)
+    c = _json.loads(urllib.request.urlopen(f"{live_server}/admin/compare?student_id={sid}", timeout=60).read())
+    dom = render_dom(f"{live_server}/admin.html?compare={sid}")
+    assert 'data-loaded="admin"' in dom and 'data-ext="loaded"' in dom
+    part = dom.split('id="cmpBody"', 1)[1].split('id="stuCount"', 1)[0]
+    assert part.count('<li class="hit"') == sum(x["hit"] for m in c["methods"] for x in m["items"])
+    assert part.count("<li") == sum(len(m["items"]) for m in c["methods"]) and "✓ khớp" in part
+    assert 'id="g0Verdict">không đạt' in dom and 'id="rq4Verdict">không đạt' in dom

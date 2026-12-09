@@ -38,6 +38,7 @@ Kiểm tra thêm (tiêu chí chốt trước khi có số):
 | GĐ2 | Năng lực xấp xỉ từ hành vi xem (RQ4) | Xong (2026-12-06): **không đạt** — mức phủ không giúp |
 | GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Implemented, chưa Validated (2026-12-06): `/courses`, `/path`, thẻ lộ trình |
 | GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Cổng 0 hệ hai tầng **không đạt** (2026-12-06): Course-order top-100 → R-GCN xếp lại 0,176 < Course-order 0,216 (val) → không làm 4.2 · **Hướng ứng dụng** (Implemented + Tested, chưa Validated): hai thẻ "Học tiếp" (Course-order) / "Có thể bạn bỏ lỡ" (R-GCN), bấm "Đã xem" → tính lại ~0,5 s không train lại, một lý do chính + "Xem thêm" |
+| Trực quan hóa | Trang Quản trị: "So với thực tế", nhóm theo độ phổ biến, "Mở rộng đã thử" | Implemented + Tested (2026-12-09), chỉ mô tả, số tính lại từ artifacts |
 
 ## Cài đặt (Ubuntu, CPU, Python 3.12)
 Makefile của dự án tên là `tasks.mk`, nên lệnh nào cũng kèm `-f tasks.mk`.

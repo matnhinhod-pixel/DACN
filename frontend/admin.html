@@ -185,6 +185,19 @@
     .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 11px; font-weight: 800;
                 margin-left: 6px; }
 
+    /* So với thực tế (2026-12-09) */
+    .cmp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 1399px) { .cmp-grid { grid-template-columns: 1fr; } }
+    .cmp-col h6 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 15px; }
+    .cmp-col ol { margin: 0; padding-left: 22px; }
+    .cmp-col li { padding: 3px 4px; border-radius: .35rem; font-size: 13px; color: var(--heading); line-height: 1.3; }
+    .cmp-col li.hit { background: color-mix(in srgb, var(--good) 18%, transparent); font-weight: 800; }
+    .cmp-col li.hit::after { content: " ✓"; color: var(--good); }
+    .rk { display: inline-block; min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
+    .rk.top { color: var(--good); font-weight: 800; }
+    .stu-btn { border: 1px solid var(--border); background: var(--card); color: var(--link); border-radius: .4rem; padding: 1px 8px;
+               font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+
     .alert { border-radius: var(--radius); }
     .loading { display: flex; align-items: center; gap: 12px; }
     .spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--soft); border-top-color: var(--primary);
@@ -226,6 +239,9 @@
   <a class="nav-item" href="#explain">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.5 8l9 8"/></svg>
     Explainability</a>
+  <a class="nav-item" href="#ext">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>
+    Mở rộng đã thử</a>
   <a class="nav-item" href="#data">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
     Dữ liệu</a>
@@ -382,6 +398,34 @@
       <ul class="mb-0" id="exConclusion" style="color:var(--heading)"></ul>
     </div>
 
+    <!-- ================= MỞ RỘNG ĐÃ THỬ (2026-12-09) ================= -->
+    <h2 class="section mt-5" id="ext">Mở rộng đã thử — kết quả âm</h2>
+    <p class="section-sub">Hai ý tưởng cải tiến, tiêu chí đạt/không đạt chốt TRƯỚC khi có số (docs/methodology.md). Cả hai <b>không đạt</b> —
+      vẫn báo cáo đầy đủ.</p>
+    <div id="extLoading" class="card-x loading mb-4"><div class="spin"></div>
+      <div>Đang tính lại từ artifacts… <span class="muted xs">(lần đầu khoảng 10 giây — nạp 5 model cho cổng 0)</span></div></div>
+    <div id="extError" class="alert alert-danger d-none"></div>
+    <div class="row g-4 mb-4 d-none" id="extContent">
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">RQ4 · Tách "xem kỹ / xem lướt" <span class="verdict bad" id="rq4Verdict">—</span></div>
+          <p class="card-sub" id="rq4Sub"></p>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="rq4Bars"></div>
+          <div class="xs mt-3" id="rq4Note" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">GĐ4 · Hệ hai tầng (Course-order chọn, R-GCN xếp lại) <span class="verdict bad" id="g0Verdict">—</span></div>
+          <p class="card-sub" id="g0Sub"></p>
+          <div class="bars" id="g0Bars"></div>
+          <div class="xs mt-3" id="g0Note" style="color:var(--heading)"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- ================= DỮ LIỆU ================= -->
     <h2 class="section mt-5" id="data">Dữ liệu &amp; cách chia</h2>
     <p class="section-sub">MOOCCubeX, ngành Khoa học máy tính, học kỳ thu 2020. Số liệu đọc trực tiếp từ đồ thị đã dựng
@@ -463,11 +507,21 @@
       mô hình hay tham số. R@10 của R-GCN là trung bình 5 seed; trang Tổng quan phục vụ seed 42 nên top-5 ở đó có thể khác.</div>
 
     <div class="card-x mb-4">
-      <div class="card-title-x">Recall@10 theo độ dài lịch sử</div>
-      <p class="card-sub">Trung bình theo sinh viên trong từng nhóm. R-GCN yếu dần khi lịch sử dài; Course-order ổn định hơn.</p>
+      <div class="card-title-x"><span id="grpTitle">Recall@10 theo độ dài lịch sử</span>
+        <span class="seg" id="grpSeg"><button type="button" data-grp="len" class="active">độ dài lịch sử</button><button type="button" data-grp="pop">độ phổ biến lịch sử</button></span></div>
+      <p class="card-sub" id="grpSub"></p>
       <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary)"></span>R-GCN</span>
         <span><span class="sw" style="background:var(--p2)"></span>Course-order</span></div>
       <div class="bars pair" id="grpBars"></div>
+    </div>
+
+    <div class="card-x mb-4" id="compareCard">
+      <div class="card-title-x">So với thực tế: 3 phương pháp gợi ý gì, sinh viên thật sự xem gì?</div>
+      <p class="card-sub">Top-10 của Popularity, Course-order và R-GCN (model phục vụ, seed 42) đặt cạnh nhau. Dòng tô xanh ✓ = video sinh viên
+        <b>thật sự xem sau mốc</b> (đáp án tập test). Recall@10 = số ✓ / số đáp án. Chọn sinh viên bằng nút "So sánh" trong bảng bên dưới.</p>
+      <div class="controls"><input id="cmpInput" placeholder="Nhập mã sinh viên test, ví dụ U_11810580" autocomplete="off" aria-label="Mã sinh viên">
+        <button type="button" class="stu-btn" id="cmpGo" style="height:38px;padding:0 16px">So sánh</button></div>
+      <div id="cmpBody" class="muted xs">Chưa chọn sinh viên.</div>
     </div>
 
     <div class="card-x mb-4">
@@ -846,9 +900,33 @@ function renderStudents() {
   const win = rows.filter(FILTER.win).length, lose = rows.filter(FILTER.lose).length;
   $("stuSub").textContent = `${nf(rows.length)} sinh viên được chấm trên test (pool toàn bộ video). R-GCN hơn Course-order ở ` +
     `${nf(win)} người, kém ở ${nf(lose)}, bằng nhau ở ${nf(rows.length - win - lose)} (thường cả hai cùng 0).`;
+  renderGroups();
+  renderStudentTable();
+}
+
+// tứ phân vị kiểu pandas.qcut (nội suy tuyến tính, khoảng đóng bên phải, giá trị nhỏ nhất thuộc nhóm đầu)
+function quartileGroups(rows, key) {
+  const xs = rows.map((r) => r[key]).filter((x) => x !== null).sort((a, b) => a - b);
+  const q = (p) => { const h = (xs.length - 1) * p, lo = Math.floor(h); return xs[lo] + (h - lo) * ((xs[Math.min(lo + 1, xs.length - 1)]) - xs[lo]); };
+  const e = [q(0.25), q(0.5), q(0.75)];
+  const names = ["Q1 hiếm nhất", "Q2", "Q3", "Q4 phổ biến nhất"];
+  return names.map((name, i) => [name, (r) => r[key] !== null && (i === 0 || r[key] > e[i - 1]) && (i === 3 || r[key] <= e[i])]);
+}
+
+let grpMode = "len";
+function renderGroups() {
+  const rows = DS.rows;
+  const groups = grpMode === "len" ? GROUPS.map(([, name, f]) => [`${name}`, f]) : quartileGroups(rows, "hist_pop");
+  $("grpTitle").textContent = grpMode === "len" ? "Recall@10 theo độ dài lịch sử" : "Recall@10 theo độ phổ biến lịch sử";
+  $("grpSub").textContent = grpMode === "len"
+    ? "Trung bình theo sinh viên trong từng nhóm. R-GCN yếu dần khi lịch sử dài; Course-order ổn định hơn."
+    : "Độ phổ biến lịch sử = trung bình số người đã xem các video trong lịch sử của sinh viên; chia 4 nhóm bằng nhau. " +
+      "R-GCN cao nhất ở Q1 (xem toàn video ít người xem) — nhờ thông tin khóa/concept, vì tín hiệu cộng tác gần như không có " +
+      "(W09: R-GCN chỉ sinh viên–video gần như bằng 0 ở nhóm này). Course-order vẫn cao hơn ở mọi nhóm. Mô tả, không kiểm định.";
+  for (const b of $("grpSeg").children) b.classList.toggle("active", b.dataset.grp === grpMode);
   const box = $("grpBars"); box.replaceChildren();
   const mean = (xs, k) => (xs.length ? xs.reduce((a, r) => a + r[k], 0) / xs.length : 0);
-  const stats = GROUPS.map(([, name, f]) => { const g = rows.filter(f); return { name, n: g.length, a: mean(g, "r10_rgcn"), b: mean(g, "r10_co") }; });
+  const stats = groups.map(([name, f]) => { const g = rows.filter(f); return { name, n: g.length, a: mean(g, "r10_rgcn"), b: mean(g, "r10_co") }; });
   const max = Math.max(...stats.flatMap((x) => [x.a, x.b])) * 1.1;
   for (const x of stats) {
     const track = el("div", "d-flex flex-column gap-1");
@@ -858,7 +936,6 @@ function renderStudents() {
     }
     box.append(el("div", "lab", `${x.name} (${nf(x.n)} SV)`), track, el("div", "val", `${x.a.toFixed(3)} · ${x.b.toFixed(3)}`));
   }
-  renderStudentTable();
 }
 
 function renderStudentTable() {
@@ -870,7 +947,7 @@ function renderStudentTable() {
   $("stuCount").textContent = `${nf(rows.length)} sinh viên khớp`;
   const thead = el("thead"); const hr = el("tr");
   for (const h of ["Mã sinh viên", "Lịch sử (video)", "Đáp án (video)", "Đáp án chưa ai xem", "Có đăng ký",
-                   "R@10 R-GCN", "R@10 Course-order", "Chênh", ""]) hr.append(el("th", "", h));
+                   "R@10 R-GCN", "R@10 Course-order", "Chênh", "", ""]) hr.append(el("th", "", h));
   thead.append(hr);
   const tbody = el("tbody");
   for (const r of rows.slice(page * PAGE, (page + 1) * PAGE)) {
@@ -880,15 +957,133 @@ function renderStudentTable() {
     const d = r.r10_rgcn - r.r10_co;
     const open = el("a", "", "Mở"); open.href = `index.html?student=${encodeURIComponent(r.student_id)}`;
     const tdOpen = el("td"); tdOpen.append(open);
+    const cmp = el("button", "stu-btn", "So sánh"); cmp.type = "button"; cmp.dataset.cmp = r.student_id;
+    const tdCmp = el("td"); tdCmp.append(cmp);
     tr.append(id, el("td", "", r.n_history), el("td", "", r.n_gt), el("td", "", r.n_gt_new || "—"), el("td", "", r.enrolled ? "có" : "không"),
               el("td", "", r.r10_rgcn.toFixed(3)), el("td", "", r.r10_co.toFixed(3)),
-              el("td", d > 0 ? "pos" : d < 0 ? "neg" : "", `${d > 0 ? "+" : ""}${d.toFixed(3)}`), tdOpen);
+              el("td", d > 0 ? "pos" : d < 0 ? "neg" : "", `${d > 0 ? "+" : ""}${d.toFixed(3)}`), tdCmp, tdOpen);
     tbody.append(tr);
   }
-  if (!rows.length) { const tr = el("tr"); const td = el("td", "muted", "Không có sinh viên nào khớp."); td.colSpan = 9; tr.append(td); tbody.append(tr); }
+  if (!rows.length) { const tr = el("tr"); const td = el("td", "muted", "Không có sinh viên nào khớp."); td.colSpan = 10; tr.append(td); tbody.append(tr); }
   $("stuTable").replaceChildren(thead, tbody);
   $("pageInfo").textContent = `trang ${page + 1}/${pages}`;
   $("prevPage").disabled = page === 0; $("nextPage").disabled = page >= pages - 1;
+}
+
+// ---------- So với thực tế ----------
+async function loadCompare(sid) {
+  sid = (sid ?? "").trim();
+  if (!sid) return;
+  $("cmpInput").value = sid;
+  $("cmpBody").replaceChildren(el("div", "muted xs", "Đang xếp hạng…"));
+  try {
+    renderCompare(await getJSON(`/admin/compare?student_id=${encodeURIComponent(sid)}`));
+  } catch (err) {
+    $("cmpBody").replaceChildren(el("div", "alert alert-warning xs mb-0", `Không so sánh được: ${err.message}`));
+  }
+  $("compareCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderCompare(c) {
+  const head = el("div", "xs mb-3");
+  head.style.color = "var(--heading)";
+  head.append(el("b", "", c.student_id), ` · lịch sử ${c.n_history} video · ${c.truth.length} video xem sau mốc (đáp án). Xem gần nhất: `);
+  head.append(el("span", "muted", c.recent.map((v) => v.title).join(" · ") || "—"));
+  const grid = el("div", "cmp-grid");
+  for (const m of c.methods) {
+    const col = el("div", "cmp-col card-x");
+    col.style.boxShadow = "none"; col.style.border = "1px solid var(--border)"; col.style.padding = "14px";
+    const h = el("h6", "", m.name);
+    const ok = m.recall_saved !== null && Math.abs(m.recall - m.recall_saved) < 1e-9;
+    const r = el("span", "xs", `R@10 = ${m.recall.toFixed(3)}`);
+    r.title = ok ? "khớp kết quả đánh giá đã lưu (per_user_test.parquet)" : `đã lưu: ${m.recall_saved}`;
+    r.append(el("span", ok ? "pos" : "neg", ok ? " ✓ khớp" : " ≠ đã lưu"));
+    h.append(r);
+    const ol = el("ol");
+    for (const it of m.items) { const li = el("li", it.hit ? "hit" : "", it.title); li.title = it.title_zh; ol.append(li); }
+    col.append(h, ol);
+    grid.append(col);
+  }
+  const tbl = el("table", "tbl mt-3");
+  const th = el("thead"); const hr = el("tr");
+  hr.append(el("th", "", "Đáp án (video xem sau mốc)"), ...c.methods.map((m) => el("th", "", `Hạng · ${m.name}`)));
+  th.append(hr);
+  const tb = el("tbody");
+  for (const v of c.truth) {
+    const tr = el("tr");
+    const name = el("td", "", v.title); name.title = v.title_zh; name.style.whiteSpace = "normal";
+    tr.append(name, ...c.methods.map((m) => { const k = v.ranks[m.name];
+      return el("td", `rk${k !== null && k <= c.k ? " top" : ""}`, k === null ? "—" : `#${nf(k)}`); }));
+    tb.append(tr);
+  }
+  tbl.append(th, tb);
+  const note = el("div", "xs muted mt-2", `Hạng trên ${nf(c.n_videos)} video (đã bỏ video sinh viên đã xem). Xanh = lọt top-${c.k}. ` +
+    `R-GCN ở đây là model phục vụ ${c.model_run}; cột R@10 trong bảng bên dưới là trung bình 5 seed nên có thể khác.`);
+  const wrap = el("div", "table-wrap"); wrap.append(tbl);
+  $("cmpBody").replaceChildren(head, grid, wrap, note);
+}
+
+// ---------- Mở rộng đã thử ----------
+function forestRows(box, rows, lo, hi) {
+  const pos = (x) => `${((x - lo) / (hi - lo)) * 100}%`;
+  box.replaceChildren();
+  for (const r of rows) {
+    const track = el("div", "track"); track.style.background = "transparent";
+    const z = el("div", "zero"); z.style.left = pos(0); track.append(z);
+    for (const s of r.series) {
+      const ci = el("div", "ci"); ci.style.left = pos(s.lo); ci.style.width = `calc(${pos(s.hi)} - ${pos(s.lo)})`;
+      ci.style.background = s.color; ci.style.transform = `translateY(${s.dy}px)`;
+      const d = el("div", "dot"); d.style.left = pos(s.v); d.style.background = s.color; d.style.transform = `translateY(${s.dy}px)`;
+      track.append(ci, d);
+    }
+    box.append(el("div", "lab", r.label), track, el("div", "val", r.text));
+  }
+}
+
+function renderExtensions(X) {
+  const R4 = X.rq4, n = X.seeds.length;
+  const all = [...R4.val, ...R4.test];
+  const lo = Math.min(0, ...all.map((s) => s.ci_low)) * 1.05, hi = Math.max(0, ...all.map((s) => s.ci_high)) * 1.05 || 0.01;
+  forestRows($("rq4Bars"), X.seeds.map((sd, i) => ({
+    label: `seed ${sd}`, text: `${sgn(R4.val[i].diff)} · ${sgn(R4.test[i].diff)}`,
+    series: [{ v: R4.val[i].diff, lo: R4.val[i].ci_low, hi: R4.val[i].ci_high, color: "var(--primary)", dy: -5 },
+             { v: R4.test[i].diff, lo: R4.test[i].ci_low, hi: R4.test[i].ci_high, color: "var(--p4)", dy: 5 }] })), lo, hi);
+  const mean = (xs, k) => xs.reduce((a, s) => a + s[k], 0) / xs.length;
+  const okv = R4.val.filter((s) => s.ci_low > 0).length, okt = R4.test.filter((s) => s.ci_low > 0).length;
+  $("rq4Verdict").textContent = R4.verdict === "A HƠN" ? "đạt" : "không đạt";
+  $("rq4Verdict").className = `verdict ${R4.verdict === "A HƠN" ? "good" : "bad"}`;
+  $("rq4Sub").textContent = `Tách quan hệ "đã xem" thành xem kỹ (mức phủ ≥ ${R4.threshold}) và xem lướt → 10 quan hệ. Chấm = chênh Recall@10 ` +
+    `(tách − không tách) ghép cặp theo sinh viên, thanh = CI 95%. Đạt ⇔ thanh nằm hẳn bên phải 0 ở ≥ ${X.min_seeds}/${n} seed, cả val lẫn test.`;
+  $("rq4Note").textContent = `Recall@10 test: ${mean(R4.test, "a").toFixed(4)} (tách) so với ${mean(R4.test, "b").toFixed(4)} (không tách). ` +
+    `CI > 0: ${okv}/${n} seed (val) · ${okt}/${n} seed (test) → mức phủ xem không giúp dự đoán video kế tiếp.`;
+
+  const G = X.gate0;
+  const full = mean(G.per_seed, "full_r10");
+  const bars = [["R-GCN xếp hạng toàn bộ", full, "var(--bar)"], ["Course-order top-100 → R-GCN xếp lại", G.rerank_mean, "var(--primary)", G.rerank_std],
+                ["Course-order", G.r10_co, "var(--p2)"], ["Trần: xếp lại hoàn hảo (oracle)", G.oracle, "var(--soft)"]];
+  const box = $("g0Bars"); box.replaceChildren();
+  const max = Math.max(...bars.map((b) => b[1])) * 1.08;
+  for (const [lab, v, color, std] of bars) barRow(box, lab, v, max, { color, std });
+  const ok = G.c1 && G.c2;
+  $("g0Verdict").textContent = ok ? "đạt" : "không đạt";
+  $("g0Verdict").className = `verdict ${ok ? "good" : "bad"}`;
+  $("g0Sub").textContent = `Recall@10 trên val (${nf(G.n_users)} sinh viên), không train lại. Đạt ⇔ (1) top-${G.n_cand} Course-order chứa ≥ 50% đáp án ` +
+    `[${pp(G.r100_co)} → ${G.c1 ? "đạt" : "không"}] và (2) xếp lại ≥ Course-order [${G.c2 ? "đạt" : "không"}].`;
+  const neg = G.per_seed.filter((s) => s.ci_high < 0).length;
+  $("g0Note").textContent = `Lọc theo khóa giúp R-GCN nhiều (${full.toFixed(3)} → ${G.rerank_mean.toFixed(3)}) nhưng vẫn kém thứ tự "video kế tiếp" ` +
+    `(CI < 0 ở ${neg}/${G.per_seed.length} seed). Trần ${G.oracle.toFixed(3)} cho thấy còn khoảng trống — cần tầng 2 biết vị trí (hướng phát triển).`;
+}
+
+async function loadExtensions() {
+  try {
+    renderExtensions(await getJSON("/admin/extensions"));
+    $("extContent").classList.remove("d-none");
+    document.body.dataset.ext = "loaded";  // E2E
+  } catch (err) {
+    $("extError").textContent = `Không tính được — ${err.message}`;
+    $("extError").classList.remove("d-none");
+  }
+  $("extLoading").classList.add("d-none");
 }
 
 function render() {
@@ -907,6 +1102,9 @@ async function init() {
     render();
     if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
     document.body.dataset.loaded = "admin";  // E2E: trang đã vẽ xong
+    loadExtensions();  // nặng hơn (nạp 5 model) → tải riêng, không chặn phần còn lại
+    const q = new URLSearchParams(location.search).get("compare");
+    if (q) loadCompare(q);
   } catch (err) {
     $("loading").classList.add("d-none");
     $("error").textContent = `Không lấy được số liệu — ${err.message}. Chạy "make -f tasks.mk api" rồi tải lại trang.`;
@@ -933,6 +1131,10 @@ $("stuSearch").addEventListener("input", () => { page = 0; renderStudentTable();
 $("stuFilter").addEventListener("change", () => { page = 0; renderStudentTable(); });
 $("stuSort").addEventListener("change", () => { page = 0; renderStudentTable(); });
 $("prevPage").addEventListener("click", () => { page -= 1; renderStudentTable(); });
+$("grpSeg").addEventListener("click", (e) => { if (e.target.dataset.grp) { grpMode = e.target.dataset.grp; renderGroups(); } });
+$("stuTable").addEventListener("click", (e) => { if (e.target.dataset.cmp) loadCompare(e.target.dataset.cmp); });
+$("cmpGo").addEventListener("click", () => loadCompare($("cmpInput").value));
+$("cmpInput").addEventListener("keydown", (e) => { if (e.key === "Enter") loadCompare($("cmpInput").value); });
 $("nextPage").addEventListener("click", () => { page += 1; renderStudentTable(); });
 document.querySelectorAll('.sidebar a.nav-item[href^="#"]').forEach((a) => a.addEventListener("click", () => {
   document.querySelectorAll('.sidebar a.nav-item[href^="#"]').forEach((b) => b.classList.toggle("active", b === a));

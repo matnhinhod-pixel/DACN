@@ -200,11 +200,12 @@ class ServingRecommender:
         return "popularity" if int(V.n_history[s]) == 0 and int(self.n_enrolled[s]) == 0 else "rgcn"
 
     def ranked(self, s: int, k: int, strategy: str = "rgcn", view: View | None = None) -> tuple[list[int], list[float]]:
-        """Top-k video index + điểm cho student index s (cùng quy tắc evaluate.py)."""
+        """Top-k video index + điểm cho student index s (cùng quy tắc evaluate.py).
+        strategy: 'rgcn' | 'popularity' | 'course_order' (cái cuối chỉ cho trang Quản trị · So với thực tế)."""
         V = view or self._view(s)
         users = torch.tensor([s])
         mask = V.pools.pool_mask(users, self.cfg["pool"])
-        model = self.popularity if strategy == "popularity" else V.model
+        model = {"popularity": self.popularity, "course_order": V.course_order}.get(strategy, V.model)
         score = model.score_batch(users).float().masked_fill(~mask, float("-inf"))
         order = torch.sort(score, dim=1, descending=True, stable=True).indices[0]
         n_ok = int(mask.sum())

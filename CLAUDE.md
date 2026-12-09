@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **101 pass** (2026-12-06; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **105 pass** (2026-12-09; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -226,6 +226,10 @@ LightGCN, + GCN homogeneous làm đối chứng.
   = Course-order (`/next`) · "Có thể bạn bỏ lỡ" = R-GCN trừ "Học tiếp" (`/recommend?exclude_next=true`, kèm `context`
   skipped/ahead/new) · phiên "Đã xem" (`/session`) thêm cạnh vào graph RIÊNG sinh viên → tính lại embedding ~0,5 s, không
   train, chỉ trong bộ nhớ · một lý do chính theo `PRIMARY_ORDER` (P4, P1, P3, P2) + "Xem thêm".
+- **Trực quan hóa Quản trị (2026-12-09, nhánh `sub`) — Implemented + Tested, chỉ mô tả** (methodology.md "Trang Quản
+  trị"): `/admin/compare` "So với thực tế" (top-10 Popularity / Course-order / R-GCN cạnh video thật xem tiếp, ✓ trúng;
+  khớp per_user_test.parquet) · nhóm theo độ phổ biến lịch sử (Course-order hơn R-GCN ở MỌI nhóm) · `/admin/extensions`
+  "Mở rộng đã thử" (CI từng seed RQ4 + cổng 0). `report.seed_diffs`, `analysis.gate0_compute` tách ra để API dùng lại.
 
 ## 9. Tài liệu nền sâu hơn
 
