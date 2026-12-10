@@ -47,7 +47,7 @@ import torch.nn.functional as F
 from torch_geometric.nn import RGCNConv
 
 from src.graph.schema import (COURSE_CONTAINS_VIDEO, NEXT_IN_COURSE, PREV_IN_COURSE, STUDENT,
-                              VIDEO, WATCHED)
+                              VIDEO, VIDEO_COVERS_CONCEPT, WATCHED)
 
 from .base import BaseRecommender
 
@@ -95,6 +95,79 @@ def course_sequence_edges(g) -> torch.Tensor:
     ei = torch.stack([video[:-1][same], video[1:][same]])
     ei = ei[:, ei[0] != ei[1]]
     return torch.unique(ei, dim=1)
+
+
+STATIC_SHUFFLE = (VIDEO_COVERS_CONCEPT, COURSE_CONTAINS_VIDEO)  # quan hệ tri thức tĩnh (methodology "Đồ thị xáo trộn")
+
+
+def rewire_degree_preserving(ei: torch.Tensor, seed: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """Nối lại ngẫu nhiên GIỮ NGUYÊN BẬC cả hai đầu, không cạnh trùng. Trả (edge_index mới, thứ tự chuẩn).
+
+    Sắp cạnh theo (src, dst) cho xác định → hoán vị đầu đích (bậc nguồn + bậc đích giữ nguyên) → cạnh trùng
+    được sửa TUẦN TỰ bằng hoán đổi đầu đích với một cạnh ngẫu nhiên khác (không tạo cạnh trùng mới).
+    `thứ tự chuẩn` dùng để sắp lại thuộc tính cạnh (edge_attr) theo cùng thứ tự đầu nguồn.
+    """
+    import random
+    from collections import Counter
+
+    n_dst = int(ei[1].max()) + 1
+    order = torch.argsort(ei[0] * n_dst + ei[1], stable=True)
+    src = ei[0, order].tolist()
+    gen = torch.Generator().manual_seed(int(seed))
+    dst = ei[1, order][torch.randperm(len(src), generator=gen)].tolist()
+    cnt = Counter(zip(src, dst))
+    rng = random.Random(int(seed))
+    seen: set = set()
+    for i in range(len(src)):
+        if (src[i], dst[i]) not in seen:
+            seen.add((src[i], dst[i]))
+            continue
+        for _ in range(100 * len(src)):  # i là bản trùng: đổi đầu đích với j sao cho cả hai cạnh mới chưa tồn tại
+            j = rng.randrange(len(src))
+            a, b = (src[i], dst[j]), (src[j], dst[i])
+            if j != i and a != b and cnt[a] == 0 and cnt[b] == 0:
+                cnt[(src[i], dst[i])] -= 1
+                cnt[(src[j], dst[j])] -= 1
+                if (src[j], dst[j]) in seen and cnt[(src[j], dst[j])] == 0:
+                    seen.discard((src[j], dst[j]))
+                dst[i], dst[j] = dst[j], dst[i]
+                cnt[a] += 1
+                cnt[b] += 1
+                seen.add(a)
+                if j < i:
+                    seen.add(b)
+                break
+        else:
+            raise RuntimeError("rewire: không tìm được hoán đổi hợp lệ (graph quá dày/nhỏ)")
+    out = torch.tensor([src, dst], dtype=torch.long)
+    assert torch.unique(out, dim=1).size(1) == out.size(1), "rewire: còn cạnh trùng"
+    return out, order
+
+
+def shuffle_static(g, seed: int, cache: dict | None = None):
+    """Bản sao NÔNG của g: covers + contains (và chiều ngược rev_*) nối lại giữ bậc theo `seed`. g gốc không đổi.
+
+    covers/contains trùng 100% giữa graph train/val/test → cùng seed cho cùng đồ thị xáo (cache theo nội dung).
+    """
+    g2 = copy.copy(g)
+    for et in STATIC_SHUFFLE:
+        if et not in g2.edge_types:
+            continue
+        ei = g2[et].edge_index
+        key = (et, int(seed), ei.size(1), hash(ei.numpy().tobytes()))
+        if cache is not None and key in cache:
+            new, order = cache[key]
+        else:
+            new, order = rewire_degree_preserving(ei, seed)
+            if cache is not None:
+                cache[key] = (new, order)
+        g2[et].edge_index = new
+        if "edge_attr" in g2[et]:
+            g2[et].edge_attr = g2[et].edge_attr[order]
+        rev = (et[2], "rev_" + et[1], et[0])
+        if rev in g2.edge_types:
+            g2[rev].edge_index = new.flip(0)
+    return g2
 
 
 def recent_k_mask(student: torch.Tensor, time: torch.Tensor, video: torch.Tensor, k: int) -> torch.Tensor:
@@ -194,6 +267,11 @@ class RGCNRecommender(BaseRecommender):
         self.watch_split = float(ws) if ws is not None else None  # None = watched một quan hệ (mốc)
         if self.watch_split is not None and self.recent_k:
             raise ValueError("watch_split và recent_k chưa hỗ trợ dùng chung (đổi một biến mỗi run)")
+        sh = self.config.get("shuffle_static")
+        self.shuffle_static = int(sh) if sh is not None else None  # None = đồ thị thật (mốc)
+        if self.shuffle_static is not None and self.next_in_course:
+            raise ValueError("shuffle_static và next_in_course không dùng chung (đổi một biến mỗi run)")
+        self._shuffle_cache: dict = {}
         if self.homogeneous:
             self.name = "gcn_homogeneous"
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -230,6 +308,8 @@ class RGCNRecommender(BaseRecommender):
 
     def typed_edges(self, graph):
         """(edge_index, edge_type, offset) trên chỉ số node CHUNG — đúng đầu vào encoder nhận."""
+        if self.shuffle_static is not None:  # đối chứng nội dung đồ thị: covers/contains nối lại giữ bậc
+            graph = shuffle_static(graph, self.shuffle_static, self._shuffle_cache)
         if self.watch_split is not None:
             graph = split_watched(graph, self.watch_split)
         masks = None

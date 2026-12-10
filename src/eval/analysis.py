@@ -435,6 +435,168 @@ def gate0_main(cfg, seeds):
     return md
 
 
+FUSION_LAMBDAS = ["0+", 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0]  # chốt trước (methodology.md "Trộn điểm")
+
+
+def fuse_topk(s_co: torch.Tensor, s_rg: torch.Tensor, mask: torch.Tensor, lam, k: int = K) -> list[list[int]]:
+    """Top-k theo điểm trộn s_CO + lam·z(s_RGCN) trong pool, sort ổn định (hòa → index nhỏ) như evaluate.py.
+
+    z = chuẩn hóa điểm R-GCN theo từng user trên pool. lam = 0 → đúng Course-order; lam = None → R-GCN riêng;
+    lam = '0+' → thứ tự từ điển: video trong khóa neo (s_CO > EPS) theo Course-order trước, còn lại theo R-GCN.
+    """
+    from src.models.course_order import EPS
+
+    neg = float("-inf")
+    if lam is None:
+        s = s_rg.float().masked_fill(~mask, neg)
+        order = torch.sort(s, dim=1, descending=True, stable=True).indices
+    else:
+        m = mask.float()
+        n = m.sum(1, keepdim=True).clamp(min=1)
+        rg = s_rg.double()
+        mu = (rg * m).sum(1, keepdim=True) / n
+        sd = ((((rg - mu) * m) ** 2).sum(1, keepdim=True) / n).sqrt().clamp(min=1e-12)
+        z = ((rg - mu) / sd) * m
+        if lam == "0+":
+            key1 = torch.where(s_co > EPS, s_co.double(), torch.zeros_like(z)).masked_fill(~mask, neg)
+            o1 = torch.sort(z.masked_fill(~mask, neg), dim=1, descending=True, stable=True).indices
+            o2 = torch.sort(torch.gather(key1, 1, o1), dim=1, descending=True, stable=True).indices
+            order = torch.gather(o1, 1, o2)
+        else:
+            s = (s_co.double() + float(lam) * z).masked_fill(~mask, neg)
+            order = torch.sort(s, dim=1, descending=True, stable=True).indices
+    order = order[:, :k]
+    valid = torch.gather(mask, 1, order)
+    return [o[ok].tolist() for o, ok in zip(order, valid)]
+
+
+def fusion_compute(cfg, seeds) -> dict:
+    """Trộn điểm Course-order + λ·R-GCN (methodology.md, chốt 2026-12-10). Model đã train, KHÔNG train lại.
+    λ* chọn trên val; test chỉ báo cho λ* (+ hai mốc Course-order / R-GCN riêng)."""
+    from src.eval.metrics import recall_at_k
+
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gtrain = sp["graphs"]["train"]
+    ref_co = json.loads((ROOT / "artifacts/course_order/metrics.json").read_text())["results"]
+    models = [load_gnn(d, gtrain) for d in run_dirs(RUNS["R-GCN"], seeds)]
+    co = CourseOrderRecommender()
+    co.fit(gtrain)
+
+    rec, tops, co_rec, rg_rec, users_of = {}, {}, {}, {}, {}
+    for phase in ("val", "test"):
+        g = sp["graphs"][phase]
+        users = sp["warm"][phase].long().sort().values
+        users_of[phase] = users
+        t = sp["targets"][phase]
+        keep = torch.isin(t[0], users)
+        gt = {u: set() for u in users.tolist()}
+        for u, v in zip(t[0, keep].tolist(), t[1, keep].tolist()):
+            gt[u].add(v)
+        mask = CandidatePools(g).pool_mask(users, "global")
+
+        def recalls(lists):
+            return np.array([recall_at_k(r, gt[u], K) for u, r in zip(users.tolist(), lists)])
+
+        co.prepare(g)
+        s_co = co.score_batch(users)
+        dummy = torch.zeros_like(s_co)
+        co_rec[phase] = recalls(fuse_topk(s_co, dummy, mask, 0))
+        assert abs(co_rec[phase].mean() - ref_co[phase]["global"]["recall@10"]) < 1e-9, f"λ=0 ≠ Course-order ({phase})"
+        tops[phase, "co"] = fuse_topk(s_co, dummy, mask, 0)
+        rg_rec[phase] = []
+        for i, (m, meta) in enumerate(models):
+            m.prepare(g)
+            with torch.no_grad():
+                s_rg = m.score_batch(users).float()
+            r = recalls(fuse_topk(s_co, s_rg, mask, None))
+            assert abs(r.mean() - meta["results"][phase]["global"]["recall@10"]) < 1e-9, f"{meta.get('seed')}: R-GCN ≠ metrics.json"
+            rg_rec[phase].append(r)
+            tops[phase, "rg", i] = fuse_topk(s_co, s_rg, mask, None)
+            for lam in FUSION_LAMBDAS:
+                lists = fuse_topk(s_co, s_rg, mask, lam)
+                rec[phase, lam, i] = recalls(lists)
+                tops[phase, lam, i] = lists
+        print(f"  [ok] {phase}: λ=0 = Course-order, R-GCN riêng khớp metrics.json", flush=True)
+
+    val_mean = {lam: float(np.mean([rec["val", lam, i].mean() for i in range(len(models))])) for lam in FUSION_LAMBDAS}
+    best = FUSION_LAMBDAS[0]
+    for lam in FUSION_LAMBDAS[1:]:  # hòa → giữ λ nhỏ hơn
+        if val_mean[lam] > val_mean[best]:
+            best = lam
+
+    per_seed, counts = [], {}
+    for phase in ("val", "test"):
+        pos = neg = 0
+        for i, (_, meta) in enumerate(models):
+            diff = rec[phase, best, i] - co_rec[phase]
+            bs = diff[np.random.default_rng(BOOT_SEED + int(meta.get("seed", 0))).integers(
+                0, len(diff), size=(BOOT, len(diff)))].mean(axis=1)
+            lo, hi = np.percentile(bs, [2.5, 97.5])
+            pos += lo > 0
+            neg += hi < 0
+            per_seed.append({"phase": phase, "seed": int(meta.get("seed", 0)), "fusion": float(rec[phase, best, i].mean()),
+                             "diff": float(diff.mean()), "ci_low": float(lo), "ci_high": float(hi)})
+        counts[phase] = (int(pos), int(neg))
+    n = len(models)
+    verdict = ("ĐẠT — R-GCN bổ sung cho Course-order" if all(p >= 4 for p, _ in counts.values())
+               else "KÉM hơn Course-order" if all(q >= 4 for _, q in counts.values())
+               else "không thấy khác biệt ổn định")
+
+    # Mô tả: tỉ lệ cạnh GT test trúng top-10 theo nhóm vị trí (bảng A W05)
+    gtdf, _ = gt_features(sp)
+    pos_of = {int(u): j for j, u in enumerate(users_of["test"].tolist())}
+    ui = gtdf["user"].map(pos_of).to_numpy()
+    vi = gtdf["video"].to_numpy()
+
+    def edge_hits(lists):
+        sets = [set(x) for x in lists]
+        return np.array([v in sets[u] for u, v in zip(ui, vi)], dtype=float)
+
+    hits = {"Course-order": edge_hits(tops["test", "co"]),
+            "R-GCN": np.mean([edge_hits(tops["test", "rg", i]) for i in range(n)], axis=0),
+            f"trộn λ*={best}": np.mean([edge_hits(tops["test", best, i]) for i in range(n)], axis=0)}
+    return {"seeds": list(seeds), "n_users": {p: len(u) for p, u in users_of.items()}, "lambdas": FUSION_LAMBDAS,
+            "val_mean": val_mean,
+            "val_std": {lam: float(np.std([rec["val", lam, i].mean() for i in range(n)], ddof=1)) for lam in FUSION_LAMBDAS},
+            "best": best, "co": {p: float(v.mean()) for p, v in co_rec.items()},
+            "rgcn": {p: (float(np.mean([r.mean() for r in v])), float(np.std([r.mean() for r in v], ddof=1)))
+                     for p, v in rg_rec.items()},
+            "test_best": (float(np.mean([rec["test", best, i].mean() for i in range(n)])),
+                          float(np.std([rec["test", best, i].mean() for i in range(n)], ddof=1))),
+            "per_seed": per_seed, "counts": counts, "verdict": verdict,
+            "breakdown": breakdown(gtdf, hits, "A_vi_tri")}
+
+
+def fusion_main(cfg, seeds):
+    F = fusion_compute(cfg, seeds)
+    grid = pd.DataFrame([{"λ": str(lam), "val R@10 (TB ± std 5 seed)": fmt(F["val_mean"][lam], F["val_std"][lam]),
+                          "chọn": "← λ*" if lam == F["best"] else ""} for lam in F["lambdas"]])
+    ref = pd.DataFrame([
+        {"phương pháp": "Course-order", "val R@10": f"{F['co']['val']:.4f}", "test R@10": f"{F['co']['test']:.4f}"},
+        {"phương pháp": "R-GCN riêng", "val R@10": fmt(*F["rgcn"]["val"]), "test R@10": fmt(*F["rgcn"]["test"])},
+        {"phương pháp": f"trộn λ*={F['best']}", "val R@10": fmt(F["val_mean"][F["best"]], F["val_std"][F["best"]]),
+         "test R@10": fmt(*F["test_best"])}])
+    crit = pd.DataFrame([{"giai đoạn": c["phase"], "seed": c["seed"], "trộn R@10": f"{c['fusion']:.4f}",
+                          "chênh vs Course-order": f"{c['diff']:+.4f}",
+                          "CI95": f"[{c['ci_low']:+.4f}; {c['ci_high']:+.4f}]"} for c in F["per_seed"]])
+    n = len(F["seeds"])
+    md = "\n".join([
+        "# Trộn điểm Course-order + λ·R-GCN — tự sinh bởi `src/eval/analysis.py --fusion`\n",
+        f"Pool global · warm user val {F['n_users']['val']} / test {F['n_users']['test']} · R-GCN đã train (seed {F['seeds']}), "
+        "không train lại. Thiết kế + tiêu chí chốt trước: docs/methodology.md \"Trộn điểm Course-order + R-GCN\". "
+        "λ = 0 đã kiểm trùng Course-order; R-GCN riêng khớp metrics.json (val + test).\n",
+        "\n## Chọn λ trên VAL (test không dùng để chọn)\n", md_table(grid),
+        "\n\n## So sánh (λ* cố định từ val)\n", md_table(ref),
+        "\n\n## Tiêu chí: trộn(λ*) − Course-order, paired bootstrap theo user\n", md_table(crit),
+        "\n\n" + " · ".join(f"{p}: CI>0 {a}/{n} seed, CI<0 {b}/{n}" for p, (a, b) in F["counts"].items()),
+        f"\n\n**Kết luận theo tiêu chí chốt trước: {F['verdict']}.**\n",
+        "\n## Mô tả: tỉ lệ cạnh GT test trúng top-10 theo vị trí (bảng A W05; mức CẠNH, R-GCN/trộn TB 5 seed)\n",
+        md_table(F["breakdown"])])
+    (ROOT / "artifacts" / "analysis_fusion.md").write_text(md + "\n", encoding="utf-8")
+    print(md)
+    return md
+
+
 COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
             "LightGCN": "lightgcn_wd0_s{seed}"}
 COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
@@ -547,6 +709,9 @@ def main():
     if "--gate0" in sys.argv:
         torch.set_num_threads(1)
         return gate0_main(cfg, seeds)
+    if "--fusion" in sys.argv:
+        torch.set_num_threads(1)
+        return fusion_main(cfg, seeds)
     if "--ablation" in sys.argv:
         torch.set_num_threads(1)
         return ablation_main(cfg, seeds)

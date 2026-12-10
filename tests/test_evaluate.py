@@ -202,3 +202,18 @@ def test_content_based_uses_history_graph_and_seen_excluded():
     per_user, _ = evaluate_model(m, h, targets, torch.tensor([0, 1]), k_values=[1, 5],
                                  scopes=["global"], bootstrap_samples=0)
     assert len(per_user) == 2
+
+
+def test_fuse_topk_lambda_extremes_and_lexicographic():
+    """Trộn điểm (methodology.md "Trộn điểm"): λ=0 → đúng thứ tự Course-order; None → R-GCN riêng;
+    '0+' → video trong khóa neo (s_CO > EPS) theo Course-order trước, phần còn lại theo R-GCN; ngoài pool bị loại."""
+    from src.eval.analysis import fuse_topk
+
+    # video 0..5; 0 đã xem (ngoài pool); 1, 2 trong khóa neo (1/1, 1/2); 3..5 chỉ phá hòa phổ biến
+    s_co = torch.tensor([[0.0, 1.0, 0.5, 3e-4, 2e-4, 1e-4]])
+    s_rg = torch.tensor([[9.0, 0.0, 5.0, 1.0, 2.0, 8.0]])
+    mask = torch.tensor([[False, True, True, True, True, True]])
+    assert fuse_topk(s_co, s_rg, mask, 0, k=5) == [[1, 2, 3, 4, 5]]
+    assert fuse_topk(s_co, s_rg, mask, None, k=5) == [[5, 2, 4, 3, 1]]
+    assert fuse_topk(s_co, s_rg, mask, "0+", k=5) == [[1, 2, 5, 4, 3]]
+    assert fuse_topk(s_co, s_rg, mask, 100.0, k=5) == [[5, 2, 4, 3, 1]]  # λ lớn → gần R-GCN

@@ -307,3 +307,37 @@ def test_lightgcn_trains_with_shared_trainer():
     losses = [h["loss"] for h in m.history]
     assert losses[-1] < losses[0] and "val_recall@10" in m.history[0]
     assert m.train_summary["best_epoch"] is not None
+
+
+def test_rewire_keeps_degrees_no_duplicates_and_is_deterministic():
+    """Đồ thị xáo trộn (methodology "Đồ thị xáo trộn"): giữ bậc hai đầu, không cạnh trùng, xác định theo seed."""
+    from src.models.rgcn import rewire_degree_preserving
+
+    g = torch.Generator().manual_seed(0)
+    ei = torch.unique(torch.stack([torch.randint(0, 30, (400,), generator=g),
+                                   torch.randint(0, 40, (400,), generator=g)]), dim=1)
+    a, _ = rewire_degree_preserving(ei, 7)
+    b, _ = rewire_degree_preserving(ei[:, torch.randperm(ei.size(1), generator=g)], 7)  # thứ tự lưu khác
+    assert torch.equal(a, b)
+    assert torch.unique(a, dim=1).size(1) == a.size(1) == ei.size(1)
+    for side in (0, 1):
+        assert torch.equal(torch.bincount(a[side], minlength=40), torch.bincount(ei[side], minlength=40))
+    same = len(set(map(tuple, a.T.tolist())) & set(map(tuple, ei.T.tolist())))
+    assert same < ei.size(1) // 2  # thật sự đã nối lại
+    assert not torch.equal(a, rewire_degree_preserving(ei, 8)[0])
+
+
+def test_shuffle_static_only_touches_covers_contains_and_keeps_original():
+    from src.models.rgcn import shuffle_static
+
+    g = toy_graph()
+    before = {et: g[et].edge_index.clone() for et in g.edge_types}
+    g2 = shuffle_static(g, 3)
+    assert all(torch.equal(before[et], g[et].edge_index) for et in g.edge_types)  # bản gốc không đổi
+    for et in g.edge_types:
+        if et[1] in ("watched", "rev_watched", "enrolled_in", "rev_enrolled_in"):
+            assert torch.equal(g2[et].edge_index, g[et].edge_index)
+    for et in [("video", "covers", "concept"), ("course", "contains", "video")]:
+        rev = (et[2], "rev_" + et[1], et[0])
+        if rev in g2.edge_types:
+            assert torch.equal(g2[rev].edge_index, g2[et].edge_index.flip(0))

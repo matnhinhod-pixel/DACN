@@ -711,6 +711,91 @@ Không đổi model, không thêm thí nghiệm; mọi số tính lại từ art
    đủ / xếp lại top-100 Course-order / Course-order / trần oracle), cả hai **KHÔNG ĐẠT**. Test: số khớp report_RQ4.md và
    `analysis.py --gate0`.
 
+## Trộn điểm Course-order + R-GCN: thiết kế CHỐT 2026-12-10 (TRƯỚC khi có số)
+
+**Câu hỏi:** phần cá nhân hóa theo lịch sử của HGNN có bổ sung được cho Course-order không? Course-order chỉ cá nhân
+hóa theo VỊ TRÍ (hai sinh viên cùng vừa xem bài 3 nhận cùng danh sách); R-GCN theo toàn bộ lịch sử. Bảng A của
+analysis_W05.md cho thấy hai cách mạnh ở hai loại GT khác nhau (Course-order: kế tiếp/gần phía trước; R-GCN: phía
+sau/xem lại, Course-order = 0) → giả thuyết: trộn hơn từng cái riêng.
+
+**Cách tính** (mỗi sinh viên, mỗi video trong pool global): `điểm = s_CO + λ · z(s_RGCN)`.
+- `s_CO`: điểm Course-order giữ nguyên (1/khoảng cách trong khóa neo; ngoài khóa = phá hòa phổ biến ≤ 1e-3).
+- `z(s_RGCN)`: điểm R-GCN chuẩn hóa theo TỪNG sinh viên trên pool (trừ trung bình, chia độ lệch chuẩn) để λ cùng
+  nghĩa với mọi sinh viên.
+- Lưới λ (cố định, không dò thêm): **0⁺, 0,001, 0,003, 0,01, 0,03, 0,1, 0,3, 1, 3**. 0⁺ = thứ tự từ điển: video trong
+  khóa neo theo Course-order trước, phần còn lại xếp theo R-GCN thay cho độ phổ biến.
+- Khác cổng 0: cổng 0 bỏ thứ tự Course-order (chỉ lọc top-100); ở đây thứ tự được GIỮ, R-GCN chỉ cộng thêm.
+
+**Quy trình:** 5 model R-GCN đã train (`rgcn_wd0_s*`), KHÔNG train lại; cùng graph lịch sử, pool global, sort ổn
+định như evaluate.py. Kiểm: λ = 0 phải cho đúng R@10 Course-order và R-GCN riêng phải khớp metrics.json (val + test).
+**λ\* chọn CHỈ trên val** (R@10 TB 5 seed cao nhất; hòa → λ nhỏ hơn), rồi chạy test MỘT lần với λ\*.
+
+**Tiêu chí:** trộn(λ\*) − Course-order, paired bootstrap theo user mỗi seed (BOOT, BOOT_SEED + seed): CI > 0 ở
+≥ 4/5 seed trên CẢ val và test → **ĐẠT** ("R-GCN bổ sung cho Course-order"); CI < 0 ≥ 4/5 cả hai → KÉM; còn lại →
+"không thấy khác biệt ổn định". Val dùng để chọn λ nên lạc quan → test là bằng chứng chính.
+**Mô tả (không dùng kết luận):** tỉ lệ GT trúng top-10 theo nhóm vị trí a–e (bảng A W05) cho Course-order / R-GCN /
+trộn(λ\*) trên test — phần tăng/giảm đến từ đâu.
+Lệnh: `python src/eval/analysis.py --fusion` → artifacts/analysis_fusion.md.
+
+### Kết quả trộn điểm (2026-12-10) — KHÔNG ĐẠT ("không thấy khác biệt ổn định")
+
+| | val R@10 | test R@10 |
+|---|---|---|
+| Course-order | 0,2156 | 0,1992 |
+| R-GCN riêng | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 |
+| trộn λ\* = 0,03 (chọn trên val) | 0,2165 ± 0,0010 | 0,2012 ± 0,0004 |
+
+- Chênh so với Course-order: test +0,0016 → +0,0026, **dương ở cả 5 seed** nhưng CI chứa 0 ở 5/5 (val cũng 0/5)
+  → theo tiêu chí chốt trước: không thấy khác biệt ổn định. Không gọi là "R-GCN bổ sung cho Course-order".
+- λ ≤ 0,01 (kể cả 0⁺) gần như bằng Course-order: top-10 hầu như luôn đầy video trong khóa neo, phần phá hòa ít khi lọt
+  top-10. λ ≥ 0,1 thì tụt (0,207 → 0,114 ở λ = 3): R-GCN đẩy video xuống thay chỗ bài kế tiếp.
+- Mô tả theo vị trí (test, mức cạnh): nhóm d "phía sau / xem lại" — nơi R-GCN riêng đạt 0,105 — trộn chỉ lấy lại
+  0,008; nhóm a/b giữ ≈ Course-order. → Trong top-10, chỗ cho video "quay lại" chỉ có được khi hy sinh bài kế tiếp;
+  bằng chứng này + cổng 0: **trên dữ liệu này, cộng thêm R-GCN vào Course-order không thêm giá trị đo được.**
+- Hệ quả cho hướng "đưa Δrank vào HGNN" (việc 2): tín hiệu chỉ là hướng dương nhỏ (~+0,002), không đạt tiêu chí.
+
+## Đồ thị xáo trộn — đối chứng NỘI DUNG đồ thị: thiết kế CHỐT 2026-12-10 (TRƯỚC khi có số)
+
+**Câu hỏi:** RQ1 (R-GCN đầy đủ 0,0698 > chỉ student–video 0,0388) có thể do **nội dung** quan hệ (video nào thuộc
+concept/khóa nào) HAY chỉ do có **thêm cạnh** để lan truyền (mật độ, phân bố bậc)? RQ2 cân tham số đã loại "do số tham
+số"; thí nghiệm này loại "do số cạnh".
+
+**Cách làm — một biến:** cờ `model.shuffle_static: <seed>` (rgcn.py). Trước message passing, hai quan hệ TRI THỨC TĨNH
+`covers` (video→concept) và `contains` (khóa→video) được **nối lại ngẫu nhiên giữ nguyên bậc** (degree-preserving):
+hoán vị đầu đích giữa các cạnh cùng quan hệ, sửa cạnh trùng bằng hoán đổi ngẫu nhiên → mỗi video/concept/khóa giữ đúng
+số cạnh, không cạnh trùng, nhưng "video nào nối với concept/khóa nào" là ngẫu nhiên. Chiều ngược (rev_*) = lật cạnh đã
+nối lại. Giữ nguyên: `watched`, `enrolled_in`, cấu hình chốt, split, pool, hard negative cùng khóa (sampler vẫn dùng
+`contains` THẬT → chỉ message passing đổi).
+- Vì sao không xáo `enrolled_in`: là hành vi sinh viên có thời gian (cắt theo mốc), xáo trộn nhất quán qua các giai đoạn
+  phức tạp và dễ rò thông tin tương lai; ablation W09 cũng cho thấy nó không có đóng góp riêng.
+- Nhất quán: `covers`/`contains` trùng 100% giữa graph train/val/test (đã kiểm) và cách nối lại xác định theo seed →
+  train và đánh giá thấy CÙNG đồ thị xáo trộn. Không leakage: chỉ dùng cạnh tĩnh.
+- 5 seed {42, 1, 2, 3, 4}; seed xáo trộn = seed train (độ biến thiên của cách xáo nằm trong so sánh — thận trọng hơn).
+  Tag `rgcn_shuffle_wd0_s{seed}`.
+
+**Tiêu chí:** R-GCN thật − R-GCN xáo trộn, paired bootstrap theo user mỗi seed: CI > 0 ở ≥ 4/5 seed trên CẢ val và test →
+**ĐẠT: nội dung đồ thị có ích, không chỉ số cạnh.** Ngược lại: không khẳng định được, RQ1 phải diễn đạt lại ("thêm
+cấu trúc giúp", không phải "thông tin concept/khóa giúp").
+**Mô tả (không kết luận):** R-GCN xáo trộn so với chỉ student–video (RQ1) — xáo trộn ≈ chỉ S–V ⇒ toàn bộ phần tăng
+RQ1 đến từ nội dung; xáo trộn > chỉ S–V ⇒ một phần đến từ cấu trúc thêm vào. Tỉ lệ cạnh trùng với đồ thị thật sau xáo.
+Lệnh: `make -f tasks.mk train-shuffle` → `python src/eval/report.py --shuffle` → artifacts/report_shuffle.md.
+
+### Kết quả đồ thị xáo trộn (2026-12-10) — KHÔNG ĐẠT tiêu chí chốt (test 3/5 seed)
+
+| (5 seed, pool global) | val R@10 | test R@10 |
+|---|---|---|
+| R-GCN đồ thị thật | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 |
+| R-GCN đồ thị xáo trộn | 0,0790 ± 0,0058 | 0,0497 ± 0,0058 |
+| R-GCN chỉ student–video | 0,0594 ± 0,0087 | 0,0388 ± 0,0088 |
+
+- **Tiêu chí** thật − xáo trộn: val +0,0248, CI > 0 **5/5** seed; test +0,0201, CI > 0 **3/5** (CI < 0: 0/5) → chưa đủ
+  ≥ 4/5 ở test → theo luật chốt: **"không thấy khác biệt ổn định"**, KHÔNG được viết "nội dung đồ thị có ích" như kết
+  luận đã kiểm chứng. Hướng nhất quán (dương ở mọi seed, cả hai giai đoạn) — nêu như bằng chứng gợi ý, không hơn.
+- Mô tả: xáo trộn − chỉ S–V val +0,0196 (2/5), test +0,0109 (2/5) → xáo trộn nằm GIỮA: một phần mức tăng RQ1 có thể chỉ
+  do có thêm cạnh/cấu trúc. Mức xáo: chỉ ~0,7% cạnh covers và ~10% cạnh contains trùng đồ thị thật.
+- Hệ quả cho báo cáo: RQ1 diễn đạt là "thêm quan hệ concept/khóa giúp R-GCN (5/5 seed)"; phần "do NỘI DUNG quan hệ"
+  chỉ được nói là có xu hướng (val 5/5, test 3/5), chưa đạt tiêu chí.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

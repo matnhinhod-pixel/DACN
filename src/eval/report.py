@@ -607,11 +607,64 @@ def rq4_report(seeds: list[int]) -> str:
     return "\n".join(out)
 
 
+SHUF = "rgcn_shuffle_wd0_s{seed}"  # đối chứng nội dung đồ thị (methodology.md "Đồ thị xáo trộn", chốt 2026-12-10)
+
+
+def shuffle_report(seeds: list[int]) -> str:
+    import torch
+
+    from src.models.rgcn import STATIC_SHUFFLE, shuffle_static
+    cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    g = sp["graphs"]["train"]
+    for d in run_dirs(SHUF, seeds):  # đúng run đã bật cờ, seed xáo = seed train
+        mc = json.loads((d / "metrics.json").read_text())
+        assert int(mc["model_config"].get("shuffle_static")) == int(mc["seed"]), f"{d.name}: sai cờ shuffle_static"
+    runs = [("R-GCN đồ thị thật (mốc L1)", RUNS["R-GCN"]), ("R-GCN đồ thị xáo trộn", SHUF),
+            ("R-GCN chỉ student–video (RQ1)", RUNS["R-GCN chỉ student–video (RQ1)"])]
+    rows = []
+    for name, pat in runs:
+        res = [json.loads((d / "metrics.json").read_text()) for d in run_dirs(pat, seeds)]
+        row = {"model": name}
+        for phase in ("val", "test"):
+            for k in ("recall@10", "ndcg@10"):
+                v = np.array([r["results"][phase]["global"][k] for r in res])
+                row[f"{phase} {k}"] = fmt(v.mean(), v.std(ddof=1))
+        rows.append(row)
+    crit = pd.DataFrame([
+        {"so sánh (A − B)": "thật − xáo trộn (TIÊU CHÍ)", **seed_criterion(RUNS["R-GCN"], SHUF, seeds)},
+        {"so sánh (A − B)": "xáo trộn − chỉ S–V (mô tả)",
+         **seed_criterion(SHUF, RUNS["R-GCN chỉ student–video (RQ1)"], seeds)}])
+    same = []
+    for s in seeds:
+        g2 = shuffle_static(g, s)
+        row = {"seed xáo": s}
+        for et in STATIC_SHUFFLE:
+            a = set(map(tuple, g[et].edge_index.T.tolist()))
+            b = set(map(tuple, g2[et].edge_index.T.tolist()))
+            row[f"{et[1]}: % cạnh trùng đồ thị thật"] = f"{len(a & b) / len(a):.4f}"
+        same.append(row)
+    out = ["# Đồ thị xáo trộn — đối chứng nội dung đồ thị — `python src/eval/report.py --shuffle`\n",
+           "Thiết kế + tiêu chí chốt 2026-12-10 TRƯỚC khi có số (docs/methodology.md \"Đồ thị xáo trộn\"). Một biến: "
+           "`model.shuffle_static: <seed>` — covers + contains (và rev_*) nối lại ngẫu nhiên GIỮ BẬC, không cạnh trùng; "
+           f"watched, enrolled_in, cấu hình, split, hard negative giữ nguyên. 5 seed {seeds}, pool global, warm user. "
+           f"**Đạt ⇔ CI 95% (paired bootstrap {BOOT} lần theo user) của thật − xáo trộn > 0 ở ≥ {MIN_SEEDS}/"
+           f"{len(seeds)} seed trên CẢ val lẫn test.**\n",
+           "## 1. Kết quả\n", md_table(pd.DataFrame(rows)), "\n", md_table(crit), "\n",
+           "## 2. Mức xáo trộn (graph train; chỉ mô tả)\n", md_table(pd.DataFrame(same)), "\n"]
+    return "\n".join(out)
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
     if "--rq4" in sys.argv:
         md = rq4_report([int(s) for s in cfg["seeds_for_report"]])
         (ROOT / "artifacts" / "report_RQ4.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
+    if "--shuffle" in sys.argv:
+        md = shuffle_report([int(s) for s in cfg["seeds_for_report"]])
+        (ROOT / "artifacts" / "report_shuffle.md").write_text(md, encoding="utf-8")
         print(md)
         return
     if "--extra" in sys.argv:
