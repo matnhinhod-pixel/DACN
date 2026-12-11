@@ -18,7 +18,8 @@ Graph Neural Network (R-GCN), có giải thích kiểm chứng được.
 | Popularity | 0,0073 |
 
 R-GCN hơn graph chỉ student–video (RQ1) và GCN đồng nhất (RQ2), nhưng **thua Course-order**
-(RQ3). Giải thích bằng đường đi đạt **partial fidelity**. Chi tiết, kiểm định và giới hạn:
+(RQ3). Với RQ1, đối chứng đồ thị xáo trộn cho thấy phần lợi ích do *nội dung* quan hệ concept/khóa mới là
+xu hướng (test 3/5 seed), chưa đạt tiêu chí. Giải thích bằng đường đi đạt **partial fidelity**. Chi tiết, kiểm định và giới hạn:
 [docs/methodology.md](docs/methodology.md).
 
 Kiểm tra thêm (tiêu chí chốt trước khi có số):

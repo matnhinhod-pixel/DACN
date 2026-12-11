@@ -78,7 +78,7 @@ src/train/    trainer + run.py (MODEL_REGISTRY, entrypoint)
 src/serving/  api.py (FastAPI) + recommender + db + translate
 frontend/     index.html + admin.html + vendor/ (xem frontend/README.md)
 tests/        xem mục 3 (test_split_leakage BẮT BUỘC pass)
-docs/         methodology.md (RQ1-3), architecture.md
+docs/         methodology.md (RQ1-4 + mở rộng), architecture.md
 data/         (gitignored, trừ data_dictionary.md)
 notebooks/    eda.ipynb, kaggle_train.ipynb — khung trống, KHÔNG dùng
 artifacts/    output train local (model.pt gitignored, giữ metrics.json + báo cáo .md)
@@ -87,6 +87,7 @@ artifacts/    output train local (model.pt gitignored, giữ metrics.json + báo
 ## 7. Research Questions (xem docs/methodology.md)
 
 - **RQ1:** Thông tin dị thể (concept, course) có ích không? (R-GCN đầy đủ vs chỉ student–video).
+  → CÓ (5/5 seed); phần do NỘI DUNG quan hệ chỉ là xu hướng (đồ thị xáo trộn: test 3/5, 2026-12-10).
 - **RQ2:** Message passing theo từng quan hệ (R-GCN) vs gộp chung (GCN homogeneous — đối chứng).
 - **RQ3:** R-GCN vs Course-order (baseline tuần tự MẠNH), chia theo nhóm sinh viên.
 - **RQ4 (mở rộng, chốt 2026-12-06):** tách `watched` thành xem kỹ / xem lướt (mức phủ ≥ 0,5) có giúp không → **KHÔNG** (2026-12-06).
@@ -227,7 +228,7 @@ LightGCN, + GCN homogeneous làm đối chứng.
   skipped/ahead/new) · phiên "Đã xem" (`/session`) thêm cạnh vào graph RIÊNG sinh viên → tính lại embedding ~0,5 s, không
   train, chỉ trong bộ nhớ · một lý do chính theo `PRIMARY_ORDER` (P4, P1, P3, P2) + "Xem thêm".
 - **Trực quan hóa Quản trị (2026-12-09, nhánh `sub`) — Implemented + Tested, chỉ mô tả** (methodology.md "Trang Quản
-  trị"): `/admin/compare` "So với thực tế" (top-10 Popularity / Course-order / R-GCN cạnh video thật xem tiếp, ✓ trúng;
+  trị"; 2026-12-11 thêm đồ thị xáo trộn + trộn điểm vào "Mở rộng đã thử" và ghi chú thẻ RQ1): `/admin/compare` "So với thực tế" (top-10 Popularity / Course-order / R-GCN cạnh video thật xem tiếp, ✓ trúng;
   khớp per_user_test.parquet) · nhóm theo độ phổ biến lịch sử (Course-order hơn R-GCN ở MỌI nhóm) · `/admin/extensions`
   "Mở rộng đã thử" (CI từng seed RQ4 + cổng 0). `report.seed_diffs`, `analysis.gate0_compute` tách ra để API dùng lại.
 - **Trộn điểm Course-order + λ·R-GCN (2026-12-10, nhánh `sub`) — KHÔNG ĐẠT** (methodology.md "Trộn điểm", chốt trước):

@@ -555,6 +555,23 @@ def test_admin_extensions_same_as_reports():
     assert (f"{G['r100_co']:.4f}", f"{G['r10_co']:.4f}", f"{G['rerank_mean']:.4f}", f"{G['oracle']:.4f}") == \
         ("0.6436", "0.2156", "0.1760", "0.6326")  # docs/methodology.md "Kết quả cổng 0"
     assert all(s["ci_high"] < 0 for s in G["per_seed"])
+    # Đồ thị xáo trộn = report.py --shuffle (methodology.md "Kết quả đồ thị xáo trộn")
+    S = X["shuffle"]
+    crit = R.seed_criterion(R.RUNS["R-GCN"], R.SHUF, seeds)
+    assert S["verdict"] == crit["kết luận (≥4/5 seed, val + test)"] == "không thấy khác biệt ổn định"
+    for ph in ("val", "test"):
+        assert [r["seed"] for r in S[ph]] == seeds
+        assert f"{sum(r['diff'] for r in S[ph]) / len(seeds):+.4f}" == crit[f"{ph}: chênh TB"]
+    assert [sum(r["ci_low"] > 0 for r in S[ph]) for ph in ("val", "test")] == [5, 3]
+    assert f"{sum(r['b'] for r in S['test']) / len(seeds):.4f}" == "0.0497"
+    assert f"{sum(r['b'] for r in S['sv']['test']) / len(seeds):.4f}" == "0.0388"
+    # Trộn điểm = analysis.py --fusion (methodology.md "Kết quả trộn điểm")
+    Fu = X["fusion"]
+    assert Fu["best"] == "0.03" and Fu["verdict"] == "không thấy khác biệt ổn định"
+    assert (f"{Fu['co']['test']:.4f}", f"{Fu['test_best'][0]:.4f}") == ("0.1992", "0.2012")
+    assert [list(Fu["counts"][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]]
+    d = next(g for g in Fu["groups"] if g["A_vi_tri"].startswith("d."))
+    assert (f"{d['R-GCN']:.3f}", f"{d['trộn λ*=0.03']:.3f}") == ("0.105", "0.008")
 
 
 @needs_model
@@ -731,3 +748,4 @@ def test_e2e_admin_compare_and_extensions(rec, live_server):
     assert part.count('<li class="hit"') == sum(x["hit"] for m in c["methods"] for x in m["items"])
     assert part.count("<li") == sum(len(m["items"]) for m in c["methods"]) and "✓ khớp" in part
     assert 'id="g0Verdict">không đạt' in dom and 'id="rq4Verdict">không đạt' in dom
+    assert 'id="shVerdict">không đạt' in dom and 'id="fuVerdict">không đạt' in dom and "CI &gt; 0 ở 5/5 seed (val), 3/5" in dom

@@ -16,6 +16,7 @@ W07 việc 3 (2026-11-25):
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -451,7 +452,7 @@ def admin_compare_route(student_id: str):
 
 @lru_cache(maxsize=1)
 def admin_extensions() -> dict:
-    """Mở rộng đã thử (kết quả ÂM): RQ4 watch_split và GĐ4 cổng 0 — số từ CHÍNH hàm của report.py / analysis.py."""
+    """Mở rộng đã thử (kết quả ÂM): RQ4, cổng 0, đồ thị xáo trộn, trộn điểm — số từ CHÍNH hàm của report.py / analysis.py."""
     import yaml
 
     from src.eval import analysis as A
@@ -462,14 +463,28 @@ def admin_extensions() -> dict:
     seeds = list(cfg["seeds_for_report"])
     rq4 = {ph: R.seed_diffs(R.WS, R.RUNS["R-GCN"], seeds, ph) for ph in ("val", "test")}
     crit = R.seed_criterion(R.WS, R.RUNS["R-GCN"], seeds)
+    verdict = "kết luận (≥4/5 seed, val + test)"
+    # Đồ thị xáo trộn (2026-12-10): thật − xáo = TIÊU CHÍ; xáo − chỉ S–V = mô tả (cùng hàm report.py --shuffle)
+    sv = R.RUNS["R-GCN chỉ student–video (RQ1)"]
+    shuffle = {ph: R.seed_diffs(R.RUNS["R-GCN"], R.SHUF, seeds, ph) for ph in ("val", "test")}
+    shuffle_sv = {ph: R.seed_diffs(R.SHUF, sv, seeds, ph) for ph in ("val", "test")}
+    # Trộn điểm (2026-12-10): cùng hàm analysis.py --fusion; breakdown DataFrame → bản ghi JSON
+    F = A.fusion_compute(cfg, seeds)
+    fusion = {"best": str(F["best"]), "co": F["co"], "rgcn": F["rgcn"], "test_best": F["test_best"],
+              "val_curve": [{"lam": str(lam), "r10": F["val_mean"][lam]} for lam in F["lambdas"]],
+              "per_seed": F["per_seed"], "counts": F["counts"], "verdict": F["verdict"],
+              "groups": json.loads(F["breakdown"].to_json(orient="records", force_ascii=False))}
     return {"seeds": seeds, "min_seeds": R.MIN_SEEDS, "rq4": {"threshold": R.WS_THRESHOLD, **rq4,
-                                                              "verdict": crit["kết luận (≥4/5 seed, val + test)"]},
-            "gate0": A.gate0_compute(cfg, seeds)}
+                                                              "verdict": crit[verdict]},
+            "gate0": A.gate0_compute(cfg, seeds),
+            "shuffle": {**shuffle, "sv": shuffle_sv,
+                        "verdict": R.seed_criterion(R.RUNS["R-GCN"], R.SHUF, seeds)[verdict]},
+            "fusion": fusion}
 
 
 @app.get("/admin/extensions")
 def admin_extensions_route():
-    """Mở rộng đã thử: RQ4 (tách xem kỹ / xem lướt) + GĐ4 cổng 0 (hệ hai tầng). Tính lại từ artifacts, ~10 s lần đầu."""
+    """Mở rộng đã thử: RQ4 + cổng 0 + đồ thị xáo trộn + trộn điểm. Tính lại từ artifacts, ~1 phút lần đầu."""
     try:
         return admin_extensions()
     except FileNotFoundError as e:

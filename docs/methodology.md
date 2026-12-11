@@ -142,7 +142,7 @@ Content-based 0,068 · Course-order 0,171 → trong pool hẹp các GNN sát nha
 Val (pool global): R-GCN 0,1038±0,004 ≈ LightGCN 0,1029±0,003 · chỉ S–V 0,059 · homogeneous 0,053 · Course-order 0,216.
 
 - **RQ1 (5 seed):** concept + course CÓ ÍCH — R-GCN 0,070 vs chỉ S–V 0,039, paired +0,031 [0,024–0,039], cả val
-  lẫn test. Có ích cả ở user không dính cold-item (0,072 vs 0,041). Lưu ý: hard negative vẫn dùng `contains`
+  lẫn test (phần do nội dung quan hệ: xem "Đồ thị xáo trộn" — mới là xu hướng). Có ích cả ở user không dính cold-item (0,072 vs 0,041). Lưu ý: hard negative vẫn dùng `contains`
   khi train (giữ quy trình train) → chỉ ĐẦU VÀO model khác.
 - **RQ2 (5 seed):** tách quan hệ CÓ ÍCH — R-GCN 0,070 vs homogeneous 0,032, paired +0,037 [0,029–0,046].
   Giả thuyết cơ chế: mean gộp chung khiến ~17 concept/video lấn át tín hiệu người xem.
@@ -196,6 +196,9 @@ không phải từ heterogeneity.
 ## Trả lời RQ (L1, 2026-11-15)
 - **RQ1 — CÓ.** Concept + course tăng R@10 từ 0,039 lên 0,070 (5/5 seed, val + test). Cơ chế: video mới được xếp cao hơn
   rõ (median 384 vs 2.878) và GT đã có người xem cũng trúng nhiều hơn.
+  *Bổ sung 2026-12-10 (đối chứng đồ thị xáo trộn):* phần lợi ích do **nội dung** quan hệ (video nào thuộc concept/khóa
+  nào), tách khỏi "có thêm cạnh", mới là xu hướng — CI > 0 val 5/5, test 3/5, chưa đạt tiêu chí. Diễn đạt RQ1 là "thêm
+  quan hệ concept/khóa giúp R-GCN".
 - **RQ2 — CÓ.** Tách quan hệ: 0,070 vs 0,032 (5/5 seed, val + test); gộp chung còn kém graph chỉ S–V.
 - **RQ3 — KHÔNG.** R-GCN thua Course-order ở mọi nhóm (0,070 vs 0,199). Lý do: 71,3% video học tiếp theo nằm phía trước
   trong cùng khóa — tín hiệu "vị trí hiện tại trong khóa" mà Course-order dùng trực tiếp, còn R-GCN (student = trung

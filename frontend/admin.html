@@ -400,10 +400,10 @@
 
     <!-- ================= MỞ RỘNG ĐÃ THỬ (2026-12-09) ================= -->
     <h2 class="section mt-5" id="ext">Mở rộng đã thử — kết quả âm</h2>
-    <p class="section-sub">Hai ý tưởng cải tiến, tiêu chí đạt/không đạt chốt TRƯỚC khi có số (docs/methodology.md). Cả hai <b>không đạt</b> —
+    <p class="section-sub">Bốn thử nghiệm, tiêu chí đạt/không đạt chốt TRƯỚC khi có số (docs/methodology.md). Cả bốn <b>không đạt</b> —
       vẫn báo cáo đầy đủ.</p>
     <div id="extLoading" class="card-x loading mb-4"><div class="spin"></div>
-      <div>Đang tính lại từ artifacts… <span class="muted xs">(lần đầu khoảng 10 giây — nạp 5 model cho cổng 0)</span></div></div>
+      <div>Đang tính lại từ artifacts… <span class="muted xs">(lần đầu khoảng 1 phút — nạp 5 model cho cổng 0 và trộn điểm)</span></div></div>
     <div id="extError" class="alert alert-danger d-none"></div>
     <div class="row g-4 mb-4 d-none" id="extContent">
       <div class="col-xxl-6">
@@ -422,6 +422,26 @@
           <p class="card-sub" id="g0Sub"></p>
           <div class="bars" id="g0Bars"></div>
           <div class="xs mt-3" id="g0Note" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100" id="shufCard">
+          <div class="card-title-x">Đồ thị xáo trộn · Nội dung đồ thị hay chỉ số cạnh? <span class="verdict bad" id="shVerdict">—</span></div>
+          <p class="card-sub" id="shSub"></p>
+          <div class="bars mb-3" id="shMeans"></div>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="shBars"></div>
+          <div class="xs mt-3" id="shNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Trộn điểm · Course-order + λ × R-GCN <span class="verdict bad" id="fuVerdict">—</span></div>
+          <p class="card-sub" id="fuSub"></p>
+          <div class="bars mb-3" id="fuBars"></div>
+          <div class="table-wrap"><table class="tbl" id="fuGroups"></table></div>
+          <div class="xs mt-3" id="fuNote" style="color:var(--heading)"></div>
         </div>
       </div>
     </div>
@@ -625,6 +645,11 @@ function renderRQ() {
       el("div", "xs", `Recall@10 trên test. Chênh ghép cặp theo sinh viên: ${sgn(it.test.test_delta)} ${it.test.test_ci}`),
       el("div", "xs muted mt-1", `Seed R-GCN hơn: ${it.test.val_wins} (val) · ${it.test.test_wins} (test) · p sau Holm: ` +
                                  `${it.test.val_p_holm} (val) · ${it.test.test_p_holm} (test)`));
+    if (it.tag === "RQ1") {  // số điền sau khi /admin/extensions tải xong (renderExtensions)
+      const n = el("div", "xs mt-2", "Đối chứng đồ thị xáo trộn: đang tính… (mục Mở rộng đã thử)");
+      n.id = "rq1Shuffle";
+      c.append(n);
+    }
     if (it.tag === "RQ3") {
       c.append(el("div", "xs mt-2", "Lý do: phần lớn video học tiếp nằm phía trước trong cùng khóa; R-GCN biết video nào cùng khóa " +
                                     "nhưng không biết sinh viên đang ở vị trí nào trong khóa."));
@@ -632,6 +657,7 @@ function renderRQ() {
     col.append(c);
     return col;
   }));
+  fillRq1Shuffle();
 }
 
 function renderL1() {
@@ -1072,6 +1098,70 @@ function renderExtensions(X) {
   const neg = G.per_seed.filter((s) => s.ci_high < 0).length;
   $("g0Note").textContent = `Lọc theo khóa giúp R-GCN nhiều (${full.toFixed(3)} → ${G.rerank_mean.toFixed(3)}) nhưng vẫn kém thứ tự "video kế tiếp" ` +
     `(CI < 0 ở ${neg}/${G.per_seed.length} seed). Trần ${G.oracle.toFixed(3)} cho thấy còn khoảng trống — cần tầng 2 biết vị trí (hướng phát triển).`;
+
+  // Đồ thị xáo trộn: a = R-GCN đồ thị thật, b = R-GCN đồ thị xáo trộn (cùng seed); sv.b = chỉ student–video
+  const S = X.shuffle;
+  const shAll = [...S.val, ...S.test];
+  const sLo = Math.min(0, ...shAll.map((s) => s.ci_low)) * 1.05, sHi = Math.max(0, ...shAll.map((s) => s.ci_high)) * 1.05 || 0.01;
+  const means = [["R-GCN đồ thị thật", mean(S.test, "a"), "var(--primary)"], ["R-GCN đồ thị xáo trộn", mean(S.test, "b"), "var(--p3)"],
+                 ["R-GCN chỉ sinh viên–video", mean(S.sv.test, "b"), "var(--bar)"]];
+  const mb = $("shMeans"); mb.replaceChildren();
+  const smax = Math.max(...means.map((m) => m[1])) * 1.08;
+  for (const [lab, v, color] of means) barRow(mb, lab, v, smax, { color });
+  forestRows($("shBars"), X.seeds.map((sd, i) => ({
+    label: `seed ${sd}`, text: `${sgn(S.val[i].diff)} · ${sgn(S.test[i].diff)}`,
+    series: [{ v: S.val[i].diff, lo: S.val[i].ci_low, hi: S.val[i].ci_high, color: "var(--primary)", dy: -5 },
+             { v: S.test[i].diff, lo: S.test[i].ci_low, hi: S.test[i].ci_high, color: "var(--p4)", dy: 5 }] })), sLo, sHi);
+  const shOk = S.verdict === "A HƠN";
+  const sv = S.val.filter((s) => s.ci_low > 0).length, st = S.test.filter((s) => s.ci_low > 0).length;
+  $("shVerdict").textContent = shOk ? "đạt" : "không đạt";
+  $("shVerdict").className = `verdict ${shOk ? "good" : "bad"}`;
+  $("shSub").textContent = `Nối lại ngẫu nhiên cạnh "video–concept" và "khóa–video" nhưng giữ nguyên số cạnh của mỗi node → đồ thị cùng mật độ, ` +
+    `sai nội dung. Thanh trên: Recall@10 test (TB ${n} seed). Chấm dưới = chênh (thật − xáo trộn), thanh = CI 95%. ` +
+    `Đạt ⇔ CI > 0 ở ≥ ${X.min_seeds}/${n} seed, cả val lẫn test.`;
+  $("shNote").textContent = `CI > 0: ${sv}/${n} seed (val) · ${st}/${n} seed (test). Đồ thị thật luôn cao hơn nhưng test chưa đủ ` +
+    `${X.min_seeds}/${n} seed → "nội dung quan hệ giúp" mới là xu hướng. Xáo trộn vẫn hơn chỉ sinh viên–video → một phần lợi ích ` +
+    `có thể chỉ do có thêm cạnh.`;
+
+  // Trộn điểm: λ* chọn trên val; test báo cho λ*
+  const Fu = X.fusion, fkey = `trộn λ*=${Fu.best}`;
+  const fb = $("fuBars"); fb.replaceChildren();
+  const fbars = [["Course-order", Fu.co.test, "var(--p2)"], ["R-GCN", Fu.rgcn.test[0], "var(--bar)", Fu.rgcn.test[1]],
+                 [`Trộn (λ = ${Fu.best})`, Fu.test_best[0], "var(--primary)", Fu.test_best[1]]];
+  const fmax = Math.max(...fbars.map((b) => b[1])) * 1.08;
+  for (const [lab, v, color, std] of fbars) barRow(fb, lab, v, fmax, { color, std });
+  const fuOk = Fu.verdict.startsWith("ĐẠT");
+  $("fuVerdict").textContent = fuOk ? "đạt" : "không đạt";
+  $("fuVerdict").className = `verdict ${fuOk ? "good" : "bad"}`;
+  $("fuSub").textContent = `Điểm cuối = điểm Course-order + λ × điểm R-GCN (chuẩn hóa theo sinh viên); λ chọn trên val, không train lại. ` +
+    `Recall@10 test. Đạt ⇔ CI (trộn − Course-order) > 0 ở ≥ ${X.min_seeds}/${n} seed, cả val lẫn test.`;
+  const ft = $("fuGroups"), fhead = el("tr");
+  fhead.append(...["Vị trí video xem tiếp (test)", "Tỉ lệ", "Course-order", "R-GCN", "Trộn"].map((h) => el("th", "", h)));
+  const fth = el("thead"); fth.append(fhead);
+  const ftb = el("tbody");
+  for (const g of Fu.groups) {
+    const tr = el("tr");
+    tr.append(el("td", "", g.A_vi_tri), el("td", "", pp(g["tỉ lệ"])),
+              ...[g["Course-order"], g["R-GCN"], g[fkey]].map((v) => el("td", "", pp(v))));
+    ftb.append(tr);
+  }
+  ft.replaceChildren(fth, ftb);
+  const d = Fu.groups.find((g) => g.A_vi_tri.startsWith("d."));
+  $("fuNote").textContent = `CI > 0: ${Fu.counts.val[0]}/${n} seed (val) · ${Fu.counts.test[0]}/${n} seed (test). Top-10 chỉ có 10 chỗ: ` +
+    `chen video "xem lại" của R-GCN thì đẩy mất video kế tiếp Course-order đoán trúng — nhóm xem lại ` +
+    `R-GCN ${pp(d["R-GCN"])} nhưng trộn chỉ còn ${pp(d[fkey])}. Tỉ lệ trong bảng = % cạnh đáp án lọt top-10.`;
+  extData = X;
+  fillRq1Shuffle();
+}
+
+let extData = null;
+function fillRq1Shuffle() {  // ghi chú thẻ RQ1 — số lấy từ /admin/extensions, không gõ tay
+  const box = $("rq1Shuffle");
+  if (!box || !extData) return;
+  const S = extData.shuffle, n = extData.seeds.length;
+  const sv = S.val.filter((s) => s.ci_low > 0).length, st = S.test.filter((s) => s.ci_low > 0).length;
+  box.textContent = `Đối chứng đồ thị xáo trộn: phần lợi ích do NỘI DUNG quan hệ (video nào thuộc concept/khóa nào) mới là xu hướng — ` +
+    `CI > 0 ở ${sv}/${n} seed (val), ${st}/${n} seed (test), chưa đạt ≥ ${extData.min_seeds}/${n}. Xem mục Mở rộng đã thử.`;
 }
 
 async function loadExtensions() {
