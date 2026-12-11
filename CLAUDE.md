@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **108 pass** (2026-12-10; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **112 pass** (2026-12-11; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -238,6 +238,11 @@ LightGCN, + GCN homogeneous làm đối chứng.
   `model.shuffle_static: <seed>` nối lại covers + contains giữ bậc; `make -f tasks.mk train-shuffle` → `report.py --shuffle`.
   Test R@10 thật 0,0698 · xáo 0,0497 · chỉ S–V 0,0388; thật − xáo CI>0 val 5/5, test **3/5** → "nội dung đồ thị có ích"
   chỉ là xu hướng; RQ1 diễn đạt "thêm quan hệ concept/khóa giúp".
+- **Xếp lại có học — tầng 2 biết vị trí (2026-12-11, nhánh `sub`) — KHÔNG ĐẠT TC1 + TC2** (methodology.md "Tầng 2 biết
+  vị trí", chốt trước; lần thử thứ 3 cùng họ → TC1 CI 98,3%): `analysis.py --ltr` → artifacts/analysis_ltr.md (~3 phút).
+  Logistic trên C_u = top-100 Course-order ∪ top-100 R-GCN, 13 đặc trưng (F1 vị trí · F2 khóa · F3 phổ biến · F4 R-GCN),
+  C chọn bằng CV 5 phần theo sinh viên trên val, test chấm một lần. Test 0,1984 vs Course-order 0,1992, bỏ F4 0,1997;
+  CI>0 0/5 cả val + test. `rgcn_z` hệ số +0,26 nhưng làm rơi bài kế tiếp (nhóm a/b). Không thử biến thể khác (luật chốt).
 
 ## 9. Tài liệu nền sâu hơn
 

@@ -799,6 +799,85 @@ Lệnh: `make -f tasks.mk train-shuffle` → `python src/eval/report.py --shuffl
 - Hệ quả cho báo cáo: RQ1 diễn đạt là "thêm quan hệ concept/khóa giúp R-GCN (5/5 seed)"; phần "do NỘI DUNG quan hệ"
   chỉ được nói là có xu hướng (val 5/5, test 3/5), chưa đạt tiêu chí.
 
+## Tầng 2 biết vị trí — xếp lại có học (learning-to-rank): thiết kế CHỐT 2026-12-11 (TRƯỚC khi có số)
+
+Trạng thái: **Tested — KHÔNG ĐẠT** (kết quả bên dưới). Lệnh: `python src/eval/analysis.py --ltr` → artifacts/analysis_ltr.md
+(~3 phút CPU). Không train lại GNN.
+
+**Minh bạch về thời điểm.** Cổng 0 (2026-12-06) đã ghi "tầng 2 biết vị trí → Hướng phát triển, không thử thêm ở đây".
+Thí nghiệm này được quyết định SAU khi thấy kết quả cổng 0 và trộn điểm → nó là lần thử thứ **3** trong cùng họ "kết hợp
+Course-order với R-GCN" (cổng 0, trộn điểm, xếp lại có học). Để bù việc thử nhiều lần: tiêu chí 1 dùng **CI 98,3%**
+(Bonferroni 0,05/3) thay vì 95%. Báo cáo kết quả phải nêu cả ba lần thử, không chỉ lần này.
+
+**Câu hỏi.** (1) Một tầng 2 *có học*, biết vị trí trong khóa, có hơn Course-order không? (2) Khi đã có đặc trưng vị trí,
+điểm R-GCN (đồ thị) có còn đóng góp không? — câu (2) là câu trả lời trực tiếp cho "HGNN để làm gì".
+
+**Tập ứng viên** (cố định, không dò): C_u = top-100 Course-order ∪ top-100 R-GCN (`rgcn_wd0_s{seed}`), pool global, loại
+đã xem — như `evaluate.py`. Thêm top-100 R-GCN vì nhóm "phía sau / xem lại" (R-GCN 0,105, Course-order 0) phần lớn không
+nằm trong top-100 Course-order. Top-10 cuối cùng lấy trong C_u.
+
+**Đặc trưng cho mỗi cặp (u, v ∈ C_u)** — chỉ từ graph lịch sử của giai đoạn; "video neo" = video xem gần nhất, đúng định
+nghĩa Course-order:
+- F1 vị trí: cùng khóa với video neo (0/1) · Δ = chapter_rank(v) − rank(video neo) (0 nếu khác khóa) · 5 cờ nhóm Δ:
+  +1 · +2..+5 · +6..+20 · > +20 · ≤ 0 · điểm Course-order.
+- F2 khóa: v thuộc khóa đã đăng ký (0/1) · v thuộc khóa sinh viên từng xem (0/1).
+- F3 phổ biến: log(1 + số lượt xem v trong graph lịch sử).
+- F4 đồ thị (biến của tiêu chí 2): điểm R-GCN chuẩn hóa z theo từng sinh viên trên pool (như trộn điểm) · log(hạng R-GCN).
+
+**Mô hình** (cố định): hồi quy logistic L2 (scikit-learn, `StandardScaler` fit trên phần học), nhãn = v ∈ đáp án. Xếp C_u
+theo xác suất giảm dần, hòa → thứ tự Course-order. Tham số duy nhất C ∈ {0,01; 0,1; 1; 10}.
+
+**Chống leakage / chọn tham số.**
+- KHÔNG học trên train: R-GCN đã học thuộc cạnh train → điểm R-GCN ở đó lệch.
+- Học trên **VAL**: 5 phần chia theo sinh viên (`GroupKFold`); chọn C theo R@10 trung bình ngoài-phần (out-of-fold), hòa →
+  C nhỏ hơn. Số val báo cáo = dự đoán out-of-fold.
+- Rồi fit trên toàn val với C đã chọn → chấm **test đúng một lần** (đặc trưng trên graph lịch sử test).
+- Một mô hình riêng cho mỗi seed R-GCN (5 seed) — cùng cách đếm seed như các thí nghiệm trước.
+- Lưu ý đã biết: R-GCN dùng val để dừng sớm → số val hơi lạc quan; vì vậy tiêu chí bắt buộc CẢ test.
+
+**Tiêu chí** (paired bootstrap theo user, 2000 lần, mỗi seed; R@10, pool global, warm user):
+- **TC1 — hơn Course-order:** xếp lại − Course-order, **CI 98,3%** > 0 ở ≥ 4/5 seed trên CẢ val (out-of-fold) và test
+  → "ĐẠT: hệ hai tầng có học hơn Course-order".
+- **TC2 — đồ thị đóng góp khi đã có vị trí:** xếp lại đầy đủ − xếp lại bỏ F4 (cùng C_u; C chọn lại bằng CV riêng),
+  CI 95% > 0 ở ≥ 4/5 seed trên CẢ val và test → "ĐẠT: điểm R-GCN bổ sung cho thông tin vị trí". Bản bỏ F4 vẫn dùng C_u có
+  top-100 R-GCN → TC2 *đánh giá thấp* đóng góp của đồ thị (thận trọng).
+- Không đạt → ghi kết quả âm, **không** thử biến thể khác (đặc trưng khác, MLP, N khác, thêm seed).
+
+**Mô tả (không kết luận):** Recall@|C_u| (trần) · bảng nhóm vị trí a–e (test, mức cạnh) cho Course-order / R-GCN /
+xếp lại / xếp lại bỏ F4 · hệ số logistic (đã chuẩn hóa, TB 5 seed) · C được chọn theo seed.
+
+### Kết quả xếp lại có học (2026-12-11) — KHÔNG ĐẠT cả TC1 và TC2
+
+Ghi chú hiện thực: 5 phần theo sinh viên = hoán vị user theo seed rồi chia lấy dư 5 (mỗi sinh viên nằm trọn một phần —
+cùng tính chất "theo nhóm" như `GroupKFold`). C chọn trên val trước; test chấm một lần (chạy lại script lần 2 chỉ để sửa
+tiêu đề bảng — tất định, mọi số trùng).
+
+| (5 seed, pool global) | val R@10 | test R@10 |
+|---|---|---|
+| Course-order | 0,2156 | 0,1992 |
+| R-GCN riêng | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 |
+| xếp lại đầy đủ | 0,2102 ± 0,0078 (out-of-fold) | 0,1984 ± 0,0031 |
+| xếp lại bỏ F4 (không R-GCN) | 0,2151 ± 0,0006 (out-of-fold) | 0,1997 ± 0,0007 |
+| trần: Recall trong C_u (mô tả) | 0,719 | 0,691 |
+
+- **TC1** xếp lại − Course-order (CI 98,3%): CI > 0 ở **0/5** seed cả val lẫn test (CI < 0: 0/5) → "không thấy khác biệt
+  ổn định". Chênh val −0,011 → +0,008 (dương 1/5), test −0,005 → +0,002 (dương 3/5).
+- **TC2** đầy đủ − bỏ F4 (CI 95%): **0/5** cả val lẫn test → không đạt; trên val hướng còn hơi âm (4/5 seed).
+- C chọn: đầy đủ C = 0,01 ở 4/5 seed (seed 42: C = 1) · bỏ F4 C = 0,1 hoặc 1 (CV gần như phẳng theo C).
+- Mô tả — hệ số (đã chuẩn hóa, TB 5 seed): lớn nhất `in_watched_course` +0,65 · `d_6_20` +0,33 · `same_course` +0,33 ·
+  **`rgcn_z` +0,26 ± 0,07** · `d_behind` −0,21 · `in_enrolled` −0,20. R-GCN được trọng số dương rõ.
+- Mô tả — nhóm vị trí (test, mức cạnh): a (+1) Course-order 1,000 · đầy đủ 0,987 · bỏ F4 1,000; b (+2..+5) 0,953 · 0,925 ·
+  0,953; c (> +5) 0,088 · 0,090 · 0,088; d (phía sau / xem lại) 0 · 0,008 · 0,003; e (khác khóa) 0 · 0,0002 · 0.
+  → Thêm R-GCN lấy lại rất ít ở c/d nhưng làm rơi bài kế tiếp ở a/b; hai phần gần như triệt tiêu. Bỏ F4 thì mô hình học
+  lại đúng Course-order (a/b trùng từng chữ số).
+- Diễn giải (giả thuyết, chưa kiểm định): hồi quy logistic tối ưu log-loss trên mọi cặp (u, v) — ở đó điểm R-GCN tách được
+  "khóa đang học" với "khóa khác" nên có trọng số dương — còn R@10 chỉ phụ thuộc thứ tự vài video kế tiếp, nơi R-GCN không
+  phân biệt được (không biết vị trí).
+- **Tổng hợp cả họ "kết hợp Course-order với R-GCN" (3 lần, đều chốt trước):** cổng 0 (R-GCN xếp lại top-100: KÉM, val
+  0,176 < 0,216) · trộn điểm (+0,002, CI chứa 0 5/5) · xếp lại có học (≈ Course-order, CI chứa 0 5/5). → **Trên dữ liệu
+  này, khi đã biết vị trí trong khóa, điểm R-GCN không thêm giá trị đo được cho dự đoán video kế tiếp.** Theo luật chốt
+  trước: không thử biến thể khác (MLP, LambdaMART, đặc trưng khác…) — để ở Hướng phát triển, cần dữ liệu/thiết kế mới.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

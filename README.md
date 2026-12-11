@@ -24,6 +24,8 @@ xu hướng (test 3/5 seed), chưa đạt tiêu chí. Giải thích bằng đư�
 
 Kiểm tra thêm (tiêu chí chốt trước khi có số):
 - **Vì sao thua Course-order:** 71% video đáp án nằm phía trước trong cùng khóa; R-GCN không biết sinh viên đang ở đâu trong khóa.
+- **Kết hợp với Course-order** (3 cách: R-GCN xếp lại, trộn điểm, xếp lại có học biết vị trí): không cách nào hơn Course-order
+  ổn định → khi đã biết vị trí trong khóa, điểm R-GCN không thêm giá trị đo được.
 - **Ablation:** bỏ quan hệ khóa–video (`contains`) làm R@10 tụt 0,0698 → 0,0438, đóng góp riêng duy nhất đạt tiêu chí.
 - **RQ2 cân tham số:** R-GCN cùng số tham số với GCN đồng nhất vẫn hơn → lợi thế không do model lớn hơn.
 - **Sinh viên mới:** chưa xem và chưa đăng ký thì R-GCN kém Popularity ~3 lần → demo dùng Popularity cho nhóm này.
@@ -42,6 +44,7 @@ Kiểm tra thêm (tiêu chí chốt trước khi có số):
 | Trực quan hóa | Trang Quản trị: "So với thực tế", nhóm theo độ phổ biến, "Mở rộng đã thử" | Implemented + Tested (2026-12-09), chỉ mô tả, số tính lại từ artifacts |
 | Trộn điểm | Course-order + λ·R-GCN (λ chọn trên val, không train lại) | **Không đạt** (2026-12-10): test 0,2012 vs 0,1992, CI chứa 0 ở 5/5 seed — `analysis.py --fusion` |
 | Đồ thị xáo trộn | Nối lại ngẫu nhiên covers + contains giữ bậc (đối chứng nội dung đồ thị) | **Không đạt tiêu chí** (2026-12-10): test 0,0698 vs xáo 0,0497; CI>0 val 5/5, test 3/5 — `report.py --shuffle` |
+| Xếp lại có học | Tầng 2 biết vị trí: hồi quy logistic trên đặc trưng vị trí/khóa/phổ biến + R-GCN, học trên val | **Không đạt** (2026-12-11): test 0,1984 vs Course-order 0,1992; bỏ đặc trưng R-GCN 0,1997; CI>0 0/5 seed — `analysis.py --ltr` |
 
 ## Cài đặt (Ubuntu, CPU, Python 3.12)
 Makefile của dự án tên là `tasks.mk`, nên lệnh nào cũng kèm `-f tasks.mk`.

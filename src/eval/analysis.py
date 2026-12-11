@@ -438,6 +438,16 @@ def gate0_main(cfg, seeds):
 FUSION_LAMBDAS = ["0+", 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0]  # chốt trước (methodology.md "Trộn điểm")
 
 
+def pool_z(s: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Chuẩn hóa z điểm theo từng user trên pool (độ lệch chuẩn tổng thể); ngoài pool = 0. Dùng chung trộn điểm + LTR."""
+    m = mask.float()
+    n = m.sum(1, keepdim=True).clamp(min=1)
+    x = s.double()
+    mu = (x * m).sum(1, keepdim=True) / n
+    sd = ((((x - mu) * m) ** 2).sum(1, keepdim=True) / n).sqrt().clamp(min=1e-12)
+    return ((x - mu) / sd) * m
+
+
 def fuse_topk(s_co: torch.Tensor, s_rg: torch.Tensor, mask: torch.Tensor, lam, k: int = K) -> list[list[int]]:
     """Top-k theo điểm trộn s_CO + lam·z(s_RGCN) trong pool, sort ổn định (hòa → index nhỏ) như evaluate.py.
 
@@ -451,12 +461,7 @@ def fuse_topk(s_co: torch.Tensor, s_rg: torch.Tensor, mask: torch.Tensor, lam, k
         s = s_rg.float().masked_fill(~mask, neg)
         order = torch.sort(s, dim=1, descending=True, stable=True).indices
     else:
-        m = mask.float()
-        n = m.sum(1, keepdim=True).clamp(min=1)
-        rg = s_rg.double()
-        mu = (rg * m).sum(1, keepdim=True) / n
-        sd = ((((rg - mu) * m) ** 2).sum(1, keepdim=True) / n).sqrt().clamp(min=1e-12)
-        z = ((rg - mu) / sd) * m
+        z = pool_z(s_rg, mask)
         if lam == "0+":
             key1 = torch.where(s_co > EPS, s_co.double(), torch.zeros_like(z)).masked_fill(~mask, neg)
             o1 = torch.sort(z.masked_fill(~mask, neg), dim=1, descending=True, stable=True).indices
@@ -597,6 +602,303 @@ def fusion_main(cfg, seeds):
     return md
 
 
+# Tầng 2 biết vị trí — xếp lại có học (methodology.md, thiết kế CHỐT 2026-12-11 trước khi có số)
+LTR_N = 100                      # top-N mỗi nguồn ứng viên (cố định)
+LTR_CS = [0.01, 0.1, 1.0, 10.0]  # tham số duy nhất được dò (trên val, out-of-fold)
+LTR_FOLDS = 5
+LTR_ALPHA_TC1 = 0.05 / 3         # Bonferroni cho lần thử thứ 3 cùng họ → CI 98,3%
+LTR_F1 = ["same_course", "delta", "d_next", "d_2_5", "d_6_20", "d_gt20", "d_behind", "co_score"]
+LTR_F2 = ["in_enrolled", "in_watched_course"]
+LTR_F3 = ["log_pop"]
+LTR_F4 = ["rgcn_z", "rgcn_logrank"]  # đặc trưng đồ thị — biến của TC2
+LTR_FEATURES = LTR_F1 + LTR_F2 + LTR_F3 + LTR_F4
+
+
+def stable_order(s: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Thứ tự video theo điểm giảm dần trong pool, sort ổn định (hòa → index nhỏ) — đúng evaluate.py."""
+    return torch.sort(s.float().masked_fill(~mask, float("-inf")), dim=1, descending=True, stable=True).indices
+
+
+def ltr_candidates(s_co: torch.Tensor, s_rg: torch.Tensor, mask: torch.Tensor, n: int = LTR_N) -> list[torch.Tensor]:
+    """C_u = top-n Course-order ∪ top-n R-GCN (chỉ video trong pool), XẾP THEO THỨ TỰ Course-order
+    → khi xác suất hòa, sort ổn định trả đúng thứ tự Course-order (như thiết kế)."""
+    o_co, o_rg = stable_order(s_co, mask), stable_order(s_rg, mask)
+    pos = torch.empty_like(o_co)
+    pos.scatter_(1, o_co, torch.arange(o_co.shape[1]).expand_as(o_co).contiguous())
+    out = []
+    for i in range(len(mask)):
+        c = torch.unique(torch.cat([o_co[i, :n], o_rg[i, :n]]))
+        c = c[mask[i, c]]
+        out.append(c[torch.argsort(pos[i, c])])
+    return out
+
+
+def ltr_features(co, g, users: torch.Tensor, s_co: torch.Tensor, s_rg: torch.Tensor, mask: torch.Tensor,
+                 cand: list[torch.Tensor]) -> list[np.ndarray]:
+    """Đặc trưng [|C_u|, len(LTR_FEATURES)] cho từng user, CHỈ từ graph lịch sử g (co đã prepare(g)).
+
+    Video neo = video xem gần nhất + khóa Course-order chọn (co._user_course, co._user_last_rank) — cùng định nghĩa."""
+    from src.graph.schema import ENROLLED_IN
+
+    n_v = g[VIDEO].num_nodes
+    in_course = (co._rank > 0).float()                                   # [C, N]
+    w = g[WATCHED].edge_index
+    log_pop = torch.log1p(torch.bincount(w[1], minlength=n_v).double())  # [N]
+    row = {int(u): i for i, u in enumerate(users.tolist())}
+    seen = torch.zeros(len(users), n_v)
+    keep = torch.isin(w[0], users)
+    seen[[row[int(u)] for u in w[0, keep].tolist()], w[1, keep]] = 1.0
+    in_watched = ((seen @ in_course.T > 0).float() @ in_course) > 0      # [B, N] video thuộc khóa đã xem
+    enr = torch.zeros(len(users), in_course.shape[0])
+    e = g[ENROLLED_IN].edge_index
+    keep = torch.isin(e[0], users)
+    enr[[row[int(u)] for u in e[0, keep].tolist()], e[1, keep]] = 1.0
+    in_enrolled = (enr @ in_course) > 0                                  # [B, N]
+
+    z = pool_z(s_rg, mask)
+    o_rg = stable_order(s_rg, mask)
+    rg_rank = torch.empty_like(o_rg)
+    rg_rank.scatter_(1, o_rg, torch.arange(1, o_rg.shape[1] + 1).expand_as(o_rg).contiguous())
+
+    out = []
+    for i, u in enumerate(users.tolist()):
+        c = cand[i]
+        k = len(c)
+        cu = int(co._user_course[u])
+        if cu >= 0:
+            r = co._rank[cu, c].double()
+            same = r > 0
+            delta = torch.where(same, r - float(co._user_last_rank[u]), torch.zeros_like(r))
+        else:
+            same = torch.zeros(k, dtype=torch.bool)
+            delta = torch.zeros(k, dtype=torch.double)
+        f = torch.stack([
+            same.double(), delta,
+            (same & (delta == 1)).double(), (same & (delta >= 2) & (delta <= 5)).double(),
+            (same & (delta >= 6) & (delta <= 20)).double(), (same & (delta > 20)).double(),
+            (same & (delta <= 0)).double(), s_co[i, c].double(),
+            in_enrolled[i, c].double(), in_watched[i, c].double(),
+            log_pop[c],
+            z[i, c], torch.log(rg_rank[i, c].double()),
+        ], dim=1)
+        out.append(f.numpy())
+    return out
+
+
+def ltr_topk(probs: list[np.ndarray], cand: list[torch.Tensor], k: int = K) -> list[list[int]]:
+    """Top-k trong C_u theo xác suất giảm dần; hòa → thứ tự trong C_u (= thứ tự Course-order)."""
+    return [c[torch.from_numpy(np.argsort(-p, kind="stable")[:k])].tolist() for p, c in zip(probs, cand)]
+
+
+def ltr_model(C: float):
+    import warnings
+
+    from scipy.optimize import OptimizeWarning
+    from sklearn.linear_model import LogisticRegression
+
+    # scikit-learn 1.6 + SciPy mới: cảnh báo vô hại "Unknown solver options: iprint" (lbfgs vẫn hội tụ, đã kiểm n_iter)
+    warnings.filterwarnings("ignore", message="Unknown solver options: iprint", category=OptimizeWarning)
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    return make_pipeline(StandardScaler(), LogisticRegression(C=C, max_iter=2000))
+
+
+def ltr_labels(cand: list[torch.Tensor], users: torch.Tensor, gt: dict) -> list[np.ndarray]:
+    return [np.isin(c.numpy(), list(gt[u])).astype(int) for c, u in zip(cand, users.tolist())]
+
+
+def ltr_recalls(lists, users, gt) -> np.ndarray:
+    from src.eval.metrics import recall_at_k
+
+    return np.array([recall_at_k(r, gt[u], K) for u, r in zip(users.tolist(), lists)])
+
+
+def ltr_cv(X: list[np.ndarray], y: list[np.ndarray], cand, users, gt, cols: list[int], seed: int) -> dict:
+    """Chọn C trên VAL: 5 phần chia theo SINH VIÊN (hoán vị theo seed), R@10 out-of-fold; hòa → C nhỏ hơn."""
+    fold = np.random.default_rng(seed).permutation(len(users)) % LTR_FOLDS
+    oof = {}
+    for C in LTR_CS:
+        probs = [None] * len(users)
+        for f in range(LTR_FOLDS):
+            tr = np.flatnonzero(fold != f)
+            m = ltr_model(C).fit(np.vstack([X[i][:, cols] for i in tr]), np.concatenate([y[i] for i in tr]))
+            for i in np.flatnonzero(fold == f):
+                probs[i] = m.predict_proba(X[i][:, cols])[:, 1]
+        oof[C] = ltr_recalls(ltr_topk(probs, cand), users, gt)
+    best = LTR_CS[0]
+    for C in LTR_CS[1:]:
+        if oof[C].mean() > oof[best].mean():
+            best = C
+    return {"C": best, "cv": {C: float(r.mean()) for C, r in oof.items()}, "oof": oof[best]}
+
+
+def ltr_seed_ci(diff: np.ndarray, seed: int, alpha: float) -> tuple[float, float]:
+    bs = diff[np.random.default_rng(BOOT_SEED + seed).integers(0, len(diff), size=(BOOT, len(diff)))].mean(axis=1)
+    lo, hi = np.percentile(bs, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    return float(lo), float(hi)
+
+
+def ltr_compute(cfg, seeds, test: bool = False) -> dict:
+    """Xếp lại có học (methodology.md "Tầng 2 biết vị trí", chốt 2026-12-11). Học + chọn C trên VAL (out-of-fold);
+    test=True → fit toàn val với C đã chọn, chấm test MỘT lần. Không train lại GNN."""
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gtrain = sp["graphs"]["train"]
+    ref_co = json.loads((ROOT / "artifacts/course_order/metrics.json").read_text())["results"]
+    models = [load_gnn(d, gtrain) for d in run_dirs(RUNS["R-GCN"], seeds)]
+    full_cols = list(range(len(LTR_FEATURES)))
+    no4_cols = [LTR_FEATURES.index(f) for f in LTR_FEATURES if f not in LTR_F4]
+    variants = {"đầy đủ": full_cols, "bỏ F4 (R-GCN)": no4_cols}
+
+    def phase_data(phase):
+        g = sp["graphs"][phase]
+        users = sp["warm"][phase].long().sort().values
+        t = sp["targets"][phase]
+        keep = torch.isin(t[0], users)
+        gt = {u: set() for u in users.tolist()}
+        for u, v in zip(t[0, keep].tolist(), t[1, keep].tolist()):
+            gt[u].add(v)
+        mask = CandidatePools(g).pool_mask(users, "global")
+        co = CourseOrderRecommender()
+        co.fit(gtrain)
+        co.prepare(g)
+        s_co = co.score_batch(users)
+        r_co = ltr_recalls(fuse_topk(s_co, torch.zeros_like(s_co), mask, 0), users, gt)
+        assert abs(r_co.mean() - ref_co[phase]["global"]["recall@10"]) < 1e-9, f"Course-order ≠ metrics.json ({phase})"
+        return g, users, gt, mask, co, s_co, r_co
+
+    phases = ["val", "test"] if test else ["val"]
+    D = {ph: phase_data(ph) for ph in phases}
+    out = {"seeds": list(seeds), "test": test, "co": {ph: float(D[ph][6].mean()) for ph in phases},
+           "n_users": {ph: len(D[ph][1]) for ph in phases}, "per_seed": []}
+    for m, meta in models:
+        seed = int(meta.get("seed", 0))
+        row = {"seed": seed}
+        feats = {}
+        for ph in phases:
+            g, users, gt, mask, co, s_co, r_co = D[ph]
+            m.prepare(g)
+            with torch.no_grad():
+                s_rg = m.score_batch(users).float()
+            r_rg = ltr_recalls(fuse_topk(s_co, s_rg, mask, None), users, gt)
+            assert abs(r_rg.mean() - meta["results"][ph]["global"]["recall@10"]) < 1e-9, f"{seed}: R-GCN ≠ metrics.json"
+            cand = ltr_candidates(s_co, s_rg, mask)
+            X = ltr_features(co, g, users, s_co, s_rg, mask, cand)
+            y = ltr_labels(cand, users, gt)
+            ceil = np.array([min(len(gt[u] & set(c.tolist())), K) / len(gt[u]) for u, c in zip(users.tolist(), cand)])
+            feats[ph] = (users, gt, cand, X, y, r_co)
+            if ph == "test":
+                row["test_top_rg"] = fuse_topk(s_co, s_rg, mask, None)
+            row[f"{ph}_rgcn"] = float(r_rg.mean())
+            row[f"{ph}_ceiling"] = float(ceil.mean())
+            row[f"{ph}_ncand"] = float(np.mean([len(c) for c in cand]))
+        users, gt, cand, X, y, r_co = feats["val"]
+        rec = {}
+        for name, cols in variants.items():
+            cv = ltr_cv(X, y, cand, users, gt, cols, seed)
+            row[f"C {name}"], row[f"cv {name}"] = cv["C"], cv["cv"]
+            rec["val", name] = cv["oof"]
+            if test:
+                fitted = ltr_model(cv["C"]).fit(np.vstack([x[:, cols] for x in X]), np.concatenate(y))
+                tu, tgt, tcand, tX, _, _ = feats["test"]
+                probs = [fitted.predict_proba(x[:, cols])[:, 1] for x in tX]
+                rec["test", name] = ltr_recalls(ltr_topk(probs, tcand), tu, tgt)
+                row[f"test_top {name}"] = ltr_topk(probs, tcand)
+                if name == "đầy đủ":
+                    row["coef"] = dict(zip(LTR_FEATURES, fitted[-1].coef_[0].tolist()))
+        for ph in phases:
+            r_co = feats[ph][5]
+            full, no4 = rec[ph, "đầy đủ"], rec[ph, "bỏ F4 (R-GCN)"]
+            row[f"{ph}_ltr"], row[f"{ph}_no4"] = float(full.mean()), float(no4.mean())
+            row[f"{ph}_tc1"] = (float((full - r_co).mean()), *ltr_seed_ci(full - r_co, seed, LTR_ALPHA_TC1))
+            row[f"{ph}_tc2"] = (float((full - no4).mean()), *ltr_seed_ci(full - no4, seed, 0.05))
+        out["per_seed"].append(row)
+        print(f"  [ok] seed {seed}: khớp metrics.json; C đầy đủ={row['C đầy đủ']} · bỏ F4={row['C bỏ F4 (R-GCN)']}",
+              flush=True)
+    for tc in ("tc1", "tc2"):
+        out[tc] = {ph: (sum(r[f"{ph}_{tc}"][1] > 0 for r in out["per_seed"]),
+                        sum(r[f"{ph}_{tc}"][2] < 0 for r in out["per_seed"])) for ph in phases}
+    if test:  # mô tả: tỉ lệ cạnh GT test trúng top-10 theo nhóm vị trí (bảng A W05), GNN/xếp lại TB 5 seed
+        gtdf, _ = gt_features(sp)
+        tu = D["test"][1]
+        pos_of = {int(u): j for j, u in enumerate(tu.tolist())}
+        ui, vi = gtdf["user"].map(pos_of).to_numpy(), gtdf["video"].to_numpy()
+
+        def edge_hits(lists):
+            sets = [set(x) for x in lists]
+            return np.array([v in sets[u] for u, v in zip(ui, vi)], dtype=float)
+
+        g, users, gt, mask, co, s_co, _ = D["test"]
+        P = out["per_seed"]
+        hits = {"Course-order": edge_hits(fuse_topk(s_co, torch.zeros_like(s_co), mask, 0)),
+                "R-GCN": np.mean([edge_hits(r.pop("test_top_rg")) for r in P], axis=0)}
+        for name in variants:
+            hits[f"xếp lại {name}"] = np.mean([edge_hits(r.pop(f"test_top {name}")) for r in P], axis=0)
+        out["breakdown"] = breakdown(gtdf, hits, "A_vi_tri")
+    return out
+
+
+def ltr_main(cfg, seeds):
+    """Ghi artifacts/analysis_ltr.md: chọn C trên val (out-of-fold) + chấm test MỘT lần theo thiết kế chốt."""
+    L = ltr_compute(cfg, seeds, test=True)
+    P, n = L["per_seed"], len(L["seeds"])
+
+    def ms(key):
+        v = [r[key] for r in P]
+        return fmt(float(np.mean(v)), float(np.std(v, ddof=1)))
+
+    def verdict(tc):
+        c = L[tc]
+        return ("ĐẠT" if all(a >= 4 for a, _ in c.values())
+                else "KÉM (CI<0 ≥ 4/5 seed ở cả val và test)" if all(b >= 4 for _, b in c.values())
+                else "KHÔNG ĐẠT — không thấy khác biệt ổn định")
+
+    comp = pd.DataFrame([
+        {"phương pháp": "Course-order", "val R@10": f"{L['co']['val']:.4f}", "test R@10": f"{L['co']['test']:.4f}"},
+        {"phương pháp": "R-GCN riêng", "val R@10": ms("val_rgcn"), "test R@10": ms("test_rgcn")},
+        {"phương pháp": "xếp lại đầy đủ", "val R@10": ms("val_ltr") + " (out-of-fold)", "test R@10": ms("test_ltr")},
+        {"phương pháp": "xếp lại bỏ F4 (R-GCN)", "val R@10": ms("val_no4") + " (out-of-fold)", "test R@10": ms("test_no4")},
+        {"phương pháp": "trần: Recall trong tập ứng viên (mô tả)", "val R@10": ms("val_ceiling"), "test R@10": ms("test_ceiling")}])
+    cs = pd.DataFrame([{"seed": r["seed"], "số ứng viên TB val/test": f"{r['val_ncand']:.0f} / {r['test_ncand']:.0f}",
+                        "C đầy đủ": r["C đầy đủ"], "C bỏ F4": r["C bỏ F4 (R-GCN)"],
+                        "CV đầy đủ (C: R@10)": " · ".join(f"{c}: {v:.4f}" for c, v in r["cv đầy đủ"].items()),
+                        "CV bỏ F4 (C: R@10)": " · ".join(f"{c}: {v:.4f}" for c, v in r["cv bỏ F4 (R-GCN)"].items())}
+                       for r in P])
+
+    def crit(tc, ci):
+        return pd.DataFrame([{"giai đoạn": ph, "seed": r["seed"], "chênh": f"{r[f'{ph}_{tc}'][0]:+.4f}",
+                              ci: f"[{r[f'{ph}_{tc}'][1]:+.4f}; {r[f'{ph}_{tc}'][2]:+.4f}]"}
+                             for ph in ("val", "test") for r in P])
+
+    def counts(tc):
+        return " · ".join(f"{p}: CI>0 {a}/{n} seed, CI<0 {b}/{n}" for p, (a, b) in L[tc].items())
+
+    coef = pd.DataFrame([{"đặc trưng": f, "nhóm": next(g for g, fs in (("F1", LTR_F1), ("F2", LTR_F2), ("F3", LTR_F3),
+                                                                      ("F4", LTR_F4)) if f in fs),
+                          "hệ số (đã chuẩn hóa, TB ± std 5 seed)": fmt(float(np.mean([r["coef"][f] for r in P])),
+                                                                      float(np.std([r["coef"][f] for r in P], ddof=1)))}
+                         for f in LTR_FEATURES])
+    md = "\n".join([
+        "# Tầng 2 biết vị trí — xếp lại có học — tự sinh bởi `src/eval/analysis.py --ltr`\n",
+        f"Pool global · warm user val {L['n_users']['val']} / test {L['n_users']['test']} · R-GCN đã train (seed {L['seeds']}), "
+        "không train lại. Thiết kế + tiêu chí chốt trước: docs/methodology.md \"Tầng 2 biết vị trí\". Course-order và R-GCN "
+        "riêng tính lại khớp metrics.json (val + test). C chọn trên VAL (5 phần theo sinh viên, out-of-fold); fit toàn val "
+        "→ chấm test MỘT lần. Lần thử thứ 3 trong họ \"kết hợp Course-order với R-GCN\" (cổng 0, trộn điểm, xếp lại) → TC1 "
+        "dùng CI 98,3%.\n",
+        "\n## So sánh\n", md_table(comp),
+        "\n\n## C được chọn theo seed (val, out-of-fold)\n", md_table(cs),
+        "\n\n## TC1: xếp lại đầy đủ − Course-order (paired bootstrap theo user, CI 98,3%)\n", md_table(crit("tc1", "CI98,3")),
+        "\n\n" + counts("tc1"), f"\n\n**TC1: {verdict('tc1')}.**\n",
+        "\n## TC2: xếp lại đầy đủ − bỏ F4 (CI 95%)\n", md_table(crit("tc2", "CI95")),
+        "\n\n" + counts("tc2"), f"\n\n**TC2: {verdict('tc2')}.**\n",
+        "\n## Mô tả: hệ số logistic (fit toàn val, đặc trưng đã chuẩn hóa)\n", md_table(coef),
+        "\n\n## Mô tả: tỉ lệ cạnh GT test trúng top-10 theo vị trí (bảng A W05; mức CẠNH, R-GCN/xếp lại TB 5 seed)\n",
+        md_table(L["breakdown"])])
+    (ROOT / "artifacts" / "analysis_ltr.md").write_text(md + "\n", encoding="utf-8")
+    print(md)
+    return md
+
+
 COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
             "LightGCN": "lightgcn_wd0_s{seed}"}
 COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
@@ -712,6 +1014,9 @@ def main():
     if "--fusion" in sys.argv:
         torch.set_num_threads(1)
         return fusion_main(cfg, seeds)
+    if "--ltr" in sys.argv:
+        torch.set_num_threads(1)
+        return ltr_main(cfg, seeds)
     if "--ablation" in sys.argv:
         torch.set_num_threads(1)
         return ablation_main(cfg, seeds)
