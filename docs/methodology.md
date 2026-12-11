@@ -878,6 +878,78 @@ tiêu đề bảng — tất định, mọi số trùng).
   này, khi đã biết vị trí trong khóa, điểm R-GCN không thêm giá trị đo được cho dự đoán video kế tiếp.** Theo luật chốt
   trước: không thử biến thể khác (MLP, LambdaMART, đặc trưng khác…) — để ở Hướng phát triển, cần dữ liệu/thiết kế mới.
 
+## Bài đã bỏ qua — R-GCN có đoán được video sinh viên quay lại không: thiết kế CHỐT 2026-12-11 (TRƯỚC khi có số)
+
+Trạng thái: **Tested — không thấy khác biệt ổn định** (kết quả bên dưới). Lệnh: `python src/eval/analysis.py --skipped`
+→ artifacts/analysis_skipped.md (~10 giây). Không train lại GNN; bảng L1 giữ nguyên.
+
+**Câu hỏi.** Trong các video cùng khóa mà sinh viên đã bỏ qua *trước* vị trí đang học, R-GCN có xếp video họ thực sự quay
+lại xem lên đầu tốt hơn luật đơn giản không? Đây là tác vụ HẸP của thẻ "Có thể bạn bỏ lỡ" (nhãn `skipped`), khác con số
+10,5% nhóm d (mức cạnh, xếp hạng TOÀN CỤC rồi mới nhìn nhóm) → báo cáo riêng, không thay số cũ.
+**Phạm vi diễn giải:** dữ liệu xem chỉ cho biết sinh viên *đã* quay lại xem gì ("sẽ quay lại"), KHÔNG cho biết bài nào
+*đáng* quay lại (cần phép đo sư phạm riêng — ngoài phạm vi).
+
+**Minh bạch.** Ý tưởng xuất hiện SAU khi đã thấy nhóm d trên test (W05, fusion, xếp lại có học) → test KHÔNG còn mù; đây là
+*phân tích bổ sung trên test L1 đã dùng*. Không có cửa sổ thời gian độc lập để xác nhận (chỉ học kỳ thu 2020; xuân chỉ 114
+video CS) → tiêu chí bắt buộc CẢ val và test. Cỡ mẫu đã đếm trước trên VAL (chưa chấm phương pháp nào): 689 warm user ·
+0 thiếu khóa neo · 647 có ứng viên (median 34) · 64 có ≤ 3 ứng viên · **91 có ≥ 1 nhãn** (median 2) → CI sẽ rộng; kết quả
+"không thấy khác biệt ổn định" là khả năng đã biết trước, chấp nhận.
+
+**Sinh viên:** warm user của giai đoạn như L1 (không đổi ngưỡng ≥ 5 video — một biến mỗi lần; giới hạn "ngưỡng đếm trên cả
+cửa sổ" đã ghi ở Giới hạn).
+
+**Tập ứng viên** (cùng cho mọi phương pháp, chốt tại mốc, chỉ từ graph lịch sử của giai đoạn):
+- Khóa neo + vị trí neo = đúng `CourseOrderRecommender.anchor()` (video xem gần nhất; khóa: đăng ký > xem nhiều nhất >
+  index nhỏ).
+- S_u = video thuộc khóa neo, `chapter_rank` < vị trí neo, chưa xem trong graph lịch sử.
+- Lọc S_u TRƯỚC, rồi mới xếp hạng trong S_u (không lấy top-K toàn cục rồi lọc).
+
+**Nhãn:** S_u ∩ cạnh đáp án của giai đoạn (lượt xem trong cửa sổ sau mốc; S_u đã loại video đã xem → là lượt xem lần đầu).
+
+**Phương pháp xếp hạng trong S_u** — phá hòa chung, xác định: điểm → khoảng cách tới neo nhỏ hơn → video index nhỏ hơn.
+- **Gần neo nhất (lùi)** — đối chứng chính: điểm = −(vị trí neo − chapter_rank), tức bài bỏ qua sát chỗ đang học nhất lên đầu.
+- **Popularity** (mô tả): số lượt xem trong graph lịch sử.
+- **Ngẫu nhiên** (mô tả): giá trị KỲ VỌNG giải tích, không bốc mẫu — Hit@3 = 1 − C(n−L, 3)/C(n, 3), Recall@3 = min(3, n)/n
+  (n = |S_u|, L = số nhãn).
+- **R-GCN**: checkpoint `rgcn_wd0_s{seed}` (5 seed {42, 1, 2, 3, 4}), `prepare(graph lịch sử)` → `score_batch` như
+  evaluate.py; kiểm R@10 toàn cục khớp metrics.json trước khi dùng.
+
+**Chỉ số** (trên sinh viên có S_u ≠ ∅ và ≥ 1 nhãn; mọi phương pháp chấm trên CÙNG nhóm): **Hit@3 — chỉ số chính**;
+Recall@3 (`metrics.recall_at_k`, mẫu số = số nhãn) — mô tả. Độ phủ: số sinh viên có ứng viên, có ≥ 1 nhãn, tỉ lệ.
+
+**Tiêu chí (một so sánh chính):** R-GCN − Gần neo nhất, Hit@3, paired bootstrap theo sinh viên (2000 lần, seed 42 + seed
+R-GCN), mỗi seed:
+- CI 95% > 0 ở ≥ 4/5 seed trên CẢ val và test → **"ĐẠT: R-GCN đoán lượt quay lại tốt hơn luật gần neo nhất"** → có bằng
+  chứng dùng R-GCN cho thẻ "Có thể bạn bỏ lỡ" (phần `skipped`).
+- CI 95% < 0 ở ≥ 4/5 seed trên cả hai → "luật gần neo nhất tốt hơn".
+- Còn lại → "không thấy khác biệt ổn định" → khuyến nghị sản phẩm: dùng luật gần neo nhất (đơn giản, dễ giải thích).
+- R-GCN vs Popularity / ngẫu nhiên, Recall@3, dòng riêng nhóm |S_u| > 3: CHỈ mô tả, không kết luận.
+- Không đạt → ghi kết quả âm, không đổi K, chỉ số, tập ứng viên hay thêm seed.
+
+### Kết quả bài đã bỏ qua (2026-12-11) — không thấy khác biệt ổn định → khuyến nghị luật gần neo nhất
+
+Chạy một lần trên val + test (chạy lại lần 2 chỉ để sửa tiêu đề bảng — tất định, mọi số trùng). Độ phủ: val 689 warm user
+· 647 có ứng viên · **91** có ≥ 1 nhãn (14%, median 39 ứng viên, 2 nhãn) · test 841 · 807 · **91** (11%, median 68, 2).
+Không sinh viên nào thiếu khóa neo. Đếm val khớp lần đếm trước khi chốt.
+
+| Hit@3 (cùng 91 sinh viên mỗi giai đoạn) | val | test |
+|---|---|---|
+| Gần neo nhất (lùi) — đối chứng chính | 0,275 | 0,187 |
+| R-GCN (TB ± std 5 seed) | 0,246 ± 0,021 | 0,180 ± 0,023 |
+| Ngẫu nhiên (kỳ vọng giải tích) | 0,272 | 0,171 |
+| Popularity | 0,154 | 0,121 |
+
+- **Tiêu chí** R-GCN − gần neo nhất (CI 95%): CI > 0 ở **0/5** seed cả val lẫn test (CI < 0: 0/5); chênh −0,055 → +0,022,
+  CI rộng ~±0,11 (91 sinh viên) → **không thấy khác biệt ổn định** → khuyến nghị sản phẩm: luật gần neo nhất.
+- Mô tả: R-GCN > Popularity ở 10/10 (seed × giai đoạn) nhưng CI > 0 chỉ 1/5 mỗi giai đoạn. Recall@3: gần neo nhất 0,191 /
+  0,139 · R-GCN 0,132 / 0,120 · ngẫu nhiên 0,133 / 0,104 (val / test).
+- Mô tả — điều đáng chú ý nhất: **không phương pháp nào vượt rõ mức ngẫu nhiên** (val: luật 0,275 ≈ ngẫu nhiên 0,272;
+  R-GCN thấp hơn ngẫu nhiên một chút; Popularity thấp hẳn). Với dữ liệu xem hiện có, bài bỏ qua nào sẽ được quay lại gần
+  như không đoán được bằng vị trí, độ phổ biến hay đồ thị. Lý do chọn luật là **dễ giải thích**, không phải chính xác hơn.
+- Không thử luật khác (vd "bài đầu khóa trước") — ý tưởng nảy ra sau khi thấy số → vi phạm chốt trước; để Hướng phát triển.
+- Hệ quả demo (CHƯA sửa): phần `skipped` của thẻ "Có thể bạn bỏ lỡ" đang xếp theo R-GCN — cần quyết giữ (ghi rõ không hơn
+  luật) hay đổi sang luật gần neo nhất.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là

@@ -293,3 +293,32 @@ def test_ltr_topk_ties_follow_course_order():
     from src.eval.analysis import ltr_topk
     cand = [torch.tensor([7, 3, 9, 1])]  # đã xếp theo Course-order
     assert ltr_topk([np.array([0.5, 0.5, 0.9, 0.5])], cand, k=3) == [[9, 7, 3]]
+
+
+def test_skipped_candidates_only_before_anchor_in_anchor_course_and_unseen():
+    from src.eval.analysis import skipped_candidates
+    g, co, users, *_ = ltr_toy()
+    cand = skipped_candidates(co, g, users)
+    # user 0: neo video 0 (rank 1) → không có bài trước · user 1: neo video 3 (rank 1 khóa 1) → rỗng
+    # user 2: neo video 1 (rank 2 khóa 0) → chỉ video 0, cách neo 1
+    assert [c[0].tolist() for c in cand] == [[], [], [0]]
+    assert cand[2][1].tolist() == [1]
+    # thêm lượt xem video 0 cho user 2 (TRƯỚC video 1) → video 0 bị loại vì đã xem
+    w = g["student", "watched", "video"]
+    w.edge_index = torch.cat([w.edge_index, torch.tensor([[2], [0]])], dim=1)
+    w.edge_time = torch.cat([w.edge_time, w.edge_time.min().view(1) - 1])
+    co.prepare(g)
+    assert skipped_candidates(co, g, users)[2][0].tolist() == []
+
+
+def test_skipped_order_ties_gap_then_index_and_random_expectation():
+    import numpy as np
+
+    from src.eval.analysis import skipped_order, skipped_random
+    vids, gap = np.array([7, 3, 5, 9]), np.array([2, 2, 1, 4])
+    assert skipped_order(np.zeros(4), gap, vids).tolist() == [5, 3, 7, 9]          # hòa điểm → gap → index
+    assert skipped_order(-gap, gap, vids).tolist() == [5, 3, 7, 9]                  # luật gần neo nhất
+    assert skipped_order(np.array([0., 0, 0, 1]), gap, vids).tolist()[0] == 9       # điểm cao nhất lên đầu
+    assert skipped_random(4, 1) == (0.75, 0.75)
+    assert skipped_random(2, 1) == (1.0, 1.0)
+    assert skipped_random(5, 2) == (1 - 1 / 10, 0.6)

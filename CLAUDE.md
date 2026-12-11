@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **112 pass** (2026-12-11; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **114 pass** (2026-12-11; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -243,6 +243,10 @@ LightGCN, + GCN homogeneous làm đối chứng.
   Logistic trên C_u = top-100 Course-order ∪ top-100 R-GCN, 13 đặc trưng (F1 vị trí · F2 khóa · F3 phổ biến · F4 R-GCN),
   C chọn bằng CV 5 phần theo sinh viên trên val, test chấm một lần. Test 0,1984 vs Course-order 0,1992, bỏ F4 0,1997;
   CI>0 0/5 cả val + test. `rgcn_z` hệ số +0,26 nhưng làm rơi bài kế tiếp (nhóm a/b). Không thử biến thể khác (luật chốt).
+- **Bài đã bỏ qua (2026-12-11, nhánh `sub`) — không thấy khác biệt ổn định** (methodology.md "Bài đã bỏ qua", chốt trước;
+  phân tích bổ sung trên test L1 đã dùng): `analysis.py --skipped` → artifacts/analysis_skipped.md (~10 giây). S_u = bài
+  cùng khóa neo Course-order, trước vị trí neo, chưa xem; Hit@3 trên 91 sinh viên có nhãn (val + test). R-GCN − luật gần neo
+  nhất CI>0 0/5 → khuyến nghị luật; mọi phương pháp ≈ ngẫu nhiên. Demo (phần `skipped` thẻ "Có thể bạn bỏ lỡ") CHƯA đổi.
 
 ## 9. Tài liệu nền sâu hơn
 

@@ -45,6 +45,7 @@ Kiểm tra thêm (tiêu chí chốt trước khi có số):
 | Trộn điểm | Course-order + λ·R-GCN (λ chọn trên val, không train lại) | **Không đạt** (2026-12-10): test 0,2012 vs 0,1992, CI chứa 0 ở 5/5 seed — `analysis.py --fusion` |
 | Đồ thị xáo trộn | Nối lại ngẫu nhiên covers + contains giữ bậc (đối chứng nội dung đồ thị) | **Không đạt tiêu chí** (2026-12-10): test 0,0698 vs xáo 0,0497; CI>0 val 5/5, test 3/5 — `report.py --shuffle` |
 | Xếp lại có học | Tầng 2 biết vị trí: hồi quy logistic trên đặc trưng vị trí/khóa/phổ biến + R-GCN, học trên val | **Không đạt** (2026-12-11): test 0,1984 vs Course-order 0,1992; bỏ đặc trưng R-GCN 0,1997; CI>0 0/5 seed — `analysis.py --ltr` |
+| Bài đã bỏ qua | Trong các bài cùng khóa đã bỏ qua trước vị trí đang học: R-GCN vs luật "gần neo nhất" đoán bài sẽ quay lại (Hit@3) | **Không khác biệt ổn định** (2026-12-11): test 0,180 vs luật 0,187 vs ngẫu nhiên 0,171 (91 sinh viên); CI>0 0/5 → khuyến nghị luật — `analysis.py --skipped` |
 
 ## Cài đặt (Ubuntu, CPU, Python 3.12)
 Makefile của dự án tên là `tasks.mk`, nên lệnh nào cũng kèm `-f tasks.mk`.

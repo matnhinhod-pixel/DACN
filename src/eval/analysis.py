@@ -899,6 +899,174 @@ def ltr_main(cfg, seeds):
     return md
 
 
+# Bài đã bỏ qua (methodology.md, thiết kế CHỐT 2026-12-11 trước khi có số)
+SKIP_K = 3
+
+
+def skipped_candidates(co, g, users: torch.Tensor) -> list[tuple[torch.Tensor, torch.Tensor]]:
+    """S_u = video thuộc khóa neo của Course-order, chapter_rank < vị trí neo, chưa xem trong graph lịch sử g
+    (co đã prepare(g)). Trả (video, khoảng cách tới neo) theo video index tăng dần; rỗng nếu không có khóa neo."""
+    w = g[WATCHED].edge_index
+    keep = torch.isin(w[0], users)
+    seen: dict[int, list[int]] = {}
+    for u, v in zip(w[0, keep].tolist(), w[1, keep].tolist()):
+        seen.setdefault(u, []).append(v)
+    empty = torch.empty(0, dtype=torch.long)
+    out = []
+    for u in users.tolist():
+        c, r = co.anchor(u)
+        if c < 0:
+            out.append((empty, empty))
+            continue
+        rk = co._rank[c]
+        v = torch.nonzero((rk > 0) & (rk < r)).flatten()
+        v = v[~torch.isin(v, torch.tensor(seen.get(u, []), dtype=torch.long))]
+        out.append((v, (r - rk[v]).long()))
+    return out
+
+
+def skipped_order(score: np.ndarray, gap: np.ndarray, vids: np.ndarray) -> np.ndarray:
+    """Xếp S_u: điểm giảm dần → khoảng cách tới neo nhỏ hơn → video index nhỏ hơn (phá hòa chung, xác định)."""
+    return vids[np.lexsort((vids, gap, -np.asarray(score, dtype=np.float64)))]
+
+
+def skipped_random(n: int, n_lab: int, k: int = SKIP_K) -> tuple[float, float]:
+    """Kỳ vọng giải tích của xếp ngẫu nhiên: (Hit@k, Recall@k) với n ứng viên, n_lab nhãn."""
+    from math import comb
+
+    return 1 - comb(n - n_lab, k) / comb(n, k) if n >= k else 1.0, min(k, n) / n
+
+
+def skipped_compute(cfg, seeds) -> dict:
+    """R-GCN vs luật trong tập bài đã bỏ qua S_u (val + test). Không train lại GNN."""
+    from src.eval.metrics import hit_rate_at_k, recall_at_k
+
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gtrain = sp["graphs"]["train"]
+    models = [load_gnn(d, gtrain) for d in run_dirs(RUNS["R-GCN"], seeds)]
+    out = {"seeds": list(seeds), "cover": {}, "methods": {}, "per_seed": [], "big": {}}
+
+    def scores(order, labs):
+        return (np.array([hit_rate_at_k(o, lab, SKIP_K) for o, lab in zip(order, labs)]),
+                np.array([recall_at_k(o, lab, SKIP_K) for o, lab in zip(order, labs)]))
+
+    rg_hits = {}
+    for ph in ("val", "test"):
+        g = sp["graphs"][ph]
+        users = sp["warm"][ph].long().sort().values
+        t = sp["targets"][ph]
+        gt: dict[int, set] = {u: set() for u in users.tolist()}
+        keep = torch.isin(t[0], users)
+        for u, v in zip(t[0, keep].tolist(), t[1, keep].tolist()):
+            gt[u].add(v)
+        co = CourseOrderRecommender()
+        co.fit(gtrain)
+        co.prepare(g)
+        cand = skipped_candidates(co, g, users)
+        ul = users.tolist()
+        rows = [i for i, (v, _) in enumerate(cand) if len(v) and gt[ul[i]] & set(v.tolist())]
+        labs = [gt[ul[i]] & set(cand[i][0].tolist()) for i in rows]
+        V = [cand[i][0].numpy() for i in rows]
+        G = [cand[i][1].numpy() for i in rows]
+        big = np.array([len(v) > SKIP_K for v in V])
+        out["cover"][ph] = {"warm": len(ul), "no_anchor": sum(int(co._user_course[u]) < 0 for u in ul),
+                            "has_cand": sum(len(v) > 0 for v, _ in cand), "has_label": len(rows),
+                            "big": int(big.sum()), "n_cand_median": float(np.median([len(v) for v in V])),
+                            "n_label_median": float(np.median([len(lab) for lab in labs]))}
+        pop = torch.bincount(g[WATCHED].edge_index[1], minlength=g[VIDEO].num_nodes).numpy()
+        near = scores([skipped_order(-gp, gp, v) for v, gp in zip(V, G)], labs)
+        popr = scores([skipped_order(pop[v], gp, v) for v, gp in zip(V, G)], labs)
+        rnd = np.array([skipped_random(len(v), len(lab)) for v, lab in zip(V, labs)])
+        out["methods"][ph] = {"Gần neo nhất (lùi)": near, "Popularity": popr, "Ngẫu nhiên (kỳ vọng)": (rnd[:, 0], rnd[:, 1])}
+        out["big"][ph] = big
+
+        mask = CandidatePools(g).pool_mask(users, "global")
+        s_co = co.score_batch(users)
+        for j, (m, meta) in enumerate(models):
+            m.prepare(g)
+            with torch.no_grad():
+                s_rg = m.score_batch(users).float()
+            r10 = ltr_recalls(fuse_topk(s_co, s_rg, mask, None), users, gt)
+            assert abs(r10.mean() - meta["results"][ph]["global"]["recall@10"]) < 1e-9, "R-GCN ≠ metrics.json"
+            sr = s_rg.numpy()
+            rg_hits[ph, j] = scores([skipped_order(sr[i, v], gp, v) for i, v, gp in zip(rows, V, G)], labs)
+        print(f"  [ok] {ph}: {len(rows)} sinh viên có nhãn; R-GCN khớp metrics.json", flush=True)
+
+    for j, (_, meta) in enumerate(models):
+        seed = int(meta.get("seed", 0))
+        row = {"seed": seed}
+        for ph in ("val", "test"):
+            h, r = rg_hits[ph, j]
+            near_h = out["methods"][ph]["Gần neo nhất (lùi)"][0]
+            pop_h = out["methods"][ph]["Popularity"][0]
+            row[f"{ph}_hit"], row[f"{ph}_rec"] = float(h.mean()), float(r.mean())
+            row[f"{ph}_big"] = float(h[out["big"][ph]].mean())
+            row[f"{ph}_main"] = (float((h - near_h).mean()), *ltr_seed_ci(h - near_h, seed, 0.05))
+            row[f"{ph}_pop"] = (float((h - pop_h).mean()), *ltr_seed_ci(h - pop_h, seed, 0.05))
+        out["per_seed"].append(row)
+    for key in ("main", "pop"):
+        out[key] = {ph: (sum(r[f"{ph}_{key}"][1] > 0 for r in out["per_seed"]),
+                         sum(r[f"{ph}_{key}"][2] < 0 for r in out["per_seed"])) for ph in ("val", "test")}
+    c = out["main"]
+    out["verdict"] = ("ĐẠT — R-GCN đoán lượt quay lại tốt hơn luật gần neo nhất" if all(a >= 4 for a, _ in c.values())
+                      else "luật gần neo nhất tốt hơn" if all(b >= 4 for _, b in c.values())
+                      else "không thấy khác biệt ổn định → khuyến nghị dùng luật gần neo nhất")
+    return out
+
+
+def skipped_main(cfg, seeds):
+    S = skipped_compute(cfg, seeds)
+    P, n = S["per_seed"], len(S["seeds"])
+    cov = pd.DataFrame([{"giai đoạn": ph, "warm user": c["warm"], "thiếu khóa neo": c["no_anchor"],
+                         "có ứng viên": c["has_cand"], "có ≥ 1 nhãn": c["has_label"],
+                         "tỉ lệ có nhãn / có ứng viên": f"{c['has_label'] / c['has_cand']:.3f}",
+                         "số ứng viên median (nhóm có nhãn)": f"{c['n_cand_median']:.0f}",
+                         "số nhãn median": f"{c['n_label_median']:.0f}", f"số SV có > {SKIP_K} ứng viên": c["big"]}
+                        for ph, c in S["cover"].items()])
+
+    def ms(key):
+        v = [r[key] for r in P]
+        return fmt(float(np.mean(v)), float(np.std(v, ddof=1)))
+
+    res = []
+    for name in S["methods"]["val"]:
+        d = {"phương pháp": name}
+        for ph in ("val", "test"):
+            h, r = S["methods"][ph][name]
+            d[f"{ph} Hit@3"], d[f"{ph} Recall@3"] = f"{h.mean():.4f}", f"{r.mean():.4f}"
+            d[f"{ph} Hit@3 (> 3 ứng viên)"] = f"{h[S['big'][ph]].mean():.4f}"
+        res.append(d)
+    d = {"phương pháp": "R-GCN (TB ± std 5 seed)"}
+    for ph in ("val", "test"):
+        d[f"{ph} Hit@3"], d[f"{ph} Recall@3"], d[f"{ph} Hit@3 (> 3 ứng viên)"] = ms(f"{ph}_hit"), ms(f"{ph}_rec"), ms(f"{ph}_big")
+    res.append(d)
+
+    def crit(key):
+        return pd.DataFrame([{"giai đoạn": ph, "seed": r["seed"], "chênh Hit@3": f"{r[f'{ph}_{key}'][0]:+.4f}",
+                              "CI95": f"[{r[f'{ph}_{key}'][1]:+.4f}; {r[f'{ph}_{key}'][2]:+.4f}]"}
+                             for ph in ("val", "test") for r in P])
+
+    def counts(key):
+        return " · ".join(f"{p}: CI>0 {a}/{n} seed, CI<0 {b}/{n}" for p, (a, b) in S[key].items())
+
+    md = "\n".join([
+        "# Bài đã bỏ qua — R-GCN vs luật — tự sinh bởi `src/eval/analysis.py --skipped`\n",
+        f"Warm user như L1 · R-GCN đã train (seed {S['seeds']}), không train lại; R@10 toàn cục khớp metrics.json. "
+        "S_u = video cùng khóa neo Course-order, trước vị trí neo, chưa xem; lọc S_u TRƯỚC rồi xếp hạng. Nhãn = S_u ∩ "
+        "lượt xem sau mốc. Chấm trên sinh viên có ≥ 1 nhãn (cùng nhóm cho mọi phương pháp). Thiết kế + tiêu chí chốt "
+        "trước: docs/methodology.md \"Bài đã bỏ qua\". **Phân tích bổ sung trên test L1 đã dùng** (test không còn mù). "
+        "Chỉ đo \"sẽ quay lại\", không đo \"đáng quay lại\".\n",
+        "\n## Độ phủ\n", md_table(cov),
+        "\n\n## Kết quả (Hit@3 chính; Recall@3 và cột \"> 3 ứng viên\" chỉ mô tả)\n", md_table(pd.DataFrame(res)),
+        "\n\n## Tiêu chí: R-GCN − Gần neo nhất (lùi), Hit@3, paired bootstrap theo sinh viên, CI 95%\n",
+        md_table(crit("main")), "\n\n" + counts("main"), f"\n\n**Kết luận theo tiêu chí chốt trước: {S['verdict']}.**\n",
+        "\n## Mô tả (không kết luận): R-GCN − Popularity, Hit@3, CI 95%\n", md_table(crit("pop")),
+        "\n\n" + counts("pop")])
+    (ROOT / "artifacts" / "analysis_skipped.md").write_text(md + "\n", encoding="utf-8")
+    print(md)
+    return md
+
+
 COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
             "LightGCN": "lightgcn_wd0_s{seed}"}
 COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
@@ -1017,6 +1185,9 @@ def main():
     if "--ltr" in sys.argv:
         torch.set_num_threads(1)
         return ltr_main(cfg, seeds)
+    if "--skipped" in sys.argv:
+        torch.set_num_threads(1)
+        return skipped_main(cfg, seeds)
     if "--ablation" in sys.argv:
         torch.set_num_threads(1)
         return ablation_main(cfg, seeds)
