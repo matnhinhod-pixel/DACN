@@ -65,6 +65,11 @@
     .nav-item.disabled:hover { background: transparent; }
     .nav-item svg { width: 19px; height: 19px; flex: none; opacity: .85; }
     .soon { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .user-box { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; color: var(--heading); }
+    .user-box + .side-box { margin-top: 0; }
+    .logout-btn { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
+                  font-size: 12.5px; font-weight: 600; padding: 2px 10px; }
     .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
     .side-box h6 { font-size: 14px; margin: 0 0 4px; }
     .side-box p { font-size: 12.5px; color: var(--muted); margin: 0; }
@@ -249,7 +254,12 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
     Tra cứu sinh viên</a>
 
-  <div class="side-box mt-4">
+  <div class="user-box mt-4">
+    <div><div class="xs muted">Đăng nhập</div><b id="meName">—</b> <span class="xs muted">· quản trị</span></div>
+    <button class="logout-btn" type="button" id="logoutBtn">Đăng xuất</button>
+  </div>
+
+  <div class="side-box mt-3">
     <h6>Không gõ tay số nào</h6>
     <p>Mọi số trên trang được tính lại từ artifacts lúc mở trang, bằng chính code đã sinh báo cáo (report.py, explain.py).</p>
   </div>
@@ -400,8 +410,8 @@
 
     <!-- ================= MỞ RỘNG ĐÃ THỬ (2026-12-09) ================= -->
     <h2 class="section mt-5" id="ext">Mở rộng đã thử — kết quả âm</h2>
-    <p class="section-sub">Bốn thử nghiệm, tiêu chí đạt/không đạt chốt TRƯỚC khi có số (docs/methodology.md). Cả bốn <b>không đạt</b> —
-      vẫn báo cáo đầy đủ.</p>
+    <p class="section-sub">Mỗi thử nghiệm có tiêu chí đạt/không đạt chốt TRƯỚC khi có số (docs/methodology.md); kết quả ở nhãn góc
+      phải từng thẻ. Thử nghiệm không đạt vẫn báo cáo đầy đủ.</p>
     <div id="extLoading" class="card-x loading mb-4"><div class="spin"></div>
       <div>Đang tính lại từ artifacts… <span class="muted xs">(lần đầu khoảng 1 phút — nạp 5 model cho cổng 0 và trộn điểm)</span></div></div>
     <div id="extError" class="alert alert-danger d-none"></div>
@@ -442,6 +452,35 @@
           <div class="bars mb-3" id="fuBars"></div>
           <div class="table-wrap"><table class="tbl" id="fuGroups"></table></div>
           <div class="xs mt-3" id="fuNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+    </div>
+    <!-- Thử thêm sau RQ3 (2026-12-11): tải riêng vì xếp lại có học tính lại ~3 phút -->
+    <div id="fwLoading" class="card-x loading mb-4"><div class="spin"></div>
+      <div>Đang tính lại "xếp lại có học" và "bài đã bỏ qua"… <span class="muted xs">(lần đầu khoảng 3–4 phút — chọn C trên val
+        và chấm test như artifact)</span></div></div>
+    <div id="fwError" class="alert alert-danger d-none"></div>
+    <div class="row g-4 mb-4 d-none" id="fwContent">
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Xếp lại có học · Tầng 2 biết vị trí <span class="verdict bad" id="ltrVerdict">—</span></div>
+          <p class="card-sub" id="ltrSub"></p>
+          <div class="bars mb-3" id="ltrBars"></div>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="ltrForest"></div>
+          <div class="xs mt-3" id="ltrNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Bài đã bỏ qua · R-GCN có đoán được bài sinh viên quay lại? <span class="verdict bad" id="skVerdict">—</span></div>
+          <p class="card-sub" id="skSub"></p>
+          <div class="bars mb-3" id="skBars"></div>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="skForest"></div>
+          <div class="xs mt-3" id="skNote" style="color:var(--heading)"></div>
         </div>
       </div>
     </div>
@@ -596,6 +635,10 @@ const dmy = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(iso ?
 
 async function getJSON(url) {
   const r = await fetch(url);
+  if (r.status === 401) {  // phiên hết hạn / server khởi động lại → đăng nhập lại rồi quay về đúng trang này
+    location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+    throw new Error("hết phiên đăng nhập");
+  }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
   return body;
@@ -653,11 +696,15 @@ function renderRQ() {
     if (it.tag === "RQ3") {
       c.append(el("div", "xs mt-2", "Lý do: phần lớn video học tiếp nằm phía trước trong cùng khóa; R-GCN biết video nào cùng khóa " +
                                     "nhưng không biết sinh viên đang ở vị trí nào trong khóa."));
+      const n = el("div", "xs mt-2", "Chia theo vị trí + các cách kết hợp đã thử: đang tính… (mục Mở rộng đã thử)");
+      n.id = "rq3Note";  // số điền sau khi /admin/extensions và /admin/followups tải xong (fillRq3)
+      c.append(n);
     }
     col.append(c);
     return col;
   }));
   fillRq1Shuffle();
+  fillRq3();
 }
 
 function renderL1() {
@@ -1097,7 +1144,8 @@ function renderExtensions(X) {
     `[${pp(G.r100_co)} → ${G.c1 ? "đạt" : "không"}] và (2) xếp lại ≥ Course-order [${G.c2 ? "đạt" : "không"}].`;
   const neg = G.per_seed.filter((s) => s.ci_high < 0).length;
   $("g0Note").textContent = `Lọc theo khóa giúp R-GCN nhiều (${full.toFixed(3)} → ${G.rerank_mean.toFixed(3)}) nhưng vẫn kém thứ tự "video kế tiếp" ` +
-    `(CI < 0 ở ${neg}/${G.per_seed.length} seed). Trần ${G.oracle.toFixed(3)} cho thấy còn khoảng trống — cần tầng 2 biết vị trí (hướng phát triển).`;
+    `(CI < 0 ở ${neg}/${G.per_seed.length} seed). Trần ${G.oracle.toFixed(3)} cho thấy còn khoảng trống — tầng 2 biết vị trí đã thử ` +
+    `bằng "xếp lại có học" (thẻ bên dưới).`;
 
   // Đồ thị xáo trộn: a = R-GCN đồ thị thật, b = R-GCN đồ thị xáo trộn (cùng seed); sv.b = chỉ student–video
   const S = X.shuffle;
@@ -1152,6 +1200,95 @@ function renderExtensions(X) {
     `R-GCN ${pp(d["R-GCN"])} nhưng trộn chỉ còn ${pp(d[fkey])}. Tỉ lệ trong bảng = % cạnh đáp án lọt top-10.`;
   extData = X;
   fillRq1Shuffle();
+  fillRq3();
+}
+
+// ---------- Thử thêm sau RQ3: xếp lại có học + bài đã bỏ qua (/admin/followups) ----------
+const viNum = (x, d) => x.toFixed(d).replace(".", ",");
+function ciForest(box, seeds, val, test) {  // val/test: [[chênh, CI thấp, CI cao], …] theo seed
+  const all = [...val, ...test];
+  const lo = Math.min(0, ...all.map((s) => s[1])) * 1.05, hi = Math.max(0, ...all.map((s) => s[2])) * 1.05 || 0.01;
+  forestRows(box, seeds.map((sd, i) => ({
+    label: `seed ${sd}`, text: `${sgn(val[i][0])} · ${sgn(test[i][0])}`,
+    series: [{ v: val[i][0], lo: val[i][1], hi: val[i][2], color: "var(--primary)", dy: -5 },
+             { v: test[i][0], lo: test[i][1], hi: test[i][2], color: "var(--p4)", dy: 5 }] })), lo, hi);
+}
+
+function renderFollowups(W) {
+  const n = W.seeds.length, L = W.ltr;
+  const ok1 = L.verdict_tc1.startsWith("ĐẠT");
+  $("ltrVerdict").textContent = ok1 ? "đạt" : "không đạt";
+  $("ltrVerdict").className = `verdict ${ok1 ? "good" : "bad"}`;
+  $("ltrSub").textContent = `Ứng viên = top-${L.n_cand} Course-order ∪ top-${L.n_cand} R-GCN; hồi quy logistic trên ${L.n_features} đặc trưng ` +
+    `(vị trí trong khóa, khóa, độ phổ biến, điểm R-GCN). C chọn trên val (chia 5 phần theo sinh viên), test chấm MỘT lần. ` +
+    `Thanh trên: Recall@10 test. Chấm dưới = chênh (xếp lại − Course-order), thanh = CI ${viNum(100 * (1 - L.alpha_tc1), 1)}% ` +
+    `(rộng hơn vì là lần thử thứ 3 cùng họ). Đạt ⇔ CI > 0 ở ≥ 4/${n} seed, cả val lẫn test.`;
+  const lb = $("ltrBars"); lb.replaceChildren();
+  const lbars = [["R-GCN riêng", L.test_rgcn, "var(--bar)"], ["Course-order", [L.co.test], "var(--p2)"],
+                 ["Xếp lại (đủ 4 nhóm đặc trưng)", L.test_ltr, "var(--primary)"], ["Xếp lại, bỏ điểm R-GCN", L.test_no4, "var(--p3)"],
+                 ["Trần: đáp án nằm trong tập ứng viên", L.test_ceiling, "var(--soft)"]];
+  const lmax = Math.max(...lbars.map((b) => b[1][0])) * 1.08;
+  for (const [lab, [v, std], color] of lbars) barRow(lb, lab, v, lmax, { color, std });
+  ciForest($("ltrForest"), W.seeds, L.per_seed.map((s) => s.val_tc1), L.per_seed.map((s) => s.test_tc1));
+  const ga = L.groups.find((g) => g.A_vi_tri.startsWith("a.")), gb = L.groups.find((g) => g.A_vi_tri.startsWith("b."));
+  const full = "xếp lại đầy đủ", no4 = "xếp lại bỏ F4 (R-GCN)";
+  $("ltrNote").textContent = `TC1 CI > 0: ${L.tc1.val[0]}/${n} seed (val) · ${L.tc1.test[0]}/${n} seed (test). ` +
+    `TC2 — điểm R-GCN có giúp xếp lại không (đủ − bỏ điểm R-GCN, CI 95%): CI > 0 ${L.tc2.val[0]}/${n} · ${L.tc2.test[0]}/${n}. ` +
+    `Hệ số điểm R-GCN dương (${viNum(L.coef.rgcn_z[0], 2)}) nhưng thêm nó làm rơi bài kế tiếp: nhóm +1 ` +
+    `${pp(ga[no4])} → ${pp(ga[full])}, nhóm +2..+5 ${pp(gb[no4])} → ${pp(gb[full])}.`;
+
+  const S = W.skipped, mv = S.methods.val, mt = S.methods.test;
+  const okS = S.verdict.startsWith("ĐẠT");
+  $("skVerdict").textContent = okS ? "đạt" : "không đạt";
+  $("skVerdict").className = `verdict ${okS ? "good" : "bad"}`;
+  $("skSub").textContent = `Tập ứng viên = bài cùng khóa đang học, nằm TRƯỚC vị trí hiện tại, chưa xem. Hit@${S.k} = trong ${S.k} bài xếp ` +
+    `đầu có bài sinh viên thật sự quay lại xem không — trên ${S.cover.val.has_label} (val) / ${S.cover.test.has_label} (test) sinh viên ` +
+    `có quay lại. Thanh = Hit@${S.k} val; số = val · test. Đạt ⇔ CI 95% (R-GCN − gần neo nhất) > 0 ở ≥ 4/${n} seed, cả val lẫn test.`;
+  const near = "Gần neo nhất (lùi)", rnd = "Ngẫu nhiên (kỳ vọng)";
+  const sbars = [["Gần chỗ đang học nhất (luật)", mv[near], mt[near], "var(--p2)"],
+                 ["Ngẫu nhiên (kỳ vọng)", mv[rnd], mt[rnd], "var(--soft)"],
+                 ["R-GCN (TB seed)", S.rgcn.val[0], S.rgcn.test[0], "var(--primary)", S.rgcn.val[1]],
+                 ["Popularity", mv.Popularity, mt.Popularity, "var(--bar)"]];
+  const sb = $("skBars"); sb.replaceChildren();
+  const smax = Math.max(...sbars.map((b) => b[1])) * 1.08;
+  for (const [lab, v, t, color, std] of sbars) barRow(sb, lab, v, smax, { color, std, text: `${v.toFixed(3)} · ${t.toFixed(3)}` });
+  ciForest($("skForest"), W.seeds, S.per_seed.map((s) => s.val_main), S.per_seed.map((s) => s.test_main));
+  $("skNote").textContent = `CI > 0: ${S.main.val[0]}/${n} seed (val) · ${S.main.test[0]}/${n} seed (test); CI < 0: ${S.main.val[1]}/${n} · ` +
+    `${S.main.test[1]}/${n}. Mọi phương pháp gần mức ngẫu nhiên → với dữ liệu hiện có, bài bỏ qua nào sẽ được quay lại gần như không ` +
+    `đoán được. Demo giữ thẻ "Có thể bạn bỏ lỡ" (R-GCN); nhãn "Bạn đã bỏ qua" chỉ cho biết vị trí, không phải lời khuyên.`;
+  fwData = W;
+  fillRq3();
+}
+
+let fwData = null;
+function fillRq3() {  // ghi chú thẻ RQ3 — số lấy từ /admin/extensions + /admin/followups, không gõ tay
+  const box = $("rq3Note");
+  if (!box || !extData) return;
+  const grp = (p) => extData.fusion.groups.find((g) => g.A_vi_tri.startsWith(p));
+  const a = grp("a."), b = grp("b."), c = grp("c.");
+  const near = a["tỉ lệ"] + b["tỉ lệ"];
+  const coNear = (a["tỉ lệ"] * a["Course-order"] + b["tỉ lệ"] * b["Course-order"]) / near;
+  const G = extData.gate0, Fu = extData.fusion;
+  const res = [["hệ hai tầng", G.c1 && G.c2], ["trộn điểm", Fu.verdict.startsWith("ĐẠT")],
+               ["xếp lại có học", fwData ? fwData.ltr.verdict_tc1.startsWith("ĐẠT") : null]];
+  const word = (v) => (v === null ? "đang tính…" : v ? "đạt" : "không đạt");
+  const done = res.every((r) => r[1] !== null);
+  box.textContent = `Video xem tiếp nằm phía trước trong cùng khóa: ${pp(near + c["tỉ lệ"])} — trong đó gần (≤ 5 bài) ${pp(near)}, ` +
+    `Course-order trúng ${pp(coNear)}; xa (> 5 bài) ${pp(c["tỉ lệ"])}, Course-order chỉ trúng ${pp(c["Course-order"])}, R-GCN ` +
+    `${pp(c["R-GCN"])}. Kết hợp với Course-order đã thử: ${res.map(([k, v]) => `${k} ${word(v)}`).join(" · ")}` +
+    (done ? ` → đạt ${res.filter((r) => r[1]).length}/${res.length}.` : ".");
+}
+
+async function loadFollowups() {
+  try {
+    renderFollowups(await getJSON("/admin/followups"));
+    $("fwContent").classList.remove("d-none");
+    document.body.dataset.fw = "loaded";  // E2E
+  } catch (err) {
+    $("fwError").textContent = `Không tính được — ${err.message}`;
+    $("fwError").classList.remove("d-none");
+  }
+  $("fwLoading").classList.add("d-none");
 }
 
 let extData = null;
@@ -1186,6 +1323,7 @@ function render() {
 
 async function init() {
   try {
+    $("meName").textContent = (await getJSON("/me")).user;  // tới được trang này = server đã xác nhận quyền quản trị
     [D, DD, DS] = await Promise.all([getJSON("/admin/summary"), getJSON("/admin/data"), getJSON("/admin/students")]);
     $("loading").classList.add("d-none");
     $("content").classList.remove("d-none");
@@ -1193,6 +1331,7 @@ async function init() {
     if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
     document.body.dataset.loaded = "admin";  // E2E: trang đã vẽ xong
     loadExtensions();  // nặng hơn (nạp 5 model) → tải riêng, không chặn phần còn lại
+    loadFollowups();   // nặng nhất (~3–4 phút lần đầu) → tải riêng nữa
     const q = new URLSearchParams(location.search).get("compare");
     if (q) loadCompare(q);
   } catch (err) {
@@ -1213,6 +1352,10 @@ setTheme(saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: da
 $("themeToggle").addEventListener("change", (e) => {
   setTheme(e.target.checked);
   try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
+});
+$("logoutBtn").addEventListener("click", async () => {
+  await fetch("/logout", { method: "POST" }).catch(() => {});
+  location.replace("/login.html");
 });
 $("phaseSeg").addEventListener("click", (e) => { if (e.target.dataset.phase) { phase = e.target.dataset.phase; renderL1(); } });
 $("ctrlSeg").addEventListener("click", (e) => { if (e.target.dataset.ctrl) { ctrl = e.target.dataset.ctrl; renderFidelity(); } });

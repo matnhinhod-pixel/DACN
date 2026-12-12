@@ -1,0 +1,26 @@
+# Tài khoản DEMO (2026-12-12) — đăng nhập + phân quyền, KHÔNG có đăng ký. Chỉ lưu mã băm scrypt (salt riêng),
+# KHÔNG có mật khẩu gốc. Mật khẩu demo ghi ở README. Đổi/thêm: python -m src.serving.auth hash → dán vào password_hash.
+# Sinh viên = 20 sinh viên demo (/students?limit=20, lấy đều theo chỉ số); tên đăng nhập = student_id.
+session_hours: 8
+accounts:
+  admin: {role: admin, password_hash: "scrypt$16384$8$1$e5d338d2e0ec3302f67eabc3ff584237$1eb168030fbb897a36f4b9b4e7eb89cabf99f3913402ff0a159d485acd8de5d4"}
+  U_100203: {role: student, password_hash: "scrypt$16384$8$1$bae2ecb33904dcfa49410e1ff8b85161$6cd71244b4e5e3e64cc837dbecd1341c95210b3eb68b341cd0f3f4568221244b"}
+  U_11810580: {role: student, password_hash: "scrypt$16384$8$1$5379a7c962dc93a8acdcdaa4af71e28a$509ea61cf2c578e1b02ec510300423298742bbfba793b5eb7126568bd111a59b"}
+  U_13450354: {role: student, password_hash: "scrypt$16384$8$1$2ae8a8442322b0a9e6bbf5d704d12abf$f43c59d55b3ecd93d79cdb43a2f852dffa03507f42d41540e7e12a1b9170228f"}
+  U_14748629: {role: student, password_hash: "scrypt$16384$8$1$b082b47c976a2b30a1844d55a8511a55$329d1c3078272e9a4548b0fe9a71d94e6be23a3b3bdc97bbd9ecd251e6b57457"}
+  U_15453313: {role: student, password_hash: "scrypt$16384$8$1$419eac8032ed323e8dccbe04b1fa900f$21652763c82339f4350fc272ff0782cd703959518c148aee29994ec8d8bc7d06"}
+  U_1789927: {role: student, password_hash: "scrypt$16384$8$1$e9e467b985574415e678668d754ef0d4$d83a830241713769357cdf315e20c5d615c050156dfc644d056db773f1e6ec53"}
+  U_22771434: {role: student, password_hash: "scrypt$16384$8$1$9f9b7386c0ad2f8205049058c7fc2cb5$32862c1e3774b1db86e680b98389eaca56c4885a0a9eff369b69a863e47f1567"}
+  U_2648476: {role: student, password_hash: "scrypt$16384$8$1$1ad4a8d19b6cace0a8dac4c16333b016$d6d4290c8729b23bed98ed3b61aac0bfb694effc08c7d160f82939378996a78b"}
+  U_29013926: {role: student, password_hash: "scrypt$16384$8$1$0c686ac846cdf66507b5b35a0e1594da$9e11088c705b3cfaa2965f1c531bacfaef6236c606ccbf6960af86592210a9f1"}
+  U_30286808: {role: student, password_hash: "scrypt$16384$8$1$7be2979c342d4b99c4865c4998c81b3b$4dbae4fa73cc932054f9260b3a7c81151a83de6bf23fc1ebe2ad95bfa31ba963"}
+  U_30730152: {role: student, password_hash: "scrypt$16384$8$1$34e4d275643e8d25a99913a4d1aac3ea$d58baec5e10495b8e390c46962279271c6e4783267d230761395c86536fbc724"}
+  U_30990679: {role: student, password_hash: "scrypt$16384$8$1$d22ef812d855c9e8e5a20357f29dd108$20884a56f802c57ec6788e17a5495a7535470007cd23780c75b4bbdccf8f1ef1"}
+  U_31182002: {role: student, password_hash: "scrypt$16384$8$1$e2acb7c853dfe301295dda5cf2c3944b$d7a73cfb23d431acfde5d6ff95cfdf05b5268589ff3198ce28d5f82cb8253b67"}
+  U_31640169: {role: student, password_hash: "scrypt$16384$8$1$89a5ef52ae5bba77c5107fc27321af90$a752ed3d60003a2dbe5baee26e9397f9b6c7414c7e39045851959ddd79f41082"}
+  U_32126361: {role: student, password_hash: "scrypt$16384$8$1$07bcd97a1fa8435929a81c794194c8a3$b175b85a1a3cb21b0727c0c51f993bf9cafe24737ce92c5841473a9a1bba6733"}
+  U_33356104: {role: student, password_hash: "scrypt$16384$8$1$fd6fd626bce9a9582ad08b4987c0dd82$c4929abe0a174dda7a2c4398ac19b5a027aead71b0ffa93960b417739607b04e"}
+  U_33988778: {role: student, password_hash: "scrypt$16384$8$1$4d42c7f117d1d70b20f253aa7c6806b6$20d47a35103e2369c21f39c66e0629e459d7a0d5e38992760900da321124cc6a"}
+  U_4048751: {role: student, password_hash: "scrypt$16384$8$1$b1b57403960a0826436f2fe9d7f52666$5fed6e82ca6e993c02bb139b4d229f97d0129dc883afdc92d81f47dea47a5a51"}
+  U_6608971: {role: student, password_hash: "scrypt$16384$8$1$e0cf07fd5bc7c676610bad996629d340$2fca8642a41c2525137ce70822da68bfe9937fb57c93a1a82eab0e268628bc83"}
+  U_997506: {role: student, password_hash: "scrypt$16384$8$1$6206739196e7302dfdef343537f92aaf$f9eaea96a1fcb24607a5f46b62d18a6538c7cd2d26c87daee81c219efb7cb72d"}

@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 from src.serving.api import app
 
 ROOT = Path(__file__).resolve().parents[1]
-client = TestClient(app)
+DEMO_PW = "demo123"  # mật khẩu demo chung (README); configs/auth.yaml chỉ chứa mã băm
+client = TestClient(app)  # các test cũ chạy với quyền QUẢN TRỊ (xem mọi sinh viên + /admin/*)
+assert client.post("/login", json={"username": "admin", "password": DEMO_PW}).status_code == 200
 needs_model = pytest.mark.skipif(
     not (ROOT / "data/processed/splits/split.pt").exists() or not (ROOT / "artifacts/rgcn_wd0_s42/model.pt").exists(),
     reason="chưa có split.pt hoặc model.pt")
@@ -21,6 +23,89 @@ def test_health():
     r = client.get("/health")
     assert r.status_code == 200
     assert r.json() == {"status": "ok"}
+
+
+# ---------- đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo) ----------
+def login_as(username: str, password: str = DEMO_PW) -> TestClient:
+    c = TestClient(app)
+    assert c.post("/login", json={"username": username, "password": password}).status_code == 200
+    return c
+
+
+def test_auth_config_stores_only_salted_hashes():
+    """Không có mật khẩu gốc trong file; mỗi tài khoản một salt (cùng mật khẩu → mã băm KHÁC nhau)."""
+    from src.serving import auth
+    text = (ROOT / "configs/auth.yaml").read_text(encoding="utf-8")
+    assert DEMO_PW not in text
+    acc = auth.load_config()["accounts"]
+    hashes = [a["password_hash"] for a in acc.values()]
+    assert all(h.startswith("scrypt$") for h in hashes) and len(set(hashes)) == len(hashes)
+    assert {a["role"] for a in acc.values()} == {"admin", "student"}
+    assert auth.verify_password(DEMO_PW, acc["admin"]["password_hash"])
+    assert not auth.verify_password("demo124", acc["admin"]["password_hash"])
+    assert not auth.verify_password(DEMO_PW, "hỏng")
+
+
+def test_auth_token_tamper_and_expiry_rejected():
+    """Cookie ký HMAC: đọc được nhưng sửa một chữ (vd role student → admin) là chữ ký sai; hết hạn → bị từ chối."""
+    import base64
+    import json as _json
+
+    from src.serving import auth
+    tok = auth.make_token({"user": "U_11810580", "role": "student"})
+    assert auth.read_token(tok) == {"user": "U_11810580", "role": "student"}
+    body, sig = tok.split(".")
+    d = _json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    forged = base64.urlsafe_b64encode(_json.dumps({**d, "r": "admin"}).encode()).rstrip(b"=").decode()
+    assert auth.read_token(f"{forged}.{sig}") is None
+    assert auth.read_token(tok[:-2] + ("AA" if tok[-2:] != "AA" else "BB")) is None
+    assert auth.read_token(tok, now=d["exp"] + 1) is None
+    for bad in (None, "", "abc", "a.b.c"):
+        assert auth.read_token(bad) is None
+    assert auth.normalize("/vendor/../admin.html") is None and auth.normalize("//admin.html") == "/admin.html"
+
+
+def test_login_wrong_password_and_logout():
+    anon = TestClient(app)
+    r1 = anon.post("/login", json={"username": "admin", "password": "sai"})
+    r2 = anon.post("/login", json={"username": "khong_co", "password": DEMO_PW})
+    assert r1.status_code == r2.status_code == 401 and r1.json() == r2.json()  # không lộ tên nào tồn tại
+    assert "session" not in anon.cookies
+    c = login_as("admin")
+    assert c.get("/me").json() == {"user": "admin", "role": "admin"}
+    c.post("/logout")
+    assert c.get("/me").status_code == 401
+
+
+def test_anonymous_blocked_except_public():
+    anon = TestClient(app)
+    for p in ("/health", "/login.html", "/vendor/bootstrap.min.css"):
+        assert anon.get(p).status_code == 200, p
+    for p in ("/", "/index.html", "/admin.html"):
+        r = anon.get(p, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == f"/login.html?next={p}"
+    for p in ("/me", "/students", "/recommend?student_id=U_11810580", "/admin/summary", "/docs", "/README.md"):
+        assert anon.get(p).status_code == 401, p
+    assert anon.post("/session/watch", params={"student_id": "U_11810580", "video_id": "V_x"}).status_code == 401
+
+
+@needs_model
+def test_student_sees_only_own_data_and_no_admin():
+    sid, other = "U_11810580", "U_100203"
+    s = login_as(sid)
+    for p in ("/recommend", "/next", "/profile", "/courses", "/session"):
+        assert s.get(p, params={"student_id": sid}).status_code == 200, p
+        assert s.get(p, params={"student_id": other}).status_code == 403, p
+    # tham số lặp: FastAPI dùng giá trị CUỐI → phải kiểm mọi giá trị
+    assert s.get(f"/next?student_id={sid}&student_id={other}").status_code == 403
+    assert s.post("/session/watch", params={"student_id": other, "video_id": "V_x"}).status_code == 403
+    assert s.delete("/session", params={"student_id": other}).status_code == 403
+    assert [x["student_id"] for x in s.get("/students", params={"limit": 20}).json()["students"]] == [sid]
+    for p in ("/admin/summary", "/admin/data", "/admin/students", "/docs", "/openapi.json"):
+        assert s.get(p).status_code == 403, p
+    r = s.get("/admin.html", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert s.get("/").status_code == 200
 
 
 @pytest.fixture(scope="module")
@@ -575,6 +660,33 @@ def test_admin_extensions_same_as_reports():
 
 
 @needs_model
+def test_admin_followups_same_as_artifacts():
+    """Thử thêm sau RQ3: xếp lại có học = analysis.py --ltr · bài đã bỏ qua = analysis.py --skipped (khớp artifacts)."""
+    from src.serving.api import admin_followups
+
+    W = admin_followups()
+    n = len(W["seeds"])
+    L = W["ltr"]  # artifacts/analysis_ltr.md "So sánh" + TC1/TC2 + hệ số
+    assert (f"{L['co']['val']:.4f}", f"{L['co']['test']:.4f}") == ("0.2156", "0.1992")
+    assert [f"{L[k][0]:.4f}" for k in ("val_ltr", "test_ltr", "val_no4", "test_no4", "test_rgcn")] == \
+        ["0.2102", "0.1984", "0.2151", "0.1997", "0.0698"]
+    assert f"{L['coef']['rgcn_z'][0]:.4f}" == "0.2649"
+    for tc in ("tc1", "tc2"):
+        assert [list(L[tc][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]]
+        assert L[f"verdict_{tc}"] == "KHÔNG ĐẠT — không thấy khác biệt ổn định"
+    assert [s["seed"] for s in L["per_seed"]] == W["seeds"]
+    assert [g["A_vi_tri"][:2] for g in L["groups"]] == ["a.", "b.", "c.", "d.", "e.", "TẤ"]  # 5 nhóm + TẤT CẢ
+    S = W["skipped"]  # artifacts/analysis_skipped.md
+    assert [S["cover"][ph]["has_label"] for ph in ("val", "test")] == [91, 91]
+    assert [f"{S['methods'][ph][m]:.4f}" for ph in ("val", "test")
+            for m in ("Gần neo nhất (lùi)", "Popularity", "Ngẫu nhiên (kỳ vọng)")] == \
+        ["0.2747", "0.1538", "0.2719", "0.1868", "0.1209", "0.1713"]
+    assert [f"{S['rgcn'][ph][0]:.4f}" for ph in ("val", "test")] == ["0.2462", "0.1802"]
+    assert [list(S["main"][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]] and len(S["per_seed"]) == n
+    assert S["verdict"] == "không thấy khác biệt ổn định → khuyến nghị dùng luật gần neo nhất"
+
+
+@needs_model
 def test_admin_students_history_popularity_groups_match_w09(rec):
     """Tra cứu · nhóm theo độ phổ biến lịch sử: R@10 R-GCN theo tứ phân vị = analysis.popularity_table (W09 mục F)."""
     import numpy as np
@@ -606,9 +718,21 @@ CHROMIUM = next((shutil.which(b) for b in ("chromium", "chromium-browser", "goog
 needs_browser = pytest.mark.skipif(CHROMIUM is None, reason="không có Chromium/Chrome")
 
 
+LIVE: dict = {}  # cookie phiên QUẢN TRỊ của live_server (gọi API thẳng) + trình duyệt dùng chung
+
+
+def live_call(url: str, method: str = "GET", timeout: float = 60):
+    """Gọi API của live_server với phiên quản trị (từ 2026-12-12 mọi API cần đăng nhập)."""
+    import json as _json
+    import urllib.request
+    req = urllib.request.Request(url, method=method, headers={"Cookie": LIVE["cookie"]})
+    return _json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+
+
 @pytest.fixture(scope="module")
 def live_server():
-    """uvicorn THẬT trên cổng trống; làm nóng (nạp model) trước khi trình duyệt vào."""
+    """uvicorn THẬT trên cổng trống; đăng nhập quản trị; làm nóng (nạp model) trước khi trình duyệt vào."""
+    import json as _json
     import socket
     import subprocess
     import sys
@@ -628,19 +752,142 @@ def live_server():
                 break
             except OSError:
                 time.sleep(0.5)
-        urllib.request.urlopen(base + "/students?limit=1", timeout=60)  # nạp model một lần
+        req = urllib.request.Request(base + "/login", method="POST", headers={"Content-Type": "application/json"},
+                                     data=_json.dumps({"username": "admin", "password": DEMO_PW}).encode())
+        LIVE["cookie"] = urllib.request.urlopen(req, timeout=10).headers["Set-Cookie"].split(";", 1)[0]
+        live_call(base + "/students?limit=1")  # nạp model một lần
         yield base
     finally:
+        if "browser" in LIVE:
+            LIVE.pop("browser").close()
         proc.terminate()
         proc.wait(timeout=10)
 
 
+class Chrome:
+    """Chromium headless điều khiển qua DevTools Protocol (websockets — đã có sẵn cùng uvicorn, không cài thêm).
+    Thay `--dump-dom` (2026-12-12): cần GIỮ cookie đăng nhập giữa các trang. `goto` chờ trang tải xong rồi chờ MẠNG
+    RẢNH (không còn request nào trong `idle` giây) → DOM lấy ra là sau khi JavaScript gọi API + vẽ xong."""
+
+    def __init__(self):
+        import re
+        import subprocess
+
+        from websockets.sync.client import connect
+        self.proc = subprocess.Popen([CHROMIUM, "--headless=new", "--no-sandbox", "--disable-gpu",
+                                      "--remote-debugging-port=0", "about:blank"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        for line in self.proc.stderr:
+            m = re.search(r"DevTools listening on (ws://\S+)", line)
+            if m:
+                break
+        else:
+            raise RuntimeError("Chromium không mở cổng DevTools")
+        self.ws = connect(m.group(1), max_size=None, open_timeout=30).__enter__()  # đóng trong close()
+        self.n, self.events, self.pending, self.replies = 0, [], set(), {}
+        tid = self.cmd("Target.createTarget", url="about:blank")["targetId"]
+        self.sid = self.cmd("Target.attachToTarget", targetId=tid, flatten=True)["sessionId"]
+        self.cmd("Page.enable", page=True)
+        self.cmd("Network.enable", page=True)
+
+    def _pump(self, timeout: float):
+        """Nhận MỘT tin nhắn (TimeoutError nếu không có): trả lời lệnh → replies; sự kiện → events + request đang chờ."""
+        import json as _json
+        r = _json.loads(self.ws.recv(timeout=timeout))
+        if "id" in r:
+            self.replies[r["id"]] = r
+            return
+        m, p = r.get("method"), r.get("params", {})
+        self.events.append(m)
+        if m == "Network.requestWillBeSent":
+            self.pending.add(p["requestId"])
+        elif m in ("Network.loadingFinished", "Network.loadingFailed"):
+            self.pending.discard(p["requestId"])
+
+    def cmd(self, method: str, page: bool = False, timeout: float = 120, **params):
+        import json as _json
+        self.n += 1
+        n = self.n
+        msg = {"id": n, "method": method, "params": params} | ({"sessionId": self.sid} if page else {})
+        self.ws.send(_json.dumps(msg))
+        while n not in self.replies:
+            self._pump(timeout)
+        r = self.replies.pop(n)
+        if "error" in r:
+            raise RuntimeError(f"{method}: {r['error']}")
+        return r["result"]
+
+    def wait_event(self, name: str, timeout: float = 120):
+        while name not in self.events:
+            self._pump(timeout)
+
+    def settle(self, idle: float = 0.8, timeout: float = 120):
+        """Chờ tới khi không còn request mạng nào trong `idle` giây liên tiếp."""
+        import time
+        end, quiet = time.monotonic() + timeout, None
+        while time.monotonic() < end:
+            try:
+                self._pump(0.1)
+            except TimeoutError:
+                pass
+            if self.pending:
+                quiet = None
+            elif quiet is None:
+                quiet = time.monotonic()
+            elif time.monotonic() - quiet >= idle:
+                return
+        raise TimeoutError(f"mạng chưa rảnh sau {timeout} s: {len(self.pending)} request")
+
+    def goto(self, url: str):
+        self.events.clear()
+        self.pending.clear()
+        self.cmd("Page.navigate", page=True, url=url)
+        self.wait_event("Page.loadEventFired")
+        self.settle()
+
+    def js(self, expr: str):
+        return self.cmd("Runtime.evaluate", page=True, expression=expr, awaitPromise=True,
+                        returnByValue=True)["result"].get("value")
+
+    def dom(self) -> str:
+        return self.js("document.documentElement.outerHTML")
+
+    def login_form(self, base: str, username: str, password: str, start: str = "/"):
+        """Đăng nhập qua FORM THẬT: vào `start` → bị chuyển tới /login.html → điền + bấm → chờ rời trang đăng nhập."""
+        import json as _json
+        import time
+        self.goto(base + start)
+        assert self.js("location.pathname") == "/login.html"
+        self.js(f"document.getElementById('username').value = {_json.dumps(username)};"
+                f"document.getElementById('password').value = {_json.dumps(password)};"
+                "document.getElementById('form').requestSubmit()")
+        self.events.clear()
+        for _ in range(100):
+            self.settle(idle=0.3)
+            if self.js("location.pathname") != "/login.html":
+                self.wait_event("Page.loadEventFired")
+                self.settle()
+                return self.js("location.pathname")
+            if self.js("!document.getElementById('error').classList.contains('d-none')"):
+                return "/login.html"
+            time.sleep(0.1)
+        raise TimeoutError("form đăng nhập không phản hồi")
+
+    def close(self):
+        self.ws.close()
+        self.proc.terminate()
+        self.proc.wait(timeout=10)
+
+
 def render_dom(url: str) -> str:
-    """DOM SAU khi JavaScript chạy xong (fetch API + vẽ)."""
-    import subprocess
-    out = subprocess.run([CHROMIUM, "--headless=new", "--no-sandbox", "--disable-gpu", "--virtual-time-budget=20000",
-                          "--dump-dom", url], capture_output=True, text=True, timeout=90)
-    return out.stdout
+    """DOM SAU khi JavaScript chạy xong (fetch API + vẽ), trong trình duyệt ĐÃ đăng nhập quản trị (qua form)."""
+    if "browser" not in LIVE:
+        base = url.split("/", 3)[:3]
+        LIVE["browser"] = b = Chrome()
+        assert b.login_form("/".join(base), "admin", DEMO_PW) == "/"
+    b = LIVE["browser"]
+    b.goto(url)
+    return b.dom()
 
 
 def cards(dom: str) -> list[tuple[str, str]]:
@@ -704,15 +951,12 @@ def test_e2e_ui_learning_path_same_as_api(rec, live_server):
 def test_e2e_ui_session_watch_updates_cards(rec, live_server):
     """Phiên demo trên server THẬT: POST một lượt xem → trang hiện lượt xem đó, "Học tiếp" + "bỏ lỡ" = đúng API sau
     khi tính lại; DELETE → về như cũ."""
-    import json as _json
     import re
-    import urllib.request
 
     sid = "U_11810580"
 
     def call(method, path):
-        req = urllib.request.Request(f"{live_server}{path}", method=method)
-        return _json.loads(urllib.request.urlopen(req, timeout=60).read())
+        return live_call(f"{live_server}{path}", method)
 
     v = call("GET", f"/next?student_id={sid}")["items"][0]
     try:
@@ -734,18 +978,48 @@ def test_e2e_ui_session_watch_updates_cards(rec, live_server):
 @needs_browser
 def test_e2e_admin_compare_and_extensions(rec, live_server):
     """Trang Quản trị: ?compare=<sid> vẽ 3 cột top-10, số dòng ✓ = số trúng của API; mục "Mở rộng đã thử" vẽ xong."""
-    import json as _json
-    import urllib.request
 
     from src.serving.api import test_truth
 
     sid = next(s for s in ("U_11810580", *rec.student_ids) if rec.index_of(s) in test_truth()[0])
-    urllib.request.urlopen(f"{live_server}/admin/extensions", timeout=300)  # làm nóng (nạp 5 model)
-    c = _json.loads(urllib.request.urlopen(f"{live_server}/admin/compare?student_id={sid}", timeout=60).read())
+    live_call(f"{live_server}/admin/extensions", timeout=300)  # làm nóng (nạp 5 model)
+    live_call(f"{live_server}/admin/followups", timeout=600)   # làm nóng (xếp lại có học ~3 phút)
+    c = live_call(f"{live_server}/admin/compare?student_id={sid}")
     dom = render_dom(f"{live_server}/admin.html?compare={sid}")
-    assert 'data-loaded="admin"' in dom and 'data-ext="loaded"' in dom
+    assert 'data-loaded="admin"' in dom and 'data-ext="loaded"' in dom and 'data-fw="loaded"' in dom
+    assert 'id="ltrVerdict">không đạt' in dom and 'id="skVerdict">không đạt' in dom
+    rq3 = dom.split('id="rq3Note"', 1)[1].split("</div>", 1)[0]
+    assert "đang tính" not in rq3 and "→ đạt 0/3." in rq3
     part = dom.split('id="cmpBody"', 1)[1].split('id="stuCount"', 1)[0]
     assert part.count('<li class="hit"') == sum(x["hit"] for m in c["methods"] for x in m["items"])
     assert part.count("<li") == sum(len(m["items"]) for m in c["methods"]) and "✓ khớp" in part
     assert 'id="g0Verdict">không đạt' in dom and 'id="rq4Verdict">không đạt' in dom
     assert 'id="shVerdict">không đạt' in dom and 'id="fuVerdict">không đạt' in dom and "CI &gt; 0 ở 5/5 seed (val), 3/5" in dom
+
+
+@needs_model
+@needs_browser
+def test_e2e_login_form_roles_and_logout(live_server):
+    """Đăng nhập qua form thật (trình duyệt RIÊNG, không dùng phiên quản trị): sai mật khẩu → báo lỗi; sinh viên → chỉ
+    thấy chính mình, không có mục Quản trị, gọi API người khác bị 403 dù tự gõ fetch; đăng xuất → về trang đăng nhập."""
+    sid = "U_11810580"
+    b = Chrome()
+    try:
+        assert b.login_form(live_server, sid, "sai-mat-khau") == "/login.html"
+        assert "sai tên đăng nhập hoặc mật khẩu" in b.js("document.getElementById('error').textContent")
+        assert b.login_form(live_server, sid, DEMO_PW, start="/admin.html") == "/"  # sinh viên xin trang quản trị → về "/"
+        b.goto(f"{live_server}/?student=U_100203")  # tự sửa URL sang người khác → vẫn là chính mình
+        dom = b.dom()
+        assert f'data-loaded="{sid}"' in dom and 'data-role="student"' in dom
+        assert b.js("[...document.getElementById('student').options].map(o => o.value)") == [sid]
+        assert b.js("document.getElementById('student').disabled") is True
+        assert b.js("[...document.querySelectorAll('.admin-only')].every(e => e.offsetParent === null)") is True
+        assert b.js("fetch('/next?student_id=U_100203').then(r => r.status)") == 403
+        assert b.js("fetch('/admin/summary').then(r => r.status)") == 403
+        b.events.clear()
+        b.js("document.getElementById('logoutBtn').click()")
+        b.wait_event("Page.loadEventFired", timeout=30)
+        assert b.js("location.pathname") == "/login.html"
+        assert b.js("fetch('/me').then(r => r.status)") == 401
+    finally:
+        b.close()

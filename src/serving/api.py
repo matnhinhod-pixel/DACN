@@ -12,6 +12,7 @@ W07 việc 3 (2026-11-25):
 - "/" (2026-11-26): trang demo frontend/index.html (mount ở CUỐI file, sau mọi route API).
 - Sát thực tế (2026-12-06): /next ("Học tiếp" = Course-order) · /recommend?exclude_next=true ("Có thể bạn bỏ lỡ")
   · /session (GET / POST watch / DELETE): lượt xem giả định trong phiên → gợi ý tính lại ngay, không train lại.
+- Đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo): middleware `require_login` + /login /logout /me (src/serving/auth.py).
 """
 
 from __future__ import annotations
@@ -22,11 +23,62 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from src.serving import auth
 
 app = FastAPI(title="HGNN Learning Recommender")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+
+
+# ---- Đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo — xem src/serving/auth.py) ----
+# Một middleware kiểm MỌI request (API lẫn file tĩnh) trước khi tới route: mặc định cấm, mở theo auth.decide.
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = auth.normalize(request.url.path)
+    if path is None:
+        return JSONResponse({"detail": "đường dẫn không hợp lệ"}, 400)
+    user = auth.read_token(request.cookies.get(auth.COOKIE))
+    verdict = auth.decide(user, path, request.query_params.getlist("student_id"))
+    if verdict == "login":
+        if path in auth.PAGES:
+            return RedirectResponse(f"/login.html?next={path}", 303)
+        return JSONResponse({"detail": "chưa đăng nhập"}, 401)
+    if verdict == "forbidden":
+        if path in auth.PAGES:
+            return RedirectResponse("/", 303)
+        return JSONResponse({"detail": "không đủ quyền"}, 403)
+    request.state.user = user
+    return await call_next(request)
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/login")
+def login(body: Login, response: Response):
+    user = auth.authenticate(body.username.strip(), body.password)
+    if user is None:
+        raise HTTPException(401, "sai tên đăng nhập hoặc mật khẩu")
+    response.set_cookie(auth.COOKIE, auth.make_token(user), httponly=True, samesite="lax", path="/",
+                        max_age=int(3600 * float(auth.load_config()["session_hours"])))
+    return user
+
+
+@app.post("/logout")
+def logout(response: Response):
+    response.delete_cookie(auth.COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/me")
+def me(request: Request):
+    return request.state.user
 
 
 @lru_cache(maxsize=1)
@@ -181,7 +233,17 @@ def learning_path(student_id: str, course_id: str, target_rank: int | None = Que
 
 
 @app.get("/students")
-def students(limit: int = Query(20, ge=1, le=200)):
+def students_route(request: Request, limit: int = Query(20, ge=1, le=200)):
+    """Như `students`, nhưng sinh viên đăng nhập chỉ thấy CHÍNH MÌNH (quản trị thấy cả mẫu demo)."""
+    out = students(limit)
+    me = request.state.user
+    if me["role"] == "student":
+        r = get_recommender()
+        out["students"] = [{"student_id": me["user"], "n_history": int(r.n_history[r.index_of(me["user"])])}]
+    return out
+
+
+def students(limit: int = 20):
     """`limit` student_id CÓ lịch sử, lấy ĐỀU theo chỉ số (xác định). KHÔNG xếp theo độ dài lịch sử: user lịch sử
     rất dài là nhóm R-GCN yếu nhất (W05) → demo sẽ thiên lệch; cũng không chọn user có gợi ý 'đẹp'."""
     import torch
@@ -487,6 +549,57 @@ def admin_extensions_route():
     """Mở rộng đã thử: RQ4 + cổng 0 + đồ thị xáo trộn + trộn điểm. Tính lại từ artifacts, ~1 phút lần đầu."""
     try:
         return admin_extensions()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu artifacts: {e}") from None
+
+
+@lru_cache(maxsize=1)
+def admin_followups() -> dict:
+    """Thử thêm sau RQ3 (2026-12-11, kết quả ÂM): xếp lại có học (LTR) + bài đã bỏ qua — CHÍNH hàm của
+    analysis.py --ltr / --skipped (LTR ~3 phút lần đầu: CV chọn C trên val + chấm test MỘT lần như artifact)."""
+    import numpy as np
+    import yaml
+
+    from src.eval import analysis as A
+
+    root = get_recommender().root
+    cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
+    seeds = list(cfg["seeds_for_report"])
+
+    def ms(rows, key):
+        v = [r[key] for r in rows]
+        return [float(np.mean(v)), float(np.std(v, ddof=1))]
+
+    L = A.ltr_compute(cfg, seeds, test=True)
+    P = L["per_seed"]
+    ltr = {"n_users": L["n_users"], "co": L["co"], "alpha_tc1": A.LTR_ALPHA_TC1, "n_cand": A.LTR_N,
+           "n_features": len(A.LTR_FEATURES), "f4": A.LTR_F4,
+           **{k: ms(P, k) for k in ("val_rgcn", "test_rgcn", "val_ltr", "test_ltr", "val_no4", "test_no4",
+                                    "val_ceiling", "test_ceiling")},
+           "per_seed": [{"seed": r["seed"], "C": r["C đầy đủ"],
+                         **{f"{ph}_{tc}": list(r[f"{ph}_{tc}"]) for ph in ("val", "test") for tc in ("tc1", "tc2")}}
+                        for r in P],
+           "coef": {f: ms([r["coef"] for r in P], f) for f in A.LTR_FEATURES},
+           "tc1": L["tc1"], "tc2": L["tc2"],
+           "verdict_tc1": A.ltr_verdict(L["tc1"]), "verdict_tc2": A.ltr_verdict(L["tc2"]),
+           "groups": json.loads(L["breakdown"].to_json(orient="records", force_ascii=False))}
+
+    S = A.skipped_compute(cfg, seeds)
+    Q = S["per_seed"]
+    skipped = {"k": A.SKIP_K, "cover": S["cover"],
+               "methods": {ph: {name: float(h.mean()) for name, (h, _) in m.items()} for ph, m in S["methods"].items()},
+               "rgcn": {ph: ms(Q, f"{ph}_hit") for ph in ("val", "test")},
+               "per_seed": [{"seed": r["seed"], **{f"{ph}_main": list(r[f"{ph}_main"]) for ph in ("val", "test")}}
+                            for r in Q],
+               "main": S["main"], "pop": S["pop"], "verdict": S["verdict"]}
+    return {"seeds": seeds, "ltr": ltr, "skipped": skipped}
+
+
+@app.get("/admin/followups")
+def admin_followups_route():
+    """Thử thêm sau RQ3: xếp lại có học + bài đã bỏ qua. Tính lại từ artifacts, ~3–4 phút lần đầu."""
+    try:
+        return admin_followups()
     except FileNotFoundError as e:
         raise HTTPException(503, f"thiếu artifacts: {e}") from None
 

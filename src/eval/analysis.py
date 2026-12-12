@@ -838,6 +838,13 @@ def ltr_compute(cfg, seeds, test: bool = False) -> dict:
     return out
 
 
+def ltr_verdict(counts: dict) -> str:
+    """Kết luận TC1/TC2 từ {giai đoạn: (số seed CI>0, số seed CI<0)} — luật ≥ 4/5 seed ở cả val và test."""
+    return ("ĐẠT" if all(a >= 4 for a, _ in counts.values())
+            else "KÉM (CI<0 ≥ 4/5 seed ở cả val và test)" if all(b >= 4 for _, b in counts.values())
+            else "KHÔNG ĐẠT — không thấy khác biệt ổn định")
+
+
 def ltr_main(cfg, seeds):
     """Ghi artifacts/analysis_ltr.md: chọn C trên val (out-of-fold) + chấm test MỘT lần theo thiết kế chốt."""
     L = ltr_compute(cfg, seeds, test=True)
@@ -848,10 +855,7 @@ def ltr_main(cfg, seeds):
         return fmt(float(np.mean(v)), float(np.std(v, ddof=1)))
 
     def verdict(tc):
-        c = L[tc]
-        return ("ĐẠT" if all(a >= 4 for a, _ in c.values())
-                else "KÉM (CI<0 ≥ 4/5 seed ở cả val và test)" if all(b >= 4 for _, b in c.values())
-                else "KHÔNG ĐẠT — không thấy khác biệt ổn định")
+        return ltr_verdict(L[tc])
 
     comp = pd.DataFrame([
         {"phương pháp": "Course-order", "val R@10": f"{L['co']['val']:.4f}", "test R@10": f"{L['co']['test']:.4f}"},

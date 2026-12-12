@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **114 pass** (2026-12-11; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **121 pass** (2026-12-12; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -231,6 +231,8 @@ LightGCN, + GCN homogeneous làm đối chứng.
   trị"; 2026-12-11 thêm đồ thị xáo trộn + trộn điểm vào "Mở rộng đã thử" và ghi chú thẻ RQ1): `/admin/compare` "So với thực tế" (top-10 Popularity / Course-order / R-GCN cạnh video thật xem tiếp, ✓ trúng;
   khớp per_user_test.parquet) · nhóm theo độ phổ biến lịch sử (Course-order hơn R-GCN ở MỌI nhóm) · `/admin/extensions`
   "Mở rộng đã thử" (CI từng seed RQ4 + cổng 0). `report.seed_diffs`, `analysis.gate0_compute` tách ra để API dùng lại.
+  2026-12-12: `/admin/followups` (tải riêng, ~3–4 phút lần đầu) → thẻ "Xếp lại có học" + "Bài đã bỏ qua" (gọi
+  `analysis.ltr_compute` / `skipped_compute`, `analysis.ltr_verdict` tách ra); thẻ RQ3 thêm ghi chú nhóm vị trí + 3 cách kết hợp.
 - **Trộn điểm Course-order + λ·R-GCN (2026-12-10, nhánh `sub`) — KHÔNG ĐẠT** (methodology.md "Trộn điểm", chốt trước):
   `analysis.py --fusion` → artifacts/analysis_fusion.md, không train lại. λ\* = 0,03 (val): test 0,2012 vs 0,1992, dương
   5/5 seed nhưng CI chứa 0 5/5 (val cũng vậy) → "không thấy khác biệt ổn định". Nhóm d (xem lại) R-GCN 0,105 → trộn 0,008.
@@ -246,7 +248,13 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Bài đã bỏ qua (2026-12-11, nhánh `sub`) — không thấy khác biệt ổn định** (methodology.md "Bài đã bỏ qua", chốt trước;
   phân tích bổ sung trên test L1 đã dùng): `analysis.py --skipped` → artifacts/analysis_skipped.md (~10 giây). S_u = bài
   cùng khóa neo Course-order, trước vị trí neo, chưa xem; Hit@3 trên 91 sinh viên có nhãn (val + test). R-GCN − luật gần neo
-  nhất CI>0 0/5 → khuyến nghị luật; mọi phương pháp ≈ ngẫu nhiên. Demo (phần `skipped` thẻ "Có thể bạn bỏ lỡ") CHƯA đổi.
+  nhất CI>0 0/5 → khuyến nghị luật; mọi phương pháp ≈ ngẫu nhiên. **Demo giữ R-GCN (quyết định A, 2026-12-12)**, chỉ sửa
+  mô tả thẻ: nhãn `skipped` = vị trí, không phải dự đoán nên quay lại.
+- **Đăng nhập + phân quyền (2026-12-12, nhánh `sub`) — Implemented + Tested, CHỈ phục vụ demo** (methodology.md "Đăng
+  nhập + phân quyền"): sinh viên chọn bản B — KHÔNG có đăng ký. `src/serving/auth.py` (scrypt + cookie ký HMAC, chỉ thư viện
+  chuẩn) + middleware `api.py` (mặc định cấm) + `frontend/login.html` + `configs/auth.yaml` (admin + 20 sinh viên demo, chỉ
+  mã băm; mật khẩu demo chung ghi ở README). Sinh viên chỉ xem chính mình, không vào `/admin*`. Test dùng phiên admin;
+  E2E điều khiển Chromium qua DevTools Protocol (`Chrome` trong test_api.py) thay `--dump-dom` để giữ cookie.
 
 ## 9. Tài liệu nền sâu hơn
 

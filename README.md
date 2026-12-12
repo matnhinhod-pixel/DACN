@@ -41,7 +41,8 @@ Kiểm tra thêm (tiêu chí chốt trước khi có số):
 | GĐ2 | Năng lực xấp xỉ từ hành vi xem (RQ4) | Xong (2026-12-06): **không đạt** — mức phủ không giúp |
 | GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Implemented, chưa Validated (2026-12-06): `/courses`, `/path`, thẻ lộ trình |
 | GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Cổng 0 hệ hai tầng **không đạt** (2026-12-06): Course-order top-100 → R-GCN xếp lại 0,176 < Course-order 0,216 (val) → không làm 4.2 · **Hướng ứng dụng** (Implemented + Tested, chưa Validated): hai thẻ "Học tiếp" (Course-order) / "Có thể bạn bỏ lỡ" (R-GCN), bấm "Đã xem" → tính lại ~0,5 s không train lại, một lý do chính + "Xem thêm" |
-| Trực quan hóa | Trang Quản trị: "So với thực tế", nhóm theo độ phổ biến, "Mở rộng đã thử" | Implemented + Tested (2026-12-09), chỉ mô tả, số tính lại từ artifacts |
+| Trực quan hóa | Trang Quản trị: "So với thực tế", nhóm theo độ phổ biến, "Mở rộng đã thử" (2026-12-12 thêm xếp lại có học + bài đã bỏ qua) | Implemented + Tested (2026-12-09), chỉ mô tả, số tính lại từ artifacts |
+| Đăng nhập | Đăng nhập + phân quyền (quản trị / sinh viên), KHÔNG có đăng ký; tài khoản cố định | Implemented + Tested (2026-12-12), **chỉ phục vụ demo**, không phải hệ thống bảo mật thực tế |
 | Trộn điểm | Course-order + λ·R-GCN (λ chọn trên val, không train lại) | **Không đạt** (2026-12-10): test 0,2012 vs 0,1992, CI chứa 0 ở 5/5 seed — `analysis.py --fusion` |
 | Đồ thị xáo trộn | Nối lại ngẫu nhiên covers + contains giữ bậc (đối chứng nội dung đồ thị) | **Không đạt tiêu chí** (2026-12-10): test 0,0698 vs xáo 0,0497; CI>0 val 5/5, test 3/5 — `report.py --shuffle` |
 | Xếp lại có học | Tầng 2 biết vị trí: hồi quy logistic trên đặc trưng vị trí/khóa/phổ biến + R-GCN, học trên val | **Không đạt** (2026-12-11): test 0,1984 vs Course-order 0,1992; bỏ đặc trưng R-GCN 0,1997; CI>0 0/5 seed — `analysis.py --ltr` |
@@ -78,6 +79,19 @@ Tái lập đã kiểm (2026-12-06): R-GCN seed 42 chạy lại từ commit sạ
 với số đã báo cáo (CPU 1 luồng, `train.deterministic: true`).
 
 ## Giao diện
+**Đăng nhập (2026-12-12, chỉ phục vụ demo):** mở trang nào cũng phải đăng nhập ở `/login.html`. Mật khẩu demo chung
+**`demo123`** cho mọi tài khoản: `admin` (quản trị) và 20 sinh viên demo (tên đăng nhập = mã sinh viên, vd `U_11810580`;
+danh sách trong `configs/auth.yaml`, file chỉ chứa mã băm scrypt). Không có đăng ký: sinh viên mới chỉ nhận Popularity
+(Kết quả A) nên tài khoản mới không có gì để minh họa.
+
+| | Sinh viên | Quản trị |
+|---|---|---|
+| `/` | chỉ dữ liệu của chính mình (API người khác → 403) | mọi sinh viên |
+| `/admin.html`, `/admin/*` | bị chặn | ✓ |
+
+Hạn chế (demo): không chống dò mật khẩu, không HTTPS, không đổi mật khẩu. Khóa ký phiên: biến môi trường `HGNN_SECRET`,
+không đặt → sinh ngẫu nhiên mỗi lần khởi động (phải đăng nhập lại). Đổi mật khẩu: `python -m src.serving.auth hash`.
+
 - `/` — sinh viên: top-5 gợi ý, đồ thị giải thích, hồ sơ học tập. Sinh viên chưa xem và chưa đăng ký khóa nào
   (379/4.845) được gợi ý bằng Popularity, có cảnh báo "không cá nhân hóa".
 - `/admin.html` — model & RQ, explainability, dữ liệu, tra cứu sinh viên.

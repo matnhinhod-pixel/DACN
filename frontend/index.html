@@ -70,6 +70,10 @@
     .nav-item.disabled:hover { background: transparent; }
     .nav-item svg { width: 19px; height: 19px; flex: none; color: inherit; opacity: .85; }
     .soon { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .user-box { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; color: var(--heading); }
+    .user-box + .side-box { margin-top: 0; }
+    .role-student .admin-only { display: none !important; }
     .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
     .side-box h6 { font-size: 14px; margin: 0 0 4px; }
     .side-box p { font-size: 12.5px; color: var(--muted); margin: 0; }
@@ -243,21 +247,26 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
     Lịch sử học</a>
 
-  <div class="nav-label">Quản trị</div>
-  <a class="nav-item" href="admin.html#model">
+  <div class="nav-label admin-only">Quản trị</div>
+  <a class="nav-item admin-only" href="admin.html#model">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
     Model &amp; RQ</a>
-  <a class="nav-item" href="admin.html#explain">
+  <a class="nav-item admin-only" href="admin.html#explain">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.5 8l9 8"/></svg>
     Explainability</a>
-  <a class="nav-item" href="admin.html#data">
+  <a class="nav-item admin-only" href="admin.html#data">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
     Dữ liệu</a>
-  <a class="nav-item" href="admin.html#students">
+  <a class="nav-item admin-only" href="admin.html#students">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
     Tra cứu sinh viên</a>
 
-  <div class="side-box mt-4">
+  <div class="user-box mt-4">
+    <div><div class="xs muted">Đăng nhập</div><b id="meName">—</b> <span class="xs muted" id="meRole"></span></div>
+    <button class="watch-btn" type="button" id="logoutBtn">Đăng xuất</button>
+  </div>
+
+  <div class="side-box mt-3">
     <h6>Research prototype</h6>
     <p>Dữ liệu MOOCCubeX (CS, thu 2020). Gợi ý từ R-GCN; mỗi lý do là một đường có thật trong lịch sử học.</p>
   </div>
@@ -345,8 +354,9 @@
       <section class="card-x mb-4" id="recsCard">
         <div class="card-title-x">Có thể bạn bỏ lỡ <span class="muted xs fw-normal" id="meta"></span></div>
         <div class="xs muted mb-3">R-GCN chọn từ lịch sử học + đồ thị khóa – concept, <b>bỏ</b> các video đã có ở "Học tiếp".
-          Phần lớn là video bạn đã bỏ qua trong khóa đang học (63% trên sinh viên test); nhãn vàng/xám cho biết từng video
-          nằm ở đâu. Mỗi gợi ý hiện <b>một</b> lý do chính — một đường có thật trong lịch sử (đã kiểm); mức trung thành với
+          Phần lớn là video bạn đã bỏ qua trong khóa đang học (63% trên sinh viên test); nhãn vàng/xám <b>chỉ cho biết vị trí</b>
+          của từng video, không phải dự đoán bạn nên quay lại bài nào. Trên dữ liệu đã đo, chưa phương pháp nào (kể cả R-GCN)
+          đoán tốt hơn ngẫu nhiên bài bỏ qua nào sẽ được xem lại. Mỗi gợi ý hiện <b>một</b> lý do chính — một đường có thật trong lịch sử (đã kiểm); mức trung thành với
           model (fidelity) đo trên mẫu đạt <b>một phần</b>.</div>
         <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
       </section>
@@ -490,8 +500,11 @@ function named(obj, field, tag = "div", cls = "") {
   return box;
 }
 
+const toLogin = () => location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+
 async function getJSON(url) {
   const r = await fetch(url);
+  if (r.status === 401) { toLogin(); throw new Error("hết phiên đăng nhập"); }  // phiên hết hạn / server khởi động lại
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
   return body;
@@ -1017,6 +1030,18 @@ function choose(sid) {
 
 async function init() {
   try {
+    // Vai trò quyết định giao diện; quyền THẬT do server kiểm (sinh viên gọi API của người khác → 403).
+    const me = await getJSON("/me");
+    $("meName").textContent = me.user;
+    $("meRole").textContent = me.role === "admin" ? "· quản trị" : "· sinh viên";
+    document.body.classList.add(`role-${me.role}`);
+    document.body.dataset.role = me.role;
+    if (me.role === "student") {
+      $("searchInput").closest("label").classList.add("d-none");
+      const qs = new URLSearchParams(location.search);
+      if (qs.get("student") && qs.get("student") !== me.user) qs.delete("student");
+      history.replaceState(null, "", `?student=${encodeURIComponent(me.user)}${qs.get("zh") === "1" ? "&zh=1" : ""}`);
+    }
     const s = await getJSON("/students?limit=20");
     const sel = $("student");
     sel.replaceChildren(...s.students.map((x) => {
@@ -1027,8 +1052,9 @@ async function init() {
     // ?student=<id> mở thẳng một sinh viên (kể cả ngoài 20 mẫu) · ?zh=1 bật tên gốc — để trình bày / E2E test
     const qs = new URLSearchParams(location.search);
     if (qs.get("zh") === "1") $("showZh").checked = true;
-    sel.disabled = false;
-    $("footer").textContent = `Research prototype — MOOCCubeX (CS, thu 2020) · ${s.students.length} sinh viên demo ` +
+    sel.disabled = me.role === "student";
+    $("footer").textContent = me.role === "student" ? "Research prototype — MOOCCubeX (CS, thu 2020)." :
+      `Research prototype — MOOCCubeX (CS, thu 2020) · ${s.students.length} sinh viên demo ` +
       `(lấy đều trong ${s.n_with_history}/${s.n_total} sinh viên có lịch sử).`;
     sel.addEventListener("change", () => choose(sel.value));
     await choose(qs.get("student") || sel.value);
@@ -1051,6 +1077,10 @@ $("themeToggle").addEventListener("change", (e) => {
   try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
 });
 
+$("logoutBtn").addEventListener("click", async () => {
+  await fetch("/logout", { method: "POST" }).catch(() => {});
+  location.replace("/login.html");
+});
 $("showZh").addEventListener("change", render);
 $("goalCourse").addEventListener("change", loadPath);
 $("sessionReset").addEventListener("click", resetSession);

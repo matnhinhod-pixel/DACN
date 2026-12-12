@@ -681,7 +681,8 @@ Ba thay đổi, đều chỉ ở tầng phục vụ (`src/serving/`, `frontend/i
      bị bỏ qua), *ahead* (phía sau), *new* (khóa chưa học). Mô tả (test user, gợi ý R-GCN sau khi loại "Học tiếp"): 63,2% gợi ý là
      *skipped* → tên thẻ phản ánh đúng phần lớn nội dung.
    - Thẻ "bỏ lỡ" **không có metric offline tương ứng** (ground truth là video xem kế tiếp, không phải video "nên xem
-     lại") → chỉ là Implemented; giá trị thật cần khảo sát người dùng (4.4, chưa quyết).
+     lại") → chỉ là Implemented; giá trị thật cần khảo sát người dùng (4.4, chưa quyết). Phân tích "Bài đã bỏ qua"
+     (2026-12-11) đo riêng phần `skipped`: R-GCN không hơn luật gần neo nhất, cả hai ≈ ngẫu nhiên.
 2. **Cập nhật trực tiếp khi bấm "Đã xem"** (`POST/GET/DELETE /session`): lượt xem giả định được thêm vào graph của
    RIÊNG sinh viên đó (cạnh watched + rev_watched, `edge_time` = mốc graph + i, coverage = 1) rồi tính lại embedding
    bằng **chính model đã train** (student = aggregate inductive → không cần train lại). Tính lại đầy đủ, chính xác
@@ -713,6 +714,12 @@ Không đổi model, không thêm thí nghiệm; mọi số tính lại từ art
 3. **"Mở rộng đã thử"** (`GET /admin/extensions`): biểu đồ CI từng seed của RQ4 (val + test) và cổng 0 GĐ4 (R-GCN đầy
    đủ / xếp lại top-100 Course-order / Course-order / trần oracle), cả hai **KHÔNG ĐẠT**. Test: số khớp report_RQ4.md và
    `analysis.py --gate0`.
+4. **Thử thêm sau RQ3** (2026-12-12, `GET /admin/followups`, tải riêng ~3–4 phút lần đầu): thẻ "Xếp lại có học" (Recall@10
+   test các phương pháp + CI TC1 từng seed + TC2, hệ số điểm R-GCN, nhóm +1 / +2..+5) và thẻ "Bài đã bỏ qua" (Hit@3 val ·
+   test của luật / ngẫu nhiên / R-GCN / Popularity + CI R-GCN − luật từng seed). Gọi CHÍNH `analysis.ltr_compute(test=True)`
+   và `analysis.skipped_compute`; test: số khớp analysis_ltr.md / analysis_skipped.md. Thẻ RQ3 thêm ghi chú tính từ API:
+   tỉ lệ đáp án phía trước gần (≤ 5 bài) / xa (> 5 bài) kèm Recall của Course-order và R-GCN từng nhóm (bảng nhóm vị trí của
+   trộn điểm), và kết quả 3 cách kết hợp với Course-order (hệ hai tầng · trộn điểm · xếp lại có học).
 
 ## Trộn điểm Course-order + R-GCN: thiết kế CHỐT 2026-12-10 (TRƯỚC khi có số)
 
@@ -947,8 +954,26 @@ Không sinh viên nào thiếu khóa neo. Đếm val khớp lần đếm trướ
   R-GCN thấp hơn ngẫu nhiên một chút; Popularity thấp hẳn). Với dữ liệu xem hiện có, bài bỏ qua nào sẽ được quay lại gần
   như không đoán được bằng vị trí, độ phổ biến hay đồ thị. Lý do chọn luật là **dễ giải thích**, không phải chính xác hơn.
 - Không thử luật khác (vd "bài đầu khóa trước") — ý tưởng nảy ra sau khi thấy số → vi phạm chốt trước; để Hướng phát triển.
-- Hệ quả demo (CHƯA sửa): phần `skipped` của thẻ "Có thể bạn bỏ lỡ" đang xếp theo R-GCN — cần quyết giữ (ghi rõ không hơn
-  luật) hay đổi sang luật gần neo nhất.
+- **Quyết định demo (2026-12-12): giữ nguyên** thẻ "Có thể bạn bỏ lỡ" (R-GCN trừ "Học tiếp"), chỉ sửa lời mô tả: nhãn
+  `skipped` chỉ mô tả vị trí, không phải dự đoán nên quay lại. Lý do: thí nghiệm không cho thấy thẻ hiện tại sai mà cho
+  thấy không phương pháp nào đoán được việc quay lại (kể cả luật gần neo nhất ≈ ngẫu nhiên) → thêm khối riêng theo luật
+  cũng không có giá trị dự đoán.
+
+## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
+Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
+viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không
+có lịch sử lẫn khóa đăng ký nên chỉ nhận Popularity (Kết quả A), không có gì để minh họa; đăng ký/quản lý tài khoản là
+tính năng LMS (ngoài phạm vi).
+- Tài khoản cố định `configs/auth.yaml`: `admin` + 20 sinh viên demo (tên = student_id). Chỉ lưu mã băm **scrypt** (n=2^14,
+  r=8, p=1) + salt 16 byte riêng từng tài khoản; so sánh thời gian hằng; tên không tồn tại vẫn tốn một lần scrypt và trả
+  CÙNG thông báo lỗi (không lộ tên nào có thật).
+- Phiên: cookie HttpOnly, SameSite=Lax, 8 giờ = base64url(JSON {u, r, exp}) + HMAC-SHA256. Đọc được, không sửa được.
+- Phân quyền ở **middleware** cho MỌI request (API + file tĩnh), mặc định cấm (`auth.decide`): công khai `/health`,
+  `/login`, `/logout`, `/login.html`, `/vendor/` · sinh viên: danh sách API của trang sinh viên, MỌI giá trị `student_id`
+  trong query phải là chính mình (`?student_id=a&student_id=b` cũng bị chặn) · quản trị: tất cả. Đường dẫn có `..` → 400.
+- Chỉ thư viện chuẩn (hashlib, hmac, secrets) — không thêm phụ thuộc. E2E chuyển từ `--dump-dom` sang điều khiển
+  Chromium qua DevTools Protocol (cần giữ cookie), đăng nhập qua form thật.
+- Hạn chế: không chống dò mật khẩu (rate limit), không HTTPS, không đổi mật khẩu/thu hồi phiên, mật khẩu demo chung.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
