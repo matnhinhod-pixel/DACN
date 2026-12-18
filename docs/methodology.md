@@ -1020,6 +1020,33 @@ Course-order / R-GCN / SASRec.
   > 20 (104) 0,113 · 0,104 · 0,016 — SASRec gần Course-order nhất khi lịch sử dài; R-GCN tụt mạnh (như W05 `recent_k`).
 - Demo KHÔNG đổi (không có tiêu chí nào cho việc đưa SASRec vào demo; Course-order vẫn tốt nhất cho "Học tiếp").
 
+## Ngoài 10 bài kế tiếp — cá nhân hóa có giá trị ở đâu: thiết kế CHỐT 2026-12-18 (TRƯỚC khi có số)
+**Câu hỏi:** khi "Học tiếp" đã là 10 bài của Course-order, danh sách THỨ HAI (như thẻ "Có thể bạn bỏ lỡ") do R-GCN đưa ra có
+trúng những video sinh viên thật sự xem tiếp mà 10 bài kia bỏ sót hơn các cách không học không?
+
+**Minh bạch về thời điểm.** Câu hỏi đặt ra SAU khi đã thấy các bảng mô tả theo vị trí (L1, trộn điểm, SASRec): đã biết
+Course-order top-10 trúng 0 ở nhóm d/e, R-GCN 0,105 ở nhóm d. Vì vậy (1) mốc chính KHÔNG phải Course-order top-10 (trúng 0
+theo định nghĩa) mà là **Course-order tiếp tục** (bài 11–20 của chính luật: các bài xa hơn trong khóa neo, hết thì theo độ
+phổ biến), (2) chấm cả val lẫn test, (3) câu hỏi khác các lần trước — Course-order GIỮ NGUYÊN danh sách chính, không bị thay
+— nên dùng CI 95%; người đọc có thể tự áp ngưỡng chặt hơn từ bảng từng seed.
+
+**Thiết lập** (model đã train, KHÔNG train lại; pool global, warm user, graph lịch sử của giai đoạn):
+- N_u = top-10 Course-order. GT'_u = GT_u \ N_u. Chỉ giữ user có |GT'_u| ≥ 1 (báo số user).
+- Mỗi phương pháp xếp hạng pool \ N_u (loại thêm 10 bài kia, như `exclude_next` ở demo) → L_u = top-10.
+- Chỉ số: Recall'@10 = |L_u ∩ GT'_u| / |GT'_u|, trung bình theo user; paired bootstrap 2000 lần theo user, từng seed.
+- Phương pháp: **R-GCN** (5 seed, model chính) · **Course-order tiếp tục** (mốc chính) · **Popularity** (không cá nhân hóa)
+  · SASRec (5 seed) + Content-based chỉ MÔ TẢ.
+- Kiểm tính đúng: Course-order top-10 và R-GCN top-10 trên pool đầy đủ phải ra đúng R@10 trong metrics.json.
+
+**Tiêu chí** (mỗi tiêu chí: CI 95% > 0 ở ≥ 4/5 seed trên CẢ val lẫn test → ĐẠT; CI < 0 ≥ 4/5 cả hai → KÉM; còn lại →
+"không thấy khác biệt ổn định"):
+- **TC1:** R-GCN − Course-order tiếp tục.
+- **TC2:** R-GCN − Popularity (cá nhân hóa có hơn danh sách chung không).
+- Không đạt → ghi kết quả, KHÔNG thử biến thể (K khác, loại N_u kiểu khác, bản lai).
+
+**Mô tả (không kết luận):** Recall' theo nhóm vị trí của cạnh GT' (c xa phía trước · d phía sau/xem lại · e khác khóa,
+mức cạnh, test). Lệnh: `python src/eval/analysis.py --beyond` → `artifacts/analysis_beyond.md`.
+
 ## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
 Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
 viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không
