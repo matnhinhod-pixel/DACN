@@ -1047,6 +1047,18 @@ phổ biến), (2) chấm cả val lẫn test, (3) câu hỏi khác các lần t
 **Mô tả (không kết luận):** Recall' theo nhóm vị trí của cạnh GT' (c xa phía trước · d phía sau/xem lại · e khác khóa,
 mức cạnh, test). Lệnh: `python src/eval/analysis.py --beyond` → `artifacts/analysis_beyond.md`.
 
+### Kết quả ngoài 10 bài kế tiếp (2026-12-18) — TC1 KÉM · TC2 ĐẠT (~25 giây, không train lại)
+- 86% cạnh GT nằm ngoài top-10 Course-order (test 3.400/3.951; 731/841 user có GT'; val 3.315/3.879, 591/689 user).
+- Recall'@10 test (val): **Course-order tiếp tục 0,166 (0,213)** · SASRec 0,100 ± 0,004 (0,153) · **R-GCN 0,062 ± 0,008
+  (0,088)** · Content-based 0,034 (0,042) · **Popularity 0,007 (0,014)**.
+- **TC1 R-GCN − Course-order tiếp tục: KÉM** — CI < 0 ở 5/5 seed cả val lẫn test (chênh ≈ −0,10 đến −0,13). Kể cả cho
+  danh sách thứ hai, "đi tiếp trong khóa" vẫn tốt hơn R-GCN: phần lớn GT' (66%) vẫn là bài xa phía trước trong khóa neo.
+- **TC2 R-GCN − Popularity: ĐẠT** — CI > 0 ở 5/5 seed cả hai → cá nhân hóa bằng đồ thị hơn rõ danh sách chung.
+- Mô tả (mức cạnh, test): nhóm d (xem lại) R-GCN 0,121 — cao nhất, Course-order 0 · nhóm e (khác khóa, 26% GT') mọi
+  phương pháp ≤ 0,011 → **chưa phương pháp nào gợi ý được nội dung ngoài khóa đang học**.
+- Kết luận cho báo cáo: giá trị riêng của R-GCN chỉ thấy ở nhóm "xem lại bài cũ" (mô tả, không phải tiêu chí); với câu
+  hỏi chính, cấu trúc khóa vẫn thắng. Không thử biến thể.
+
 ## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
 Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
 viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không

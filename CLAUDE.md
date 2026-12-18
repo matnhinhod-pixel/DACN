@@ -261,6 +261,9 @@ LightGCN, + GCN homogeneous làm đối chứng.
   chọn trên val), `run.py --model sasrec --config configs/model_sasrec.yaml`, `report.py --sasrec` → artifacts/report_sasrec.md. Test R@10
   Course-order 0,1992 · SASRec 0,1617 · R-GCN 0,0698; SASRec − Course-order CI<0 5/5, SASRec − R-GCN CI>0 5/5 (val + test).
   Không thử biến thể; demo không đổi.
+- **Ngoài 10 bài kế tiếp (2026-12-18) — TC1 KÉM · TC2 ĐẠT** (methodology.md, chốt trước): `analysis.py --beyond` →
+  artifacts/analysis_beyond.md. Danh sách thứ hai (trừ top-10 Course-order), test Recall'@10: Course-order tiếp tục 0,166 ·
+  SASRec 0,100 · R-GCN 0,062 · Popularity 0,007. R-GCN chỉ nổi ở nhóm xem lại (0,121); khác khóa: mọi phương pháp ≈ 0.
 - **Lý do cho sinh viên (2026-12-18) — Implemented + Tested, CHƯA Validated** (methodology.md "Lý do cho sinh viên"):
   `recommender.reasons` ≤ 3 câu sự thật trên lịch sử (vị trí trong khóa · bạn học xem tiếp · cùng chủ đề từ P1), không
   thuật ngữ; sinh viên không thấy điểm/P1–P4/đồ thị, quản trị thấy thêm "Chi tiết (nghiên cứu)". Không làm khảo sát.

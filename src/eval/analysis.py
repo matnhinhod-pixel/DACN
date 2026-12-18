@@ -1071,6 +1071,163 @@ def skipped_main(cfg, seeds):
     return md
 
 
+# Ngoài 10 bài kế tiếp (methodology.md, thiết kế CHỐT 2026-12-18 trước khi có số)
+BEYOND_MAIN = "Course-order tiếp tục"
+
+
+def beyond_compute(cfg, seeds) -> dict:
+    """Danh sách THỨ HAI: mỗi phương pháp xếp hạng pool trừ top-10 Course-order; chấm trên GT' = GT trừ top-10 đó.
+    Model đã train, KHÔNG train lại. Trước khi loại: kiểm top-10 trên pool đầy đủ khớp metrics.json."""
+    from src.eval.metrics import recall_at_k
+    from src.eval.report import SAS
+    from src.models.content_based import ContentBasedRecommender
+    from src.models.popularity import PopularityRecommender
+    from src.models.sasrec import SASRecRecommender
+
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gtrain = sp["graphs"]["train"]
+
+    def ref(run):
+        return json.loads((ROOT / "artifacts" / run / "metrics.json").read_text())
+
+    co = CourseOrderRecommender()
+    co.fit(gtrain)
+    fixed = {"Popularity": (PopularityRecommender(), ref("popularity")),
+             "Content-based": (ContentBasedRecommender(), ref("content_based"))}
+    for m, _ in fixed.values():
+        m.fit(gtrain)
+    learned = {"R-GCN": [load_gnn(d, gtrain) for d in run_dirs(RUNS["R-GCN"], seeds)], "SASRec": []}
+    for d in run_dirs(SAS, seeds):
+        meta = ref(d.name)
+        m = SASRecRecommender(meta["model_config"])
+        m.build(gtrain)
+        m.encoder.load_state_dict(torch.load(d / "model.pt", weights_only=True))
+        learned["SASRec"].append((m, meta))
+
+    rec, n_users, n_gt, edge_hits = {}, {}, {}, {}
+    for phase in ("val", "test"):
+        g = sp["graphs"][phase]
+        users = sp["warm"][phase].long().sort().values
+        t = sp["targets"][phase]
+        keep = torch.isin(t[0], users)
+        gt = {u: set() for u in users.tolist()}
+        for u, v in zip(t[0, keep].tolist(), t[1, keep].tolist()):
+            gt[u].add(v)
+        mask = CandidatePools(g).pool_mask(users, "global")
+        ul = users.tolist()
+
+        def full_check(s, meta, name):
+            top = stable_order(s, mask)[:, :K].tolist()
+            r = np.mean([recall_at_k(x, gt[u], K) for u, x in zip(ul, top)])
+            assert abs(r - meta["results"][phase]["global"]["recall@10"]) < 1e-9, f"{name} ({phase}) ≠ metrics.json"
+
+        co.prepare(g)
+        s_co = co.score_batch(users)
+        full_check(s_co, ref("course_order"), "Course-order")
+        n_top = stable_order(s_co, mask)[:, :K]
+        assert bool(torch.gather(mask, 1, n_top).all()), "top-10 Course-order có video ngoài pool"
+        mask2 = mask.clone()
+        mask2.scatter_(1, n_top, False)
+        gtp = {u: gt[u] - set(n_top[j].tolist()) for j, u in enumerate(ul)}
+        rows = [j for j, u in enumerate(ul) if gtp[u]]
+        n_users[phase] = (len(rows), len(ul))
+        n_gt[phase] = (sum(len(gtp[ul[j]]) for j in rows), sum(len(x) for x in gt.values()))
+
+        def second(s):
+            top = stable_order(s, mask2)[:, :K].tolist()
+            return np.array([recall_at_k(top[j], gtp[ul[j]], K) for j in rows]), top
+
+        tops = {}
+        rec[phase, BEYOND_MAIN], tops[BEYOND_MAIN] = second(s_co)
+        for name, (m, meta) in fixed.items():
+            m.prepare(g)
+            s = m.score_batch(users)
+            full_check(s, meta, name)
+            rec[phase, name], tops[name] = second(s)
+        for name, runs in learned.items():
+            tops[name] = []
+            for i, (m, meta) in enumerate(runs):
+                m.prepare(g)
+                with torch.no_grad():
+                    s = m.score_batch(users).float()
+                full_check(s, meta, f"{name} seed {meta.get('seed')}")
+                rec[phase, name, i], top = second(s)
+                tops[name].append(top)
+        print(f"  [ok] {phase}: top-10 trên pool đầy đủ khớp metrics.json (mọi phương pháp, mọi seed)", flush=True)
+
+        if phase == "test":  # mô tả mức cạnh theo nhóm vị trí, chỉ cạnh GT'
+            gtdf, _ = gt_features(sp)
+            pos_of = {u: j for j, u in enumerate(ul)}
+            j_of = gtdf["user"].map(pos_of).to_numpy()
+            drop = np.array([v in set(n_top[j].tolist()) for j, v in zip(j_of, gtdf["video"].to_numpy())])
+            gtdf = gtdf[~drop].reset_index(drop=True)
+            j_of, vi = gtdf["user"].map(pos_of).to_numpy(), gtdf["video"].to_numpy()
+
+            def eh(top):
+                sets = [set(x) for x in top]
+                return np.array([v in sets[j] for j, v in zip(j_of, vi)], dtype=float)
+
+            hits = {name: eh(tops[name]) for name in (BEYOND_MAIN, *fixed)}
+            for name in learned:
+                hits[name] = np.mean([eh(x) for x in tops[name]], axis=0)
+            edge_hits = breakdown(gtdf, hits, "A_vi_tri")
+
+    def crit(base):
+        per, counts = [], {}
+        for phase in ("val", "test"):
+            pos = neg = 0
+            for i, (_, meta) in enumerate(learned["R-GCN"]):
+                s = int(meta.get("seed", 0))
+                diff = rec[phase, "R-GCN", i] - rec[phase, base]
+                bs = diff[np.random.default_rng(BOOT_SEED + s).integers(0, len(diff), size=(BOOT, len(diff)))].mean(1)
+                lo, hi = np.percentile(bs, [2.5, 97.5])
+                pos += lo > 0
+                neg += hi < 0
+                per.append({"so với": base, "giai đoạn": phase, "seed": s, "chênh": f"{diff.mean():+.4f}",
+                            "CI95": f"[{lo:+.4f}; {hi:+.4f}]"})
+            counts[phase] = (int(pos), int(neg))
+        verdict = ("ĐẠT (R-GCN HƠN)" if all(p >= 4 for p, _ in counts.values())
+                   else "KÉM" if all(q >= 4 for _, q in counts.values()) else "không thấy khác biệt ổn định")
+        return per, counts, verdict
+
+    tcs = {"TC1": crit(BEYOND_MAIN), "TC2": crit("Popularity")}
+    summary = {}
+    for phase in ("val", "test"):
+        for name in (BEYOND_MAIN, *fixed):
+            summary[phase, name] = (float(rec[phase, name].mean()), None)
+        for name, runs in learned.items():
+            v = [rec[phase, name, i].mean() for i in range(len(runs))]
+            summary[phase, name] = (float(np.mean(v)), float(np.std(v, ddof=1)))
+    return {"seeds": list(seeds), "n_users": n_users, "n_gt": n_gt, "summary": summary, "tcs": tcs,
+            "methods": [BEYOND_MAIN, *fixed, *learned], "breakdown": edge_hits}
+
+
+def beyond_main(cfg, seeds):
+    B = beyond_compute(cfg, seeds)
+    summ = pd.DataFrame([{"phương pháp": name,
+                          **{f"{p} Recall'@10": fmt(*B["summary"][p, name]) for p in ("val", "test")}}
+                         for name in B["methods"]])
+    crit = pd.DataFrame([{"tiêu chí": f"{tc} R-GCN − {B['tcs'][tc][0][0]['so với']}",
+                          **{f"{p}: CI>0 · CI<0": f"{a}/{len(B['seeds'])} · {b}/{len(B['seeds'])}"
+                             for p, (a, b) in c.items()}, "kết luận": v}
+                         for tc, (_, c, v) in B["tcs"].items()])
+    per = pd.DataFrame([r for tc in B["tcs"].values() for r in tc[0]])
+    nu, ng = B["n_users"], B["n_gt"]
+    md = "\n".join([
+        "# Ngoài 10 bài kế tiếp — tự sinh bởi `src/eval/analysis.py --beyond`\n",
+        "Thiết kế + tiêu chí chốt trước: docs/methodology.md \"Ngoài 10 bài kế tiếp\". Danh sách THỨ HAI: mỗi phương pháp "
+        "xếp hạng pool global trừ top-10 Course-order; Recall'@10 chấm trên GT' = GT trừ top-10 đó. Model đã train, không "
+        f"train lại; top-10 trên pool đầy đủ đã kiểm khớp metrics.json. R-GCN/SASRec: TB ± std seed {B['seeds']}.\n",
+        " · ".join(f"{p}: {nu[p][0]}/{nu[p][1]} user có GT', {ng[p][0]}/{ng[p][1]} cạnh GT nằm ngoài top-10 Course-order"
+                   for p in ("val", "test")) + "\n",
+        "## 1. Kết quả\n", md_table(summ), "\n", md_table(crit), "\n",
+        "## 2. Từng seed (paired bootstrap theo user, CI 95%)\n", md_table(per), "\n",
+        "## 3. Mô tả: tỉ lệ cạnh GT' test trúng danh sách thứ hai theo vị trí (mức cạnh)\n", md_table(B["breakdown"]), ""])
+    (ROOT / "artifacts" / "analysis_beyond.md").write_text(md + "\n", encoding="utf-8")
+    print(md)
+    return md
+
+
 COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
             "LightGCN": "lightgcn_wd0_s{seed}"}
 COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
@@ -1195,6 +1352,9 @@ def main():
     if "--ablation" in sys.argv:
         torch.set_num_threads(1)
         return ablation_main(cfg, seeds)
+    if "--beyond" in sys.argv:
+        torch.set_num_threads(1)
+        return beyond_main(cfg, seeds)
     torch.set_num_threads(1)
     sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
     gt, users = gt_features(sp)
