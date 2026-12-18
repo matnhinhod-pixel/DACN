@@ -377,6 +377,60 @@ def test_recommend_exclude_next_and_context(rec):
 
 
 @needs_model
+def test_student_reasons_are_true_facts_without_jargon(rec):
+    """Lý do bằng lời (2026-12-18): mọi con số tính lại bằng vòng lặp thẳng trên graph lịch sử phải khớp; không có
+    thuật ngữ nghiên cứu; lộ trình không lặp câu vị trí; mức xem của video neo "Học tiếp" = coverage của cạnh."""
+    import re
+
+    from src.graph.schema import WATCHED
+
+    w = rec.graph[WATCHED]
+    hist: dict[int, dict[int, int]] = {}
+    for u, v, t in zip(w.edge_index[0].tolist(), w.edge_index[1].tolist(), w.edge_time.tolist()):
+        hist.setdefault(u, {})[v] = min(t, hist.get(u, {}).get(v, t))
+    jargon = ("P1", "P2", "P3", "P4", "concept", "đường", "node", "R-GCN", "điểm", "cộng tác")
+    for u in torch_users(rec, 10).tolist():
+        sid = rec.student_ids[u]
+        mine = hist.get(u, {})
+        for r in rec.top_k(sid, 5, exclude_next=True)["recommendations"]:
+            v = r["video_idx"]
+            kinds = [x["kind"] for x in r["reasons"]]
+            assert kinds == sorted(kinds, key=["position", "peers", "topic"].index)
+            for x in r["reasons"]:
+                frame = re.sub(r"«[^»]*»", "«»", x["text"])  # chỉ xét câu mẫu, không xét tên bài/khóa/chủ đề
+                assert not any(j in frame for j in jargon), x["text"]
+                if x["kind"] == "position":
+                    c, ci = r["context"], rec.course_of(x["course_id"])
+                    vids = rec.course_seq[ci][0]
+                    assert c["n_watched"] == sum(a in mine for a in vids) and v in vids
+                    assert c["enrolled"] == (ci in rec.enrolled_of(u))
+                    if c["kind"] != "new":  # khóa chưa học: câu không nêu số bài
+                        assert f"{c['rank_in_course']}/{c['n_videos']}" in x["text"]
+                        assert f"đã xem {c['n_watched']}/{c['n_videos']}" in x["text"]
+                elif x["kind"] == "peers":
+                    peers = [s2 for s2, d in hist.items() if s2 != u and v in d
+                             and any(a in mine and a != v and t < d[v] for a, t in d.items())]
+                    assert x["n"] == len(peers) > 0 and x["example_video_idx"] in mine
+                    assert x["text"].startswith(f"{len(peers)} bạn khác")
+                else:  # topic = đường P1 đang hiển thị (đã qua verify_path)
+                    assert x["video_idx"] in mine
+                    p1 = [e for e in r["explanations"] if e["kind"] == "P1_concept"][0]["via"]
+                    assert (x["concept_idx"], x["video_idx"]) == (p1["concept"], p1["video"])
+            if "peers" not in kinds:  # không có câu "bạn học" ⇔ đếm thẳng ra 0
+                assert not [s2 for s2, d in hist.items() if s2 != u and v in d
+                            and any(a in mine and a != v and t < d[v] for a, t in d.items())]
+        n = rec.next_up(sid, 5)
+        if n["items"]:
+            lv = n["last_video"]["video_idx"]
+            m = (w.edge_index[0] == u) & (w.edge_index[1] == lv)
+            assert n["last_video_coverage"] == pytest.approx(float(w.coverage[m].max()))
+    sid = rec.student_ids[int(torch_users(rec, 1)[0])]
+    c = rec.courses(sid)[0]["course_id"]
+    for st in rec.learning_path(sid, c)["steps"]:
+        assert all(x["kind"] != "position" for x in st["reasons"])
+
+
+@needs_model
 def test_session_watch_recomputes_exactly_without_retraining_and_is_isolated(rec):
     """Đã xem → khung nhìn riêng = graph + cạnh mới, embedding tính lại bằng model ĐÃ train (đối chiếu với graph dựng
     độc lập); video vừa xem biến mất khỏi gợi ý, thành video gần nhất; sinh viên khác + graph gốc không đổi."""
@@ -1026,6 +1080,10 @@ def test_e2e_login_form_roles_and_logout(live_server):
         assert b.js("[...document.getElementById('student').options].map(o => o.value)") == [sid]
         assert b.js("document.getElementById('student').disabled") is True
         assert b.js("[...document.querySelectorAll('.admin-only')].every(e => e.offsetParent === null)") is True
+        # sinh viên thấy câu lý do bằng lời; đồ thị + chi tiết đường P1–P4 chỉ dành cho quản trị
+        assert b.js("document.getElementById('graphCard').offsetParent === null") is True
+        assert b.js("[...document.querySelectorAll('#recs .reasons li')].some(e => e.offsetParent !== null)") is True
+        assert b.js("[...document.querySelectorAll('#recs .research')].every(e => e.offsetParent === null)") is True
         assert b.js("fetch('/next?student_id=U_100203').then(r => r.status)") == 403
         assert b.js("fetch('/admin/summary').then(r => r.status)") == 403
         b.events.clear()

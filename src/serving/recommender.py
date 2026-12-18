@@ -248,15 +248,87 @@ class ServingRecommender:
     def course_context(self, s: int, v: int, positions: dict[int, int], prefer: int = -1) -> dict:
         """Vị trí của video v so với chỗ sinh viên đang học: 'skipped' (trước vị trí trong một khóa đang học),
         'ahead' (sau vị trí), 'new' (chỉ thuộc khóa chưa xem video nào). positions = {khóa: vị trí} của sinh viên;
-        nhiều khóa chứa v → ưu tiên `prefer` (khóa của "Học tiếp"), rồi course index nhỏ."""
+        nhiều khóa chứa v → ưu tiên `prefer` (khóa của "Học tiếp"), rồi course index nhỏ. Kèm số video đã xem trong
+        khóa (`n_watched`) và khóa có được đăng ký không (`enrolled`) — dùng cho câu lý do của sinh viên.
+        'new': khóa đã đăng ký chứa v được chọn trước, rồi course index nhỏ."""
+        seen = set(self._watched(s)[0].tolist())
+        enrolled = self.enrolled_of(s)
+
+        def info(c: int) -> dict:
+            vids = self.course_seq[c][0]
+            return {"course_id": self.course_ids[c], "course_name": self.names["course"][c],
+                    "course_name_zh": self.names_zh["course"][c], "rank_in_course": self.rank_of[c][v],
+                    "n_videos": len(vids), "n_watched": sum(x in seen for x in vids), "enrolled": c in enrolled}
+
         cs = sorted((c for c in self.video_courses.get(v, []) if positions.get(c)), key=lambda c: (c != prefer, c))
         for kind, ok in (("skipped", lambda c: self.rank_of[c][v] < positions[c]), ("ahead", lambda c: True)):
             hit = next((c for c in cs if ok(c)), None)
             if hit is not None:
-                return {"kind": kind, "course_id": self.course_ids[hit], "course_name": self.names["course"][hit],
-                        "course_name_zh": self.names_zh["course"][hit], "rank_in_course": self.rank_of[hit][v],
-                        "position": positions[hit], "n_videos": len(self.course_seq[hit][0])}
-        return {"kind": "new"}
+                return {"kind": kind, **info(hit), "position": positions[hit]}
+        new = sorted(self.video_courses.get(v, []), key=lambda c: (c not in enrolled, c))
+        return {"kind": "new", **info(new[0])} if new else {"kind": "new"}
+
+    def enrolled_of(self, s: int) -> set[int]:
+        """Khóa sinh viên đã đăng ký trước mốc (graph phục vụ; phiên demo không thêm đăng ký)."""
+        e = self.graph[ENROLLED_IN].edge_index
+        return set(e[1][e[0] == s].tolist())
+
+    # ---------- lý do bằng lời cho SINH VIÊN (2026-12-18) ----------
+    # Mọi con số đếm trên graph LỊCH SỬ của khung nhìn (trước mốc + lượt xem phiên demo) → không dùng tương lai.
+    # Đây là DỮ KIỆN đúng về lịch sử (kiểm được); KHÔNG khẳng định model dựa vào đúng lý do đó (W06: partial fidelity).
+    def peers_after(self, s: int, v: int, view: View | None = None) -> tuple[int, int | None]:
+        """(số sinh viên KHÁC đã xem v SAU khi xem một video mà s cũng đã xem, video chung gặp nhiều nhất trong các
+        trường hợp đó — hòa → index nhỏ). Không có → (0, None)."""
+        V = view or self._view(s)
+        w = V.graph[WATCHED]
+        src, dst, t = w.edge_index[0], w.edge_index[1], w.edge_time.long()
+        mine = torch.zeros(V.graph["video"].num_nodes, dtype=torch.bool)
+        mine[dst[src == s]] = True
+        on_v = (dst == v) & (src != s)
+        if not on_v.any():
+            return 0, None
+        big = torch.iinfo(torch.long).max
+        t_v = torch.full((V.graph["student"].num_nodes,), big, dtype=torch.long)
+        t_v = t_v.scatter_reduce(0, src[on_v], t[on_v], reduce="amin")   # lần đầu s' xem v
+        hit = mine[dst] & (src != s) & (t_v[src] < big) & (t < t_v[src]) & (dst != v)
+        if not hit.any():
+            return 0, None
+        n = int(torch.unique(src[hit]).numel())
+        example = int(torch.bincount(dst[hit], minlength=len(mine)).argmax())  # argmax: chỉ số NHỎ nhất khi hòa
+        return n, example
+
+    def reasons(self, s: int, v: int, context: dict | None, explanations: list[dict],
+                view: View | None = None) -> list[dict]:
+        """Tối đa 3 câu ngắn, thứ tự cố định: vị trí trong khóa · bạn học · chủ đề. Không dùng thuật ngữ nghiên cứu."""
+        V = view or self._view(s)
+        out = []
+        c = context or {}
+        if c.get("course_id"):
+            k, r, n, w = f"«{c['course_name']}»", c["rank_in_course"], c["n_videos"], c["n_watched"]
+            enr = " (khóa bạn đã đăng ký)" if c["enrolled"] else ""
+            if c["kind"] == "skipped":
+                text = (f"Bạn đã bỏ qua bài này: đây là bài {r}/{n} của khóa {k}{enr}, bạn đang học tới bài "
+                        f"{c['position']} (đã xem {w}/{n} bài).")
+            elif c["kind"] == "ahead":
+                text = (f"Bài {r}/{n} của khóa {k}{enr}, phía trước chỗ bạn đang học {r - c['position']} bài "
+                        f"(đã xem {w}/{n} bài).")
+            elif c["enrolled"]:
+                text = f"Thuộc khóa {k}, khóa bạn đã đăng ký nhưng chưa xem bài nào."
+            else:
+                text = f"Thuộc khóa {k} bạn chưa học — mở rộng sang nội dung mới."
+            out.append({"kind": "position", "text": text, "course_id": c["course_id"]})
+        n_peers, ex = self.peers_after(s, v, V)
+        if n_peers:
+            out.append({"kind": "peers", "n": n_peers, "example_video_idx": ex,
+                        "text": f"{n_peers} bạn khác từng xem chung bài với bạn (ví dụ «{self.names['video'][ex]}») "
+                                f"đã xem tiếp bài này."})
+        topic = next((e for e in explanations if e["kind"] == "P1_concept"), None)
+        if topic:
+            ci, vi = topic["via"]["concept"], topic["via"]["video"]
+            out.append({"kind": "topic", "concept_idx": ci, "video_idx": vi,
+                        "text": f"Cùng chủ đề «{self.names['concept'][ci]}» với bài «{self.names['video'][vi]}» "
+                                f"bạn đã xem."})
+        return out
 
     def positions(self, s: int) -> dict[int, int]:
         seen = set(self._watched(s)[0].tolist())
@@ -283,8 +355,9 @@ class ServingRecommender:
         recs = []
         for i, (v, sc) in enumerate(pairs, start=1):
             ex = self.explanations(s, v)
+            ctx = self.course_context(s, v, pos, prefer)
             recs.append({"rank": i, **self._video(v), "score": sc, "explanations": ex, "explained": bool(ex),
-                         "context": self.course_context(s, v, pos, prefer)})
+                         "context": ctx, "reasons": self.reasons(s, v, ctx, ex, V)})
         n_hist = int(V.n_history[s])
         return {"student_id": student_id, "phase": self.cfg["phase"],
                 "model": self.cfg["model_run"] if strategy == "rgcn" else "popularity", "strategy": strategy,
@@ -314,9 +387,13 @@ class ServingRecommender:
             return out
         vids, ranks = self.course_seq[c]
         last_v = vids[ranks.index(last_rank)]
+        # mức xem (coverage) của video neo: phần video đã phát / độ dài, tính trước mốc (split.py); phiên demo = 1
+        w = V.graph[WATCHED]
+        m = (w.edge_index[0] == s) & (w.edge_index[1] == last_v)
+        cov = float(w.coverage[m].max()) if "coverage" in w and m.any() else None
         out.update({"course_id": self.course_ids[c], "course_name": self.names["course"][c],
                     "course_name_zh": self.names_zh["course"][c], "n_videos": len(vids), "position": last_rank,
-                    "last_video": self._video(last_v)})
+                    "last_video": self._video(last_v), "last_video_coverage": cov})
         for i, v in enumerate(items_v, start=1):
             gap = self.rank_of[c][v] - last_rank
             out["items"].append({"rank": i, **self._video(v), "rank_in_course": self.rank_of[c][v], "gap": gap})
@@ -432,7 +509,8 @@ class ServingRecommender:
         for i, (v, r) in enumerate(chosen, start=1):
             ex = self.explanations(s, v)
             steps.append({"step": i, "rank_in_course": r, **self._video(v), "score": float(score[v]),
-                          "global_rank": global_rank.get(v), "explanations": ex, "explained": bool(ex)})
+                          "global_rank": global_rank.get(v), "explanations": ex, "explained": bool(ex),
+                          "reasons": self.reasons(s, v, None, ex, V)})  # vị trí đã hiện ở lộ trình → bỏ
         outline = [{"rank": r, "title": self.names["video"][v], "title_zh": self.names_zh["video"][v],
                     "watched": v in seen} for v, r in zip(vids, ranks)]
         return {"student_id": student_id, "course_id": course_id, "course_name": self.names["course"][c],

@@ -170,6 +170,11 @@
     .zh { color: var(--muted); font-size: 12.5px; }
     .why-more summary { cursor: pointer; color: var(--link); font-size: 12.5px; font-weight: 700; padding: 6px 0 0; }
     .why-more .why { margin-top: 4px; }
+    .reasons { list-style: none; padding: 0; margin: 12px 0 0; font-size: 14px; }
+    .reasons li { padding: 6px 0 6px 22px; position: relative; border-top: 1px dashed var(--border); }
+    .reasons li::before { content: "•"; position: absolute; left: 6px; color: var(--primary); font-weight: 800; }
+    .research { margin-top: 10px; }
+    .research > summary { font-size: 12.5px; color: var(--muted); cursor: pointer; }
     .scope { font-size: 11px; color: var(--muted); }
     .kind-next { background: var(--primary); color: var(--primary-fg); }
     .ctx { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 11.5px; font-weight: 700; margin-top: 4px; }
@@ -237,7 +242,7 @@
   <a class="nav-item" href="#recsCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.3 9.2l6.1-.6z"/></svg>
     Có thể bạn bỏ lỡ</a>
-  <a class="nav-item" href="#graphCard">
+  <a class="nav-item admin-only" href="#graphCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 6l4 4M18 6l-4 4M6 18l4-4M18 18l-4-4"/></svg>
     Đồ thị giải thích</a>
   <a class="nav-item" href="#goalCard">
@@ -362,7 +367,7 @@
       </section>
 
       <!-- đồ thị giải thích -->
-      <section class="card-x mb-4" id="graphCard">
+      <section class="card-x mb-4 admin-only" id="graphCard">
         <div class="card-title-x">Đồ thị giải thích <span class="muted xs fw-normal">đường có thật trong lịch sử của bạn</span></div>
         <div class="graph-pick" id="graphPick"></div>
         <div class="graph-box" id="graph" role="img" aria-label="Đồ thị các đường nối lịch sử học với video gợi ý">Đang tải…</div>
@@ -616,9 +621,9 @@ function renderRecs(rec) {
     head.append(el("span", "rank", r.rank));
     const col = el("div", "flex-grow-1");
     col.append(named(r, "title", "div", "title"), contextTag(r.context),
-               el("div", "xs muted mt-1", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
+               el("div", "xs muted mt-1 admin-only", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
     head.append(col);
-    const go = el("button", "to-graph", "Xem trên đồ thị");
+    const go = el("button", "to-graph admin-only", "Xem trên đồ thị");
     go.type = "button";
     go.addEventListener("click", () => {
       selectGraph(r.rank);
@@ -627,9 +632,25 @@ function renderRecs(rec) {
     const btns = el("div", "btn-col");
     btns.append(go, watchButton(r.video_id));
     head.append(btns);
-    card.append(head, whyList(r));
+    card.append(head, reasonList(r), researchBox(r));
     box.append(card);
   }
+}
+
+// lý do bằng lời cho SINH VIÊN (API `reasons`): dữ kiện từ lịch sử — vị trí trong khóa · bạn học · chủ đề
+function reasonList(r) {
+  const ul = el("ul", "reasons");
+  const rs = r.reasons ?? [];
+  if (!rs.length) ul.append(el("li", "muted", "Chưa có lý do cụ thể từ lịch sử học của bạn."));
+  for (const x of rs) ul.append(el("li", "", x.text));
+  return ul;
+}
+
+// chi tiết nghiên cứu (đường P1–P4, số đường, phạm vi) — CHỈ quản trị thấy
+function researchBox(r) {
+  const d = el("details", "research admin-only");
+  d.append(el("summary", "", "Chi tiết đường giải thích (quản trị)"), whyList(r));
+  return d;
 }
 
 // một lý do (một đường giải thích)
@@ -697,7 +718,10 @@ function renderNext(n) {
     return;
   }
   $("nextMeta").textContent = `khóa ${zhName(n, "course_name")} · đang ở video ${n.position}/${n.n_videos}`;
-  box.replaceChildren(...n.items.map((it) => {
+  const partial = n.last_video_coverage != null && n.last_video_coverage < 0.5;  // ngưỡng 0,5 như RQ4
+  const note = partial ? [el("div", "ctx ctx-skipped mb-2",
+    `Bạn mới xem khoảng ${Math.round(n.last_video_coverage * 100)}% bài «${n.last_video.title}» — có thể xem nốt trước.`)] : [];
+  box.replaceChildren(...note, ...n.items.map((it) => {
     const card = el("div", "rec");
     card.dataset.nextId = it.video_id;  // E2E test
     const head = el("div", "d-flex gap-3 align-items-start");
@@ -784,10 +808,10 @@ function renderPath(p) {
     head.append(el("span", "rank", s.step));
     const col = el("div", "flex-grow-1");
     col.append(named(s, "title", "div", "title"),
-               el("div", "xs muted", `video ${s.rank_in_course} của khóa · điểm ${s.score.toFixed(2)} · ` +
-                 `hạng ${s.global_rank} trong gợi ý chung`));
+               el("div", "xs muted", `video ${s.rank_in_course} của khóa`),
+               el("div", "xs muted admin-only", `điểm ${s.score.toFixed(2)} · hạng ${s.global_rank} trong gợi ý chung`));
     head.append(col, watchButton(s.video_id));
-    card.append(head, whyList(s));
+    card.append(head, reasonList(s), researchBox(s));
     return card;
   }));
 }

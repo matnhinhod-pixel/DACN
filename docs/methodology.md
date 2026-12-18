@@ -1004,6 +1004,22 @@ thì điểm không đổi. Test KHÔNG vào `fit()`.
 **Mô tả (không kết luận):** bảng nhóm vị trí a–e (như mục Xếp lại có học) và nhóm độ dài lịch sử (≤ 5 · 6–20 · > 20) cho
 Course-order / R-GCN / SASRec.
 
+### Kết quả SASRec (2026-12-18) — TC1 KHÔNG ĐẠT · TC2 ĐẠT — `python src/eval/report.py --sasrec` → `artifacts/report_sasrec.md`
+- Dropout chọn trên val (seed 42): 0,2 → val R@10 0,1641 · **0,5 → 0,1762** → chọn 0,5. Dừng sớm ở epoch 29–77, ~17–33 s/epoch
+  (4 run song song), CPU.
+- Test R@10: **Course-order 0,1992 · SASRec 0,1617 ± 0,0033 · R-GCN 0,0698 ± 0,0105** (val: 0,2156 · 0,1794 · 0,1038).
+- **TC1 (SASRec − Course-order, CI 98,75%): KHÔNG ĐẠT** — chênh −0,036 (val) / −0,038 (test), CI < 0 ở 5/5 seed cả hai →
+  SASRec **KÉM** Course-order rõ ràng. Lần thử thứ 4 vẫn không vượt được; theo luật chốt: không thử biến thể.
+- **TC2 (SASRec − R-GCN, CI 95%): ĐẠT** — +0,076 (val) / +0,092 (test), CI > 0 ở 5/5 seed cả hai → câu hỏi 2: **phù hợp giả
+  thuyết "R-GCN thiếu thứ tự xem"** (cùng lịch sử, R@10 test gấp ~2,3 lần). Không tách riêng được: SASRec khác cả kiến
+  trúc lẫn loss (CE thay BPR) và không dùng concept/khóa.
+- Mô tả (không kết luận), tỉ lệ cạnh GT test trúng top-10: nhóm a kế tiếp Course-order 1,00 · SASRec 0,86 · R-GCN 0,21;
+  nhóm b (+2..+5) 0,95 · 0,78 · 0,20; nhóm d (phía sau/xem lại) 0 · 0,05 · 0,105 (R-GCN vẫn hơn ở đây). SASRec học được
+  "bài kế tiếp" từ dữ liệu nhưng chưa chắc bằng luật biết thứ tự chương có sẵn.
+- Theo độ dài lịch sử (R@10 test): ≤ 5 video (409 SV) 0,233 · 0,181 · 0,097; 6–20 (328) 0,185 · 0,156 · 0,053;
+  > 20 (104) 0,113 · 0,104 · 0,016 — SASRec gần Course-order nhất khi lịch sử dài; R-GCN tụt mạnh (như W05 `recent_k`).
+- Demo KHÔNG đổi (không có tiêu chí nào cho việc đưa SASRec vào demo; Course-order vẫn tốt nhất cho "Học tiếp").
+
 ## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
 Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
 viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không
@@ -1019,6 +1035,31 @@ tính năng LMS (ngoài phạm vi).
 - Chỉ thư viện chuẩn (hashlib, hmac, secrets) — không thêm phụ thuộc. E2E chuyển từ `--dump-dom` sang điều khiển
   Chromium qua DevTools Protocol (cần giữ cookie), đăng nhập qua form thật.
 - Hạn chế: không chống dò mật khẩu (rate limit), không HTTPS, không đổi mật khẩu/thu hồi phiên, mật khẩu demo chung.
+
+## Lý do cho sinh viên — lời giải thích dễ hiểu (2026-12-18): Implemented + Tested, CHƯA Validated với người dùng
+Giải thích kiểu nghiên cứu (đường P1–P4, Δscore, fidelity) dành cho thầy/cô ở trang Quản trị. Sinh viên thấy tối đa 3 câu
+**sự thật kiểm chứng được** trên graph lịch sử của chính họ (trước mốc phục vụ) — đây là **correctness** (câu nào cũng đúng
+với dữ liệu), KHÔNG phải tuyên bố fidelity (câu đó không nói R-GCN "nghĩ" gì). `recommender.reasons`, theo thứ tự:
+1. **Vị trí trong khóa** (chỉ thẻ "Có thể bạn bỏ lỡ"): bài r/n của khóa K, đang học tới bài p, đã xem w/n bài; hoặc khóa đã
+   đăng ký chưa xem bài nào; hoặc khóa chưa học ("mở rộng sang nội dung mới").
+2. **Bạn học có lịch sử chung:** số sinh viên khác đã xem ≥ 1 bài chung với bạn rồi xem bài này SAU đó (lần xem đầu), kèm
+   một bài chung ví dụ (bài chung phổ biến nhất, hòa → index nhỏ). Đếm = 0 → không hiện câu này.
+3. **Cùng chủ đề:** lấy từ đường P1 đang hiển thị ("cùng chủ đề «c» với bài «A» bạn đã xem").
+- Thẻ "Học tiếp": nếu mức phủ bài gần nhất < 0,5 → ghi chú "bạn mới xem khoảng X% bài …" (không thể là lý do gợi ý vì
+  video đã xem bị loại khỏi pool).
+- Sinh viên KHÔNG thấy điểm, hạng, P1–P4, thẻ đồ thị; quản trị thấy thêm hộp "Chi tiết (nghiên cứu)".
+- Test (`test_api.py`): mọi số trong câu khớp đếm brute-force trên lịch sử; không có từ chuyên môn (P1–P4, concept, node,
+  R-GCN, điểm…); E2E: sinh viên thấy lý do, không thấy hộp nghiên cứu + đồ thị.
+- Chưa đo sinh viên có hiểu/tin hơn không (không làm khảo sát — quyết định 2026-12-18).
+
+## Hướng phát triển (cập nhật 2026-12-18)
+- **Áp dụng với CSDL trường:** lịch sử xem + đăng ký + chương trình học từ LMS/CSDL thật thay MOOCCubeX; cùng khung
+  đánh giá theo thời gian, cùng kiểm leakage.
+- **Điểm bài tập theo chương:** MOOCCubeX có `problem.json` (exercise_id, vị trí) và `exercise-problem.txt`, nhưng điểm
+  từng sinh viên chỉ nằm ở `user-problem.json` (21 GB) — vượt giới hạn máy/thời gian, chưa dùng. Với CSDL trường, lý do
+  "bạn làm sai bài tập chương X" là hướng tự nhiên nhất.
+- **Quan hệ tiên quyết:** nhãn prerequisite chỉ phủ 0,31% → chưa đủ làm lý do; cần nhãn từ giảng viên.
+- **Tầng 2 biết vị trí** (mô hình khác LTR tuyến tính), **khảo sát người dùng** về lý do — chưa làm.
 
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến

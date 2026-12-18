@@ -37,6 +37,7 @@ MODEL_REGISTRY = {
     "course_order": "src.models.course_order.CourseOrderRecommender",
     "lightgcn": "src.models.lightgcn.LightGCNRecommender",
     "rgcn": "src.models.rgcn.RGCNRecommender",
+    "sasrec": "src.models.sasrec.SASRecRecommender",
 }
 
 
@@ -44,7 +45,7 @@ def load_model(name: str, cfg: dict):
     module, cls = MODEL_REGISTRY[name].rsplit(".", 1)
     klass = getattr(importlib.import_module(module), cls)
     try:
-        return klass(cfg.get("model", {})) if name in ("lightgcn", "rgcn", "content_based") else klass()
+        return klass(cfg.get("model", {})) if name in ("lightgcn", "rgcn", "content_based", "sasrec") else klass()
     except TypeError:
         return klass()
 

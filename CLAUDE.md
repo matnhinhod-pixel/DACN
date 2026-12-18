@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **122 pass** (2026-12-14; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,sasrec,explain,api}.py` — **128 pass** (2026-12-18; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -256,6 +256,14 @@ LightGCN, + GCN homogeneous làm đối chứng.
   chuẩn) + middleware `api.py` (mặc định cấm) + `frontend/login.html` + `configs/auth.yaml` (admin + 20 sinh viên demo, chỉ
   mã băm; mật khẩu demo chung ghi ở README). Sinh viên chỉ xem chính mình, không vào `/admin*`. Test dùng phiên admin;
   E2E điều khiển Chromium qua DevTools Protocol (`Chrome` trong test_api.py) thay `--dump-dom` để giữ cookie.
+- **SASRec (2026-12-18, nhánh `sub`) — TC1 KHÔNG ĐẠT · TC2 ĐẠT** (methodology.md "SASRec", chốt trước; lần thử thứ 4 →
+  TC1 CI 98,75%): `src/models/sasrec.py` (causal self-attention, CE full softmax, `configs/model_sasrec.yaml`, dropout 0,5
+  chọn trên val), `run.py --model sasrec --config configs/model_sasrec.yaml`, `report.py --sasrec` → artifacts/report_sasrec.md. Test R@10
+  Course-order 0,1992 · SASRec 0,1617 · R-GCN 0,0698; SASRec − Course-order CI<0 5/5, SASRec − R-GCN CI>0 5/5 (val + test).
+  Không thử biến thể; demo không đổi.
+- **Lý do cho sinh viên (2026-12-18) — Implemented + Tested, CHƯA Validated** (methodology.md "Lý do cho sinh viên"):
+  `recommender.reasons` ≤ 3 câu sự thật trên lịch sử (vị trí trong khóa · bạn học xem tiếp · cùng chủ đề từ P1), không
+  thuật ngữ; sinh viên không thấy điểm/P1–P4/đồ thị, quản trị thấy thêm "Chi tiết (nghiên cứu)". Không làm khảo sát.
 
 ## 9. Tài liệu nền sâu hơn
 
