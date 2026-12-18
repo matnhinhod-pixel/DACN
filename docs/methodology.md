@@ -1059,6 +1059,33 @@ mức cạnh, test). Lệnh: `python src/eval/analysis.py --beyond` → `artifac
 - Kết luận cho báo cáo: giá trị riêng của R-GCN chỉ thấy ở nhóm "xem lại bài cũ" (mô tả, không phải tiêu chí); với câu
   hỏi chính, cấu trúc khóa vẫn thắng. Không thử biến thể.
 
+## Video mới không cần train lại: thiết kế CHỐT 2026-12-18 (TRƯỚC khi có số)
+**Câu hỏi:** khi trường thêm video mới (đã biết khóa + concept, chưa ai xem), có cần train lại R-GCN không? R-GCN cho mỗi
+video một hàng embedding đầu vào riêng; video mới chưa có hàng đã học → cần một cách **khởi tạo** rồi để message passing
+(contains/covers, sau này watched) làm phần còn lại.
+
+**Mô phỏng.** C = video KHÔNG có cạnh watched nào trong train (message ∪ supervision) — model chưa từng thấy ai xem.
+Tập node cố định nên hàng của C vẫn tồn tại và nhận gradient khi làm mẫu âm; mô phỏng "video mới" = **thay** hàng của C bằng
+giá trị khởi tạo, giữ nguyên mọi tham số khác, rồi chấm như cũ (pool global, warm user, graph lịch sử, val + test). C chỉ suy
+từ cạnh train → không dùng thông tin val/test. Ở test, một số video C đã có lượt xem trong val → message passing dùng được
+(đúng như video mới đã có người xem, vẫn không train lại).
+
+**Ba cách (cố định, không dò):**
+- **Đã học** (mốc = model như đã báo cáo, R@10 test 0,0698).
+- **Khởi tạo từ khóa** (đề xuất): trung bình hàng đã học của các video KHÔNG thuộc C cùng khóa (qua contains); không có →
+  trung bình mọi video không thuộc C (báo số video dùng fallback).
+- **Khởi tạo ngẫu nhiên** (cách thêm node ngây thơ): N(0; 0,1²) như lúc khởi tạo model, seed = seed model.
+
+**Tiêu chí** (từng seed, paired bootstrap 2000 lần theo user, CI 95%, cả val lẫn test, ≥ 4/5 seed):
+- **TC1 không kém hơn (non-inferiority):** khởi tạo từ khóa − đã học, cận dưới CI > −0,005 → "thêm video mới không cần
+  train lại: ĐẠT". Lề 0,005 ≈ một nửa độ lệch chuẩn R@10 test giữa các seed (0,0105) — chốt trước, không đổi.
+- **TC2:** khởi tạo từ khóa − ngẫu nhiên: CI > 0 → cách khởi tạo có ích; CI < 0 → kém; còn lại → "không thấy khác biệt ổn định".
+- Không đạt → ghi kết quả, không thử cách khởi tạo khác (concept, trọng số, …).
+
+**Mô tả:** số video C, % cạnh GT thuộc C, tỉ lệ cạnh GT thuộc C lọt top-10 và hạng trung vị của chúng theo từng cách.
+Lệnh: `python src/eval/analysis.py --newvideo` → `artifacts/analysis_newvideo.md`. Hàm khởi tạo đặt trong `rgcn.py`
+(`init_new_videos`) để serving dùng lại; unit test thêm vào `tests/test_rgcn.py`.
+
 ## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
 Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
 viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không
