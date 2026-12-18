@@ -959,6 +959,51 @@ Không sinh viên nào thiếu khóa neo. Đếm val khớp lần đếm trướ
   thấy không phương pháp nào đoán được việc quay lại (kể cả luật gần neo nhất ≈ ngẫu nhiên) → thêm khối riêng theo luật
   cũng không có giá trị dự đoán.
 
+## SASRec — mô hình biết thứ tự xem: thiết kế CHỐT 2026-12-18 (TRƯỚC khi có số)
+
+Trạng thái: **Designed** (chưa code, chưa có số). Lệnh dự kiến: `python src/train/run.py --model sasrec --config
+configs/model_sasrec.yaml --seed <s> --tag s<s>` → `python src/eval/report.py --sasrec` → artifacts/report_sasrec.md.
+
+**Minh bạch về thời điểm.** Quyết định SAU khi đã thấy L1, cổng 0, trộn điểm và xếp lại có học → đây là lần thử thứ **4**
+nhằm vượt Course-order trên cùng tập test. Khác ba lần trước: SASRec là một **mô hình mới** (không kết hợp Course-order
+với R-GCN), nên không trái luật "không thử biến thể" của mục Xếp lại có học. Bù việc thử nhiều lần: TC1 dùng **CI 98,75%**
+(Bonferroni 0,05/4). Báo cáo phải nêu cả bốn lần thử.
+
+**Câu hỏi.** (1) Một mô hình *học* thứ tự xem (thay vì luật cứng theo chương) có hơn Course-order không? (2) Thứ tự xem có
+phải là thông tin R-GCN còn thiếu không, tức SASRec có hơn R-GCN không? Câu (2) kiểm tra trực tiếp giải thích cho RQ3
+("R-GCN không biết vị trí").
+
+**Dữ liệu chuỗi (đo 2026-12-18, trước khi có số).** Độ dài lịch sử của warm user: val trung vị 6 (p25 3 · p75 13 · p90 26),
+47,6% ≤ 5 video; test trung vị 6 (p90 23), 48,6% ≤ 5. Chuỗi ngắn là rủi ro đã biết cho SASRec.
+
+**Mô hình** (Kang & McAuley 2018, cấu hình cố định, `configs/model_sasrec.yaml`):
+- Chuỗi = video đã xem trong graph LỊCH SỬ của giai đoạn, xếp theo `edge_time` (hòa → index video), giữ 50 video cuối.
+- Embedding video d = 64 + embedding vị trí học được · 2 khối self-attention nhân quả, 1 head · LayerNorm, dropout.
+- Điểm(u, v) = h_cuối(u) · e_v trên MỌI video; pool, loại đã xem, chấm điểm: dùng CHUNG `evaluate.py`.
+- Loss: **cross-entropy trên toàn bộ video** ở mọi vị trí của chuỗi (thay vì BCE 1 âm của bài gốc). Lý do: chỉ 4.098 video
+  nên tính được softmax đầy đủ; cross-entropy được báo cáo là cải thiện SASRec rõ rệt (Klenitskiy & Vasilev 2023). Chọn
+  cách mạnh hơn để không thua vì thiết lập yếu.
+- Train: chuỗi từ graph train ĐẦY ĐỦ (cạnh message + nhãn = mọi lượt xem trước mốc val). Adam lr 0,001, weight_decay 0, lô
+  128 sinh viên, trần 100 epoch, early stopping val R@10 (patience 10, cùng `evaluate_model`), CPU 1 luồng.
+- Tham số duy nhất được chọn: **dropout ∈ {0,2; 0,5}** theo val R@10, seed 42. Rồi chạy 5 seed (42, 1, 2, 3, 4).
+- Giới hạn đã biết: video chưa từng xem trong train (cold, ~14% video test) có embedding không được học, giống LightGCN.
+
+**Chống leakage.** Chuỗi lúc chấm chỉ lấy từ graph lịch sử được truyền vào `prepare()` (val: train · test: train + val).
+Test tự động: (a) mọi lượt xem trong chuỗi có thời điểm < mốc của giai đoạn, (b) thêm một cạnh "tương lai" vào graph khác
+thì điểm không đổi. Test KHÔNG vào `fit()`.
+
+**Tiêu chí** (paired bootstrap theo user, 2000 lần, mỗi seed; R@10, pool global, warm user; R-GCN = `rgcn_wd0_s{seed}`):
+- **TC1 — hơn Course-order:** SASRec − Course-order, **CI 98,75%** > 0 ở ≥ 4/5 seed trên CẢ val và test → "ĐẠT: mô hình
+  học thứ tự hơn luật theo chương".
+- **TC2 — thứ tự là thông tin R-GCN thiếu:** SASRec − R-GCN, CI 95% > 0 ở ≥ 4/5 seed trên CẢ val và test → "ĐẠT". CI < 0
+  ở ≥ 4/5 cả hai → "SASRec KÉM R-GCN". Còn lại → "không thấy khác biệt ổn định".
+- Không đạt → ghi kết quả âm, **không** thử biến thể (bản lai R-GCN + SASRec, BERT4Rec, loss khác, max_len khác, thêm seed).
+  Bản lai chỉ được làm nếu khai báo lại từ đầu như một thí nghiệm mới.
+- Lưu ý: SASRec và R-GCN đều dừng sớm theo val → số val hơi lạc quan cho cả hai; vì vậy tiêu chí bắt buộc CẢ test.
+
+**Mô tả (không kết luận):** bảng nhóm vị trí a–e (như mục Xếp lại có học) và nhóm độ dài lịch sử (≤ 5 · 6–20 · > 20) cho
+Course-order / R-GCN / SASRec.
+
 ## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
 Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
 viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không
