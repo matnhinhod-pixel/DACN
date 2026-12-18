@@ -468,6 +468,18 @@ def test_translator_keeps_numbering_and_falls_back_to_original():
     assert tr("1.2 未翻译 / 比例的显著性检验") == ("1.2 未翻译 / Kiểm định ý nghĩa cho tỉ lệ", False)  # thiếu → gốc
     assert tr("空") == ("空", False) and tr(None) == (None, True)          # bản dịch trống = chưa dịch
     assert needed_segments("7.4 比例的显著性检验 / Video / 3-1 绪论") == ["比例的显著性检验", "绪论"]
+    # 2026-12-14: số mục viết liền → chèn dấu cách; bản dịch nối tiếp token gốc (80x86, 5G) hoặc sau "-" → không chèn
+    tr = Translator({"互联网": "Internet", "G的核心技术": "G: công nghệ cốt lõi", "历史": "Lịch sử"})
+    assert tr("1-2互联网")[0] == "1-2 Internet" and tr("3.5  4G的核心技术")[0] == "3.5  4G: công nghệ cốt lõi"
+    assert tr("1.1-历史")[0] == "1.1-Lịch sử"
+
+
+@needs_model
+def test_all_video_titles_translated(rec):
+    """2026-12-14: dịch hết tên video (không chỉ sinh viên demo) → lộ trình khóa bất kỳ, phiên "Đã xem" không lộ tiếng Trung."""
+    from src.serving.translate import Translator
+    tr = Translator.load()
+    assert not [n for n in rec.names_zh["video"] if not tr(n)[1]]
 
 
 def test_translation_table_complete_and_unique():

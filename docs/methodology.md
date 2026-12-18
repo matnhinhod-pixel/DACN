@@ -992,8 +992,9 @@ tính năng LMS (ngoài phạm vi).
 - **Múi giờ:** ranh giới cửa sổ cắt theo giờ người học (Asia/Shanghai, `configs/data.yaml`).
   `ts` lưu Unix giây nên split không phụ thuộc múi giờ.
 
-- **Tên hiển thị ở demo là BẢN DỊCH MÁY** (Claude, 468 đoạn, `src/serving/translations_vi.csv`) — chỉ cho tên
-  xuất hiện với 20 sinh viên demo + mọi khóa; có thể sai ở thuật ngữ / concept nhiễu (đánh dấu `[mảnh]`). Chỉ đổi
+- **Tên hiển thị ở demo là BẢN DỊCH MÁY** (Claude, 3.768 đoạn, `src/serving/translations_vi.csv`) — MỌI tên video
+  (2026-12-14, 4.098 video) + mọi khóa + concept của 20 sinh viên demo; concept khác (~23 nghìn đoạn) vẫn hiện tiếng
+  Trung trong lý do P1. Có thể sai ở thuật ngữ / concept nhiễu (đánh dấu `[mảnh]`). Chỉ đổi
   hiển thị: graph, model, thứ hạng, mọi số đo KHÔNG phụ thuộc bản dịch.
 
 ## Ngoài phạm vi

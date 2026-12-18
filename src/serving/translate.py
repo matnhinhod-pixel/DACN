@@ -51,7 +51,12 @@ class Translator:
         if not CJK.search(body):
             return seg, True  # không có chữ Hán → không cần dịch
         vi = self.table.get(body.strip())
-        return (pre + vi, True) if vi else (seg, False)
+        if not vi:
+            return seg, False
+        # Tiếng Trung viết liền "1-2互联网…" → tiếng Việt cần dấu cách "1-2 Lịch sử…". KHÔNG chèn khi bản dịch
+        # nối tiếp token gốc ("80" + "x86…" = 80x86, "5" + "G: …" = 5G) hoặc tiền tố kết thúc bằng dấu nối.
+        sep = " " if pre and not pre[-1].isspace() and pre[-1] not in "-–_" and vi[0] != body.strip()[0] else ""
+        return pre + sep + vi, True
 
     def __call__(self, text: str | None) -> tuple[str | None, bool]:
         """(tên hiển thị, đã dịch HẾT các đoạn có chữ Hán?)."""

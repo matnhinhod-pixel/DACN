@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **121 pass** (2026-12-12; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **122 pass** (2026-12-14; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -182,7 +182,8 @@ LightGCN, + GCN homogeneous làm đối chứng.
   TRƯỚC, L3 SAU (giới hạn thời gian; L3 cắt đầu tiên nếu trễ).
 - **W07 (2026-11-25):** `src/serving/` xong — `recommender.py` (top-K = evaluate, 0/100 lệch W06), `db.py` (DuckDB
   chỉ đọc, cắt theo mốc graph phục vụ t_val — chống leakage), `api.py` (/recommend, /profile, /students; nạp lười),
-  `translate.py` + `translations_vi.csv` (468 đoạn dịch máy, chỉ hiển thị; 20 sinh viên demo dịch 100%).
+  `translate.py` + `translations_vi.csv` (dịch máy, chỉ hiển thị; 2026-12-14: 3.768 đoạn — MỌI tên video + khóa;
+  concept ngoài 20 sinh viên demo còn tiếng Trung).
 - **Frontend (2026-11-26):** `frontend/index.html` (HTML + JS thuần + Bootstrap vendor, offline) phục vụ tại `/` bởi
   `api.py` (mount CUỐI file). `make -f tasks.mk api` → http://127.0.0.1:8000/ (`?student=…&zh=1`).
 - **E2E (2026-11-26):** `tests/test_api.py -k e2e` — uvicorn thật + Chromium headless; UI top-5 = evaluate.
@@ -219,7 +220,7 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **GĐ3 (2026-12-06) — Implemented, CHƯA Validated:** lộ trình theo mục tiêu = khóa X (+ video đích). `recommender.py`
   `learning_path` (vị trí = video xem gần nhất trong khóa như Course-order; phần còn lại > L=10 → top-L điểm R-GCN,
   xếp lại theo chương), API `/courses` `/path`, thẻ "Lộ trình theo mục tiêu" ở index.html. Thiết kế: methodology.md
-  "GĐ3". Tên video ngoài 20 sinh viên demo chưa dịch (hiện tiếng Trung).
+  "GĐ3". Tên video đã dịch hết (2026-12-14); tên concept ngoài 20 sinh viên demo còn tiếng Trung.
 - **GĐ4 cổng 0 (2026-12-06) — KHÔNG ĐẠT:** `analysis.py --gate0` (chỉ val, không train lại): Course-order top-100 →
   R-GCN xếp lại R@10 0,176 ± 0,007 < Course-order 0,216 (CI<0 5/5 seed); trần Recall@100 0,64. → không làm 4.2 hệ hai
   tầng; "tầng 2 biết vị trí" vào Hướng phát triển. Attention (4.3) / khảo sát (4.4): chưa quyết.
