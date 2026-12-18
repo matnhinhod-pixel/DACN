@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,sasrec,explain,api}.py` — **128 pass** (2026-12-18; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,sasrec,explain,api}.py` — **129 pass** (2026-12-18; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -264,6 +264,10 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Ngoài 10 bài kế tiếp (2026-12-18) — TC1 KÉM · TC2 ĐẠT** (methodology.md, chốt trước): `analysis.py --beyond` →
   artifacts/analysis_beyond.md. Danh sách thứ hai (trừ top-10 Course-order), test Recall'@10: Course-order tiếp tục 0,166 ·
   SASRec 0,100 · R-GCN 0,062 · Popularity 0,007. R-GCN chỉ nổi ở nhóm xem lại (0,121); khác khóa: mọi phương pháp ≈ 0.
+- **Video mới không cần train lại (2026-12-18) — TC1 KHÔNG ĐẠT (val 3/5) · TC2 không khác biệt** (methodology.md, chốt
+  trước): `rgcn.init_new_videos` (hàng đầu vào = TB video cũ cùng khóa), `analysis.py --newvideo` →
+  artifacts/analysis_newvideo.md. 554 video C; R@10 test 0,0698 → 0,0703; hạng trung vị GT thuộc C 427 → 178 (mô tả).
+  Tests **129 pass** (thêm test init_new_videos).
 - **Lý do cho sinh viên (2026-12-18) — Implemented + Tested, CHƯA Validated** (methodology.md "Lý do cho sinh viên"):
   `recommender.reasons` ≤ 3 câu sự thật trên lịch sử (vị trí trong khóa · bạn học xem tiếp · cùng chủ đề từ P1), không
   thuật ngữ; sinh viên không thấy điểm/P1–P4/đồ thị, quản trị thấy thêm "Chi tiết (nghiên cứu)". Không làm khảo sát.

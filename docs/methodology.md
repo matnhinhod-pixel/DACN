@@ -1086,6 +1086,20 @@ từ cạnh train → không dùng thông tin val/test. Ở test, một số vid
 Lệnh: `python src/eval/analysis.py --newvideo` → `artifacts/analysis_newvideo.md`. Hàm khởi tạo đặt trong `rgcn.py`
 (`init_new_videos`) để serving dùng lại; unit test thêm vào `tests/test_rgcn.py`.
 
+### Kết quả video mới (2026-12-18) — TC1 KHÔNG ĐẠT (val 3/5) · TC2 không thấy khác biệt ổn định (~16 giây)
+- C = **554/4.098 video** chưa ai xem trong train (86 video dùng fallback); 192/3.951 cạnh GT test thuộc C.
+- R@10 test (val): đã học 0,0698 (0,1038) · **khởi tạo từ khóa 0,0703 (0,1044)** · ngẫu nhiên 0,0699 (0,1044).
+- **TC1 (không kém hơn, lề 0,005): KHÔNG ĐẠT** — test 5/5 seed đạt nhưng val chỉ 3/5 (seed 1 cận dưới −0,0050 — hụt
+  sát lề; seed 3 −0,0076). Chênh TB gần 0 và dương (val +0,0006, test +0,0006): KHÔNG thấy kém đi, nhưng CI val quá rộng
+  để chứng minh "không kém" trong lề đã chốt. Theo luật: không nới lề, không thử cách khác.
+- **TC2 (khóa − ngẫu nhiên): không thấy khác biệt ổn định** (0/5 cả hai hướng) — trên R@10 toàn bộ, cách khởi tạo không
+  tạo khác biệt đo được (C chỉ chiếm ~5% cạnh GT test).
+- Mô tả (cạnh GT test thuộc C, TB 5 seed): hạng trung vị đã học 427 · **khởi tạo từ khóa 178** · ngẫu nhiên 258; lọt
+  top-100 0,149 · 0,330 · 0,245; top-10 0,007 · 0,015 · 0,007. Khởi tạo từ khóa đẩy video mới lên gần hơn rõ (mô tả,
+  không phải tiêu chí) — hàng "đã học" của C thực ra bị train đẩy xuống vì chỉ xuất hiện làm mẫu âm.
+- Kết luận cho báo cáo: thêm video mới bằng `init_new_videos` **không làm hệ tệ đi** ở mức đo được, nhưng chưa đủ bằng
+  chứng thống kê cho tuyên bố "không kém" theo lề chốt trước → trạng thái **Implemented + Tested**, chưa Validated.
+
 ## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
 Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
 viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không

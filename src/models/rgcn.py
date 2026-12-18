@@ -46,7 +46,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.nn import RGCNConv
 
-from src.graph.schema import (COURSE_CONTAINS_VIDEO, NEXT_IN_COURSE, PREV_IN_COURSE, STUDENT,
+from src.graph.schema import (COURSE, COURSE_CONTAINS_VIDEO, NEXT_IN_COURSE, PREV_IN_COURSE, STUDENT,
                               VIDEO, VIDEO_COVERS_CONCEPT, WATCHED)
 
 from .base import BaseRecommender
@@ -211,6 +211,39 @@ def to_typed_homogeneous(g, node_types: list[str], edge_types: list[tuple], homo
         eis.append(torch.stack([ei[0] + offset[src_t], ei[1] + offset[dst_t]]))
         ets.append(torch.full((ei.size(1),), 0 if homogeneous else r, dtype=torch.long))
     return torch.cat(eis, 1), torch.cat(ets), offset, n
+
+
+@torch.no_grad()
+def init_new_videos(model, graph, new: torch.Tensor, how: str = "course", seed: int = 0) -> int:
+    """Gán lại hàng embedding ĐẦU VÀO của video mới (chưa ai xem khi train) — KHÔNG train lại, mọi tham số khác giữ nguyên.
+
+    how='course': trung bình hàng của các video KHÔNG mới cùng khóa (qua contains; video nằm nhiều khóa → gộp mọi cặp
+    (khóa, video cũ)); không khóa nào có video cũ → trung bình mọi video không mới (fallback).
+    how='random': N(0; 0,1²) như lúc khởi tạo model (cách thêm node ngây thơ).
+    Trả về số video dùng fallback. Gọi prepare() sau đó. (methodology.md "Video mới không cần train lại")
+    """
+    emb = model.encoder.emb[VIDEO]
+    new = torch.as_tensor(new).long()
+    if how == "random":
+        gen = torch.Generator().manual_seed(seed)
+        emb[new] = (torch.randn(len(new), emb.size(1), generator=gen) * 0.1).to(emb)
+        return 0
+    if how != "course":
+        raise ValueError(f"how={how!r}")
+    n, d = emb.shape
+    is_new = torch.zeros(n, dtype=torch.bool)
+    is_new[new] = True
+    c, v = graph[COURSE_CONTAINS_VIDEO].edge_index
+    old = ~is_new[v]
+    n_c = graph[COURSE].num_nodes
+    s_c = torch.zeros(n_c, d).index_add_(0, c[old], emb[v[old]].cpu())   # tổng hàng video cũ mỗi khóa
+    k_c = torch.zeros(n_c).index_add_(0, c[old], torch.ones(int(old.sum())))
+    m = is_new[v]
+    s_v = torch.zeros(n, d).index_add_(0, v[m], s_c[c[m]])
+    k_v = torch.zeros(n).index_add_(0, v[m], k_c[c[m]])
+    target = torch.where(k_v[:, None] > 0, s_v / k_v.clamp(min=1)[:, None], emb[~is_new].mean(0).cpu())
+    emb[new] = target[new].to(emb)
+    return int((k_v[new] == 0).sum())
 
 
 class RGCNEncoder(nn.Module):

@@ -1228,6 +1228,130 @@ def beyond_main(cfg, seeds):
     return md
 
 
+# Video mới không cần train lại (methodology.md, thiết kế CHỐT 2026-12-18 trước khi có số)
+NEW_MARGIN = 0.005  # lề non-inferiority của TC1
+NEW_WAYS = ["đã học", "khởi tạo từ khóa", "khởi tạo ngẫu nhiên"]
+
+
+def newvideo_compute(cfg, seeds) -> dict:
+    from src.eval.metrics import recall_at_k
+    from src.models.rgcn import init_new_videos
+
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    gtrain = sp["graphs"]["train"]
+    n_v = gtrain[VIDEO].num_nodes
+    # C = video không có cạnh watched nào trong train (message ∪ supervision); graphs["val"] = đúng tập cạnh đó
+    seen = torch.zeros(n_v, dtype=torch.bool)
+    seen[gtrain[WATCHED].edge_index[1]] = True
+    seen[sp["targets"]["train_sup"][1]] = True
+    seen_v = torch.zeros(n_v, dtype=torch.bool)
+    seen_v[sp["graphs"]["val"][WATCHED].edge_index[1]] = True
+    assert torch.equal(seen, seen_v), "graphs['val'] ≠ train message ∪ supervision"
+    C = (~seen).nonzero().flatten()
+
+    phases = {}
+    for phase in ("val", "test"):
+        users = sp["warm"][phase].long().sort().values
+        t = sp["targets"][phase]
+        keep = torch.isin(t[0], users)
+        gt = {u: set() for u in users.tolist()}
+        for u, v in zip(t[0, keep].tolist(), t[1, keep].tolist()):
+            gt[u].add(v)
+        phases[phase] = (sp["graphs"][phase], users, gt)
+
+    rec, cold_rank, fallback = {}, {}, None
+    for i, d in enumerate(run_dirs(RUNS["R-GCN"], seeds)):
+        m, meta = load_gnn(d, gtrain)
+        s = int(meta.get("seed", 0))
+        orig = m.encoder.emb[VIDEO].detach().clone()
+        for way in NEW_WAYS:
+            with torch.no_grad():
+                m.encoder.emb[VIDEO].copy_(orig)
+            if way == "khởi tạo từ khóa":
+                fb = init_new_videos(m, gtrain, C, "course")
+                assert fallback in (None, fb)
+                fallback = fb
+            elif way == "khởi tạo ngẫu nhiên":
+                init_new_videos(m, gtrain, C, "random", seed=s)
+            for phase, (g, users, gt) in phases.items():
+                rank, top = ranks_and_topk(m, g, users)
+                r = np.array([recall_at_k(x, gt[u], K) for u, x in zip(users.tolist(), top[:, :K].tolist())])
+                if way == "đã học":
+                    assert abs(r.mean() - meta["results"][phase]["global"]["recall@10"]) < 1e-9, f"seed {s} ≠ metrics.json"
+                rec[phase, way, i] = r
+                if phase == "test":  # hạng (1 = đầu) của cạnh GT test thuộc C
+                    pos = {u: j for j, u in enumerate(users.tolist())}
+                    is_c = set(C.tolist())
+                    cold_rank[way, i] = np.array([int(rank[pos[u], v]) for u in gt for v in gt[u] if v in is_c])
+        print(f"  [ok] seed {s}: 'đã học' khớp metrics.json (val + test)", flush=True)
+
+    n = len(seeds)
+    seed_of = [int(json.loads((d / "metrics.json").read_text()).get("seed", 0)) for d in run_dirs(RUNS["R-GCN"], seeds)]
+
+    def boot(diff, s):
+        bs = diff[np.random.default_rng(BOOT_SEED + s).integers(0, len(diff), size=(BOOT, len(diff)))].mean(1)
+        return np.percentile(bs, [2.5, 97.5])
+
+    per, counts = [], {"TC1": {}, "TC2": {}}
+    for phase in ("val", "test"):
+        ok1 = pos2 = neg2 = 0
+        for i in range(n):
+            d1 = rec[phase, "khởi tạo từ khóa", i] - rec[phase, "đã học", i]
+            d2 = rec[phase, "khởi tạo từ khóa", i] - rec[phase, "khởi tạo ngẫu nhiên", i]
+            lo1, hi1 = boot(d1, seed_of[i])
+            lo2, hi2 = boot(d2, seed_of[i])
+            ok1 += lo1 > -NEW_MARGIN
+            pos2 += lo2 > 0
+            neg2 += hi2 < 0
+            per.append({"giai đoạn": phase, "seed": seed_of[i],
+                        "TC1 khóa − đã học": f"{d1.mean():+.4f} [{lo1:+.4f}; {hi1:+.4f}]",
+                        "TC2 khóa − ngẫu nhiên": f"{d2.mean():+.4f} [{lo2:+.4f}; {hi2:+.4f}]"})
+        counts["TC1"][phase] = int(ok1)
+        counts["TC2"][phase] = (int(pos2), int(neg2))
+    v1 = "ĐẠT" if all(c >= 4 for c in counts["TC1"].values()) else "KHÔNG ĐẠT"
+    v2 = ("ĐẠT (khởi tạo từ khóa HƠN)" if all(p >= 4 for p, _ in counts["TC2"].values())
+          else "KÉM" if all(q >= 4 for _, q in counts["TC2"].values()) else "không thấy khác biệt ổn định")
+
+    summary = {(p, w): (float(np.mean([rec[p, w, i].mean() for i in range(n)])),
+                        float(np.std([rec[p, w, i].mean() for i in range(n)], ddof=1)))
+               for p in ("val", "test") for w in NEW_WAYS}
+    n_gt = sum(len(x) for x in phases["test"][2].values())
+    cold = [{"cách": w, "số cạnh GT test thuộc C": len(cold_rank[w, 0]),
+             "tỉ lệ lọt top-10 (TB seed)": f"{np.mean([(cold_rank[w, i] <= K).mean() for i in range(n)]):.4f}",
+             "tỉ lệ lọt top-100": f"{np.mean([(cold_rank[w, i] <= 100).mean() for i in range(n)]):.4f}",
+             "hạng trung vị (TB seed)": f"{np.mean([np.median(cold_rank[w, i]) for i in range(n)]):.0f}"}
+            for w in NEW_WAYS]
+    return {"seeds": seed_of, "n_C": len(C), "n_v": n_v, "fallback": fallback, "summary": summary, "per": per,
+            "counts": counts, "verdicts": (v1, v2), "cold": cold, "n_gt_test": n_gt}
+
+
+def newvideo_main(cfg, seeds):
+    R = newvideo_compute(cfg, seeds)
+    n = len(R["seeds"])
+    summ = pd.DataFrame([{"cách": w, **{f"{p} R@10": fmt(*R["summary"][p, w]) for p in ("val", "test")}}
+                         for w in NEW_WAYS])
+    c1, c2 = R["counts"]["TC1"], R["counts"]["TC2"]
+    crit = pd.DataFrame([
+        {"tiêu chí": f"TC1 khóa − đã học: cận dưới CI > −{NEW_MARGIN}",
+         "val": f"{c1['val']}/{n} seed", "test": f"{c1['test']}/{n} seed", "kết luận": R["verdicts"][0]},
+        {"tiêu chí": "TC2 khóa − ngẫu nhiên: CI>0 · CI<0",
+         "val": f"{c2['val'][0]}/{n} · {c2['val'][1]}/{n}", "test": f"{c2['test'][0]}/{n} · {c2['test'][1]}/{n}",
+         "kết luận": R["verdicts"][1]}])
+    md = "\n".join([
+        "# Video mới không cần train lại — tự sinh bởi `src/eval/analysis.py --newvideo`\n",
+        "Thiết kế + tiêu chí chốt trước: docs/methodology.md \"Video mới không cần train lại\". C = video không có lượt xem "
+        f"nào trong train: **{R['n_C']}/{R['n_v']} video** ({R['fallback']} video dùng fallback TB toàn bộ). Thay hàng "
+        "embedding đầu vào của C, giữ mọi tham số khác, KHÔNG train lại; 'đã học' kiểm khớp metrics.json. Pool global, warm "
+        f"user, R-GCN seed {R['seeds']} (TB ± std), paired bootstrap {BOOT} lần theo user, CI 95%.\n",
+        "## 1. Kết quả\n", md_table(summ), "\n", md_table(crit), "\n",
+        "## 2. Từng seed (chênh TB [CI 95%])\n", md_table(pd.DataFrame(R["per"])), "\n",
+        f"## 3. Mô tả: cạnh GT test thuộc C (trên tổng {R['n_gt_test']} cạnh GT test)\n",
+        md_table(pd.DataFrame(R["cold"])), ""])
+    (ROOT / "artifacts" / "analysis_newvideo.md").write_text(md + "\n", encoding="utf-8")
+    print(md)
+    return md
+
+
 COLD_GNN = {"R-GCN": "rgcn_wd0_s{seed}", "R-GCN bỏ enrolled_in": "rgcn_noenroll_wd0_s{seed}",
             "LightGCN": "lightgcn_wd0_s{seed}"}
 COLD_FIXED = {"Popularity": "popularity", "Course-order": "course_order", "Content-based": "content_based"}
@@ -1355,6 +1479,9 @@ def main():
     if "--beyond" in sys.argv:
         torch.set_num_threads(1)
         return beyond_main(cfg, seeds)
+    if "--newvideo" in sys.argv:
+        torch.set_num_threads(1)
+        return newvideo_main(cfg, seeds)
     torch.set_num_threads(1)
     sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
     gt, users = gt_features(sp)

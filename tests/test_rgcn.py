@@ -61,6 +61,30 @@ def test_cold_start_video_has_informative_embedding(model):
     assert v[5].abs().sum() > 0 and not torch.allclose(v[5], v[4], atol=1e-4)
 
 
+def test_init_new_videos_course_mean_fallback_random_and_nothing_else_changes(model):
+    """Video mới: hàng đầu vào = TB video cũ cùng khóa; cả khóa đều mới → TB mọi video cũ; tham số khác giữ nguyên."""
+    from src.models.rgcn import init_new_videos
+    g = toy_graph()
+    before = {k: v.detach().clone() for k, v in model.encoder.state_dict().items()}
+    e0 = before["emb.video"]
+    assert init_new_videos(model, g, torch.tensor([5])) == 0
+    e = model.encoder.emb["video"].detach()
+    assert torch.allclose(e[5], (e0[3] + e0[4]) / 2, atol=1e-6)  # khóa 1 chứa 3, 4, 5
+    assert torch.equal(e[:5], e0[:5])
+    for k, v in model.encoder.state_dict().items():
+        if k != "emb.video":
+            assert torch.equal(v, before[k]), k
+    assert init_new_videos(model, g, torch.tensor([3, 4, 5])) == 3  # cả khóa 1 mới → fallback
+    e = model.encoder.emb["video"].detach()
+    assert torch.allclose(e[3], e0[:3].mean(0), atol=1e-6) and torch.allclose(e[4], e[5])
+    init_new_videos(model, g, torch.tensor([5]), how="random", seed=7)
+    r1 = model.encoder.emb["video"].detach()[5].clone()
+    init_new_videos(model, g, torch.tensor([5]), how="random", seed=7)
+    assert torch.equal(r1, model.encoder.emb["video"].detach()[5])  # tất định theo seed
+    model.prepare(g)
+    assert torch.isfinite(model.score_batch(torch.tensor([0, 1, 2, 3]))).all()
+
+
 def test_homogeneous_uses_single_relation():
     m = RGCNRecommender({**CFG, "homogeneous": True})
     m.build(toy_graph())
