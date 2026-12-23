@@ -1,7 +1,7 @@
 # Makefile — các lệnh hay dùng. Chạy: make <target>
 # Mục tiêu: gõ một lệnh ngắn thay vì nhớ đường dẫn script dài.
 
-.PHONY: help setup etl graph baseline train-l1 repro train-rq4 report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
+.PHONY: help setup etl graph baseline train-l1 repro train-rq4 train-shuffle report analysis explain explain-sanity explain-compare explain-best ablation ablation-graph ablation-nofilter report-ablation report-final analysis-ablation translate-export translate-check test api clean
 
 help:          ## Liệt kê các lệnh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -47,6 +47,12 @@ RQ4_SEEDS ?= 42 1 2 3 4
 train-rq4:     ## RQ4: R-GCN tách watched_full / watched_partial (coverage ≥ 0,5) × RQ4_SEEDS → artifacts/rgcn_ws50_wd0_s*
 	for s in $(RQ4_SEEDS); do \
 	  python src/train/run.py --model rgcn --seed $$s --tag ws50_wd0_s$$s --no-log --set model.watch_split=0.5 || exit 1; \
+	done
+
+# Đối chứng nội dung đồ thị (docs/methodology.md "Đồ thị xáo trộn"): covers + contains nối lại giữ bậc, seed xáo = seed train
+train-shuffle: ## R-GCN trên đồ thị tri thức xáo trộn × ABL_SEEDS → artifacts/rgcn_shuffle_wd0_s* (báo cáo: report.py --shuffle)
+	for s in $(ABL_SEEDS); do \
+	  python src/train/run.py --model rgcn --seed $$s --tag shuffle_wd0_s$$s --no-log --set model.shuffle_static=$$s || exit 1; \
 	done
 
 # W09 ablation (thiết kế: docs/methodology.md "W09 — Ablation quan hệ"). 1 run ≈ 2,5 phút CPU; chạy nền khi nhiều seed.

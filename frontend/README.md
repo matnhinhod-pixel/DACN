@@ -31,6 +31,10 @@ giải thích cho mỗi gợi ý, cùng hồ sơ học tập (khóa đăng ký, 
     `tests/test_split_leakage.py`; đã thử làm hỏng có chủ đích: lùi mốc 1 ngày → 712 / 3.806 vi phạm, trộn 100 nhãn → 100).
   - **Tra cứu sinh viên** (`GET /admin/students`): 841 sinh viên test, R@10 R-GCN (TB 5 seed) vs Course-order từ
     `report.per_user`; lọc / tìm / sắp xếp / phân trang, "Mở" → `index.html?student=…`. Ghi rõ: phân tích SAU khi chốt model.
+- **Đăng nhập `login.html` (2026-12-12, chỉ phục vụ demo):** form POST `/login` (JSON) → cookie phiên HttpOnly ký HMAC.
+  Phân quyền kiểm ở SERVER (`src/serving/auth.py`, middleware trong `api.py`, mặc định cấm): sinh viên chỉ gọi được API
+  với `student_id` của mình, không vào `/admin*`; giao diện chỉ ẩn ô chọn sinh viên / mục Quản trị cho gọn. Hết phiên
+  (API trả 401) → về `login.html?next=…`. Tài khoản + mật khẩu demo: README gốc.
 - FastAPI phục vụ trang tại `/` (cùng origin với API → **không cần CORS**):
 
   ```bash

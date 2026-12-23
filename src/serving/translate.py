@@ -51,7 +51,12 @@ class Translator:
         if not CJK.search(body):
             return seg, True  # không có chữ Hán → không cần dịch
         vi = self.table.get(body.strip())
-        return (pre + vi, True) if vi else (seg, False)
+        if not vi:
+            return seg, False
+        # Tiếng Trung viết liền "1-2互联网…" → tiếng Việt cần dấu cách "1-2 Lịch sử…". KHÔNG chèn khi bản dịch
+        # nối tiếp token gốc ("80" + "x86…" = 80x86, "5" + "G: …" = 5G) hoặc tiền tố kết thúc bằng dấu nối.
+        sep = " " if pre and not pre[-1].isspace() and pre[-1] not in "-–_" and vi[0] != body.strip()[0] else ""
+        return pre + sep + vi, True
 
     def __call__(self, text: str | None) -> tuple[str | None, bool]:
         """(tên hiển thị, đã dịch HẾT các đoạn có chữ Hán?)."""
@@ -84,16 +89,27 @@ def write_rows(rows: list[dict], path: Path = CSV_PATH) -> None:
 
 def demo_strings(n_students: int) -> list[tuple[str, str]]:
     """(kind, tên GỐC) xuất hiện trong /recommend + /profile của sinh viên demo (cùng mẫu /students) + mọi khóa."""
-    from src.serving.api import get_db, get_recommender, students
+    from src.serving.api import admin_compare, get_db, get_recommender, students, test_truth
 
     r, db = get_recommender(), get_db()
     out = [("course", n) for n in r.names_zh["course"]]
+    gt = test_truth()[0]
     for s in students(limit=n_students)["students"]:
         sid = s["student_id"]
-        for rec in r.top_k(sid)["recommendations"]:
+        if r.index_of(sid) in gt:  # trang Quản trị · So với thực tế (chỉ sinh viên demo thuộc tập test)
+            c = admin_compare(sid)
+            out += [("video", x["title_zh"]) for x in [i for m in c["methods"] for i in m["items"]] + c["truth"] + c["recent"]]
+        # top-K gốc + "Có thể bạn bỏ lỡ" + bước lộ trình của khóa mặc định (khóa đầu /courses) — kèm đường giải thích
+        items = r.top_k(sid)["recommendations"] + r.top_k(sid, exclude_next=True)["recommendations"]
+        items += r.learning_path(sid, r.courses(sid)[0]["course_id"])["steps"]
+        for rec in items:
             out.append(("video", r.names_zh["video"][rec["video_idx"]]))
             for e in rec["explanations"]:
                 out += [(kind, r.names_zh[kind][idx]) for kind, idx in e["via"].items() if kind in r.names_zh]
+        nxt = r.next_up(sid)
+        out += [("video", r.names_zh["video"][x["video_idx"]]) for x in nxt["items"]]
+        if nxt.get("last_video"):
+            out.append(("video", r.names_zh["video"][nxt["last_video"]["video_idx"]]))
         for h in db.history(sid, 20):
             out += [("video", r.names_zh["video"][h["video_idx"]]), ("course", h["course_name"])]
         out += [("course", c["name"]) for c in db.enrolled_courses(sid)]

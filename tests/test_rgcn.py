@@ -61,6 +61,30 @@ def test_cold_start_video_has_informative_embedding(model):
     assert v[5].abs().sum() > 0 and not torch.allclose(v[5], v[4], atol=1e-4)
 
 
+def test_init_new_videos_course_mean_fallback_random_and_nothing_else_changes(model):
+    """Video mới: hàng đầu vào = TB video cũ cùng khóa; cả khóa đều mới → TB mọi video cũ; tham số khác giữ nguyên."""
+    from src.models.rgcn import init_new_videos
+    g = toy_graph()
+    before = {k: v.detach().clone() for k, v in model.encoder.state_dict().items()}
+    e0 = before["emb.video"]
+    assert init_new_videos(model, g, torch.tensor([5])) == 0
+    e = model.encoder.emb["video"].detach()
+    assert torch.allclose(e[5], (e0[3] + e0[4]) / 2, atol=1e-6)  # khóa 1 chứa 3, 4, 5
+    assert torch.equal(e[:5], e0[:5])
+    for k, v in model.encoder.state_dict().items():
+        if k != "emb.video":
+            assert torch.equal(v, before[k]), k
+    assert init_new_videos(model, g, torch.tensor([3, 4, 5])) == 3  # cả khóa 1 mới → fallback
+    e = model.encoder.emb["video"].detach()
+    assert torch.allclose(e[3], e0[:3].mean(0), atol=1e-6) and torch.allclose(e[4], e[5])
+    init_new_videos(model, g, torch.tensor([5]), how="random", seed=7)
+    r1 = model.encoder.emb["video"].detach()[5].clone()
+    init_new_videos(model, g, torch.tensor([5]), how="random", seed=7)
+    assert torch.equal(r1, model.encoder.emb["video"].detach()[5])  # tất định theo seed
+    model.prepare(g)
+    assert torch.isfinite(model.score_batch(torch.tensor([0, 1, 2, 3]))).all()
+
+
 def test_homogeneous_uses_single_relation():
     m = RGCNRecommender({**CFG, "homogeneous": True})
     m.build(toy_graph())
@@ -307,3 +331,37 @@ def test_lightgcn_trains_with_shared_trainer():
     losses = [h["loss"] for h in m.history]
     assert losses[-1] < losses[0] and "val_recall@10" in m.history[0]
     assert m.train_summary["best_epoch"] is not None
+
+
+def test_rewire_keeps_degrees_no_duplicates_and_is_deterministic():
+    """Đồ thị xáo trộn (methodology "Đồ thị xáo trộn"): giữ bậc hai đầu, không cạnh trùng, xác định theo seed."""
+    from src.models.rgcn import rewire_degree_preserving
+
+    g = torch.Generator().manual_seed(0)
+    ei = torch.unique(torch.stack([torch.randint(0, 30, (400,), generator=g),
+                                   torch.randint(0, 40, (400,), generator=g)]), dim=1)
+    a, _ = rewire_degree_preserving(ei, 7)
+    b, _ = rewire_degree_preserving(ei[:, torch.randperm(ei.size(1), generator=g)], 7)  # thứ tự lưu khác
+    assert torch.equal(a, b)
+    assert torch.unique(a, dim=1).size(1) == a.size(1) == ei.size(1)
+    for side in (0, 1):
+        assert torch.equal(torch.bincount(a[side], minlength=40), torch.bincount(ei[side], minlength=40))
+    same = len(set(map(tuple, a.T.tolist())) & set(map(tuple, ei.T.tolist())))
+    assert same < ei.size(1) // 2  # thật sự đã nối lại
+    assert not torch.equal(a, rewire_degree_preserving(ei, 8)[0])
+
+
+def test_shuffle_static_only_touches_covers_contains_and_keeps_original():
+    from src.models.rgcn import shuffle_static
+
+    g = toy_graph()
+    before = {et: g[et].edge_index.clone() for et in g.edge_types}
+    g2 = shuffle_static(g, 3)
+    assert all(torch.equal(before[et], g[et].edge_index) for et in g.edge_types)  # bản gốc không đổi
+    for et in g.edge_types:
+        if et[1] in ("watched", "rev_watched", "enrolled_in", "rev_enrolled_in"):
+            assert torch.equal(g2[et].edge_index, g[et].edge_index)
+    for et in [("video", "covers", "concept"), ("course", "contains", "video")]:
+        rev = (et[2], "rev_" + et[1], et[0])
+        if rev in g2.edge_types:
+            assert torch.equal(g2[rev].edge_index, g2[et].edge_index.flip(0))

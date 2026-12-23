@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,explain,api}.py` — **97 pass** (2026-12-06; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,sasrec,explain,api}.py` — **129 pass** (2026-12-18; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -78,7 +78,7 @@ src/train/    trainer + run.py (MODEL_REGISTRY, entrypoint)
 src/serving/  api.py (FastAPI) + recommender + db + translate
 frontend/     index.html + admin.html + vendor/ (xem frontend/README.md)
 tests/        xem mục 3 (test_split_leakage BẮT BUỘC pass)
-docs/         methodology.md (RQ1-3), architecture.md
+docs/         methodology.md (RQ1-4 + mở rộng), architecture.md
 data/         (gitignored, trừ data_dictionary.md)
 notebooks/    eda.ipynb, kaggle_train.ipynb — khung trống, KHÔNG dùng
 artifacts/    output train local (model.pt gitignored, giữ metrics.json + báo cáo .md)
@@ -87,6 +87,7 @@ artifacts/    output train local (model.pt gitignored, giữ metrics.json + báo
 ## 7. Research Questions (xem docs/methodology.md)
 
 - **RQ1:** Thông tin dị thể (concept, course) có ích không? (R-GCN đầy đủ vs chỉ student–video).
+  → CÓ (5/5 seed); phần do NỘI DUNG quan hệ chỉ là xu hướng (đồ thị xáo trộn: test 3/5, 2026-12-10).
 - **RQ2:** Message passing theo từng quan hệ (R-GCN) vs gộp chung (GCN homogeneous — đối chứng).
 - **RQ3:** R-GCN vs Course-order (baseline tuần tự MẠNH), chia theo nhóm sinh viên.
 - **RQ4 (mở rộng, chốt 2026-12-06):** tách `watched` thành xem kỹ / xem lướt (mức phủ ≥ 0,5) có giúp không → **KHÔNG** (2026-12-06).
@@ -181,7 +182,8 @@ LightGCN, + GCN homogeneous làm đối chứng.
   TRƯỚC, L3 SAU (giới hạn thời gian; L3 cắt đầu tiên nếu trễ).
 - **W07 (2026-11-25):** `src/serving/` xong — `recommender.py` (top-K = evaluate, 0/100 lệch W06), `db.py` (DuckDB
   chỉ đọc, cắt theo mốc graph phục vụ t_val — chống leakage), `api.py` (/recommend, /profile, /students; nạp lười),
-  `translate.py` + `translations_vi.csv` (468 đoạn dịch máy, chỉ hiển thị; 20 sinh viên demo dịch 100%).
+  `translate.py` + `translations_vi.csv` (dịch máy, chỉ hiển thị; 2026-12-14: 3.768 đoạn — MỌI tên video + khóa;
+  concept ngoài 20 sinh viên demo còn tiếng Trung).
 - **Frontend (2026-11-26):** `frontend/index.html` (HTML + JS thuần + Bootstrap vendor, offline) phục vụ tại `/` bởi
   `api.py` (mount CUỐI file). `make -f tasks.mk api` → http://127.0.0.1:8000/ (`?student=…&zh=1`).
 - **E2E (2026-11-26):** `tests/test_api.py -k e2e` — uvicorn thật + Chromium headless; UI top-5 = evaluate.
@@ -218,7 +220,57 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **GĐ3 (2026-12-06) — Implemented, CHƯA Validated:** lộ trình theo mục tiêu = khóa X (+ video đích). `recommender.py`
   `learning_path` (vị trí = video xem gần nhất trong khóa như Course-order; phần còn lại > L=10 → top-L điểm R-GCN,
   xếp lại theo chương), API `/courses` `/path`, thẻ "Lộ trình theo mục tiêu" ở index.html. Thiết kế: methodology.md
-  "GĐ3". Tên video ngoài 20 sinh viên demo chưa dịch (hiện tiếng Trung).
+  "GĐ3". Tên video đã dịch hết (2026-12-14); tên concept ngoài 20 sinh viên demo còn tiếng Trung.
+- **GĐ4 cổng 0 (2026-12-06) — KHÔNG ĐẠT:** `analysis.py --gate0` (chỉ val, không train lại): Course-order top-100 →
+  R-GCN xếp lại R@10 0,176 ± 0,007 < Course-order 0,216 (CI<0 5/5 seed); trần Recall@100 0,64. → không làm 4.2 hệ hai
+  tầng; "tầng 2 biết vị trí" vào Hướng phát triển. Attention (4.3) / khảo sát (4.4): chưa quyết.
+- **Hướng ứng dụng (2026-12-06) — Implemented + Tested, CHƯA Validated** (methodology.md "Hướng ứng dụng"): thẻ "Học tiếp"
+  = Course-order (`/next`) · "Có thể bạn bỏ lỡ" = R-GCN trừ "Học tiếp" (`/recommend?exclude_next=true`, kèm `context`
+  skipped/ahead/new) · phiên "Đã xem" (`/session`) thêm cạnh vào graph RIÊNG sinh viên → tính lại embedding ~0,5 s, không
+  train, chỉ trong bộ nhớ · một lý do chính theo `PRIMARY_ORDER` (P4, P1, P3, P2) + "Xem thêm".
+- **Trực quan hóa Quản trị (2026-12-09, nhánh `sub`) — Implemented + Tested, chỉ mô tả** (methodology.md "Trang Quản
+  trị"; 2026-12-11 thêm đồ thị xáo trộn + trộn điểm vào "Mở rộng đã thử" và ghi chú thẻ RQ1): `/admin/compare` "So với thực tế" (top-10 Popularity / Course-order / R-GCN cạnh video thật xem tiếp, ✓ trúng;
+  khớp per_user_test.parquet) · nhóm theo độ phổ biến lịch sử (Course-order hơn R-GCN ở MỌI nhóm) · `/admin/extensions`
+  "Mở rộng đã thử" (CI từng seed RQ4 + cổng 0). `report.seed_diffs`, `analysis.gate0_compute` tách ra để API dùng lại.
+  2026-12-12: `/admin/followups` (tải riêng, ~3–4 phút lần đầu) → thẻ "Xếp lại có học" + "Bài đã bỏ qua" (gọi
+  `analysis.ltr_compute` / `skipped_compute`, `analysis.ltr_verdict` tách ra); thẻ RQ3 thêm ghi chú nhóm vị trí + 3 cách kết hợp.
+- **Trộn điểm Course-order + λ·R-GCN (2026-12-10, nhánh `sub`) — KHÔNG ĐẠT** (methodology.md "Trộn điểm", chốt trước):
+  `analysis.py --fusion` → artifacts/analysis_fusion.md, không train lại. λ\* = 0,03 (val): test 0,2012 vs 0,1992, dương
+  5/5 seed nhưng CI chứa 0 5/5 (val cũng vậy) → "không thấy khác biệt ổn định". Nhóm d (xem lại) R-GCN 0,105 → trộn 0,008.
+- **Đồ thị xáo trộn (2026-12-10, nhánh `sub`) — KHÔNG ĐẠT tiêu chí** (methodology.md "Đồ thị xáo trộn", chốt trước):
+  `model.shuffle_static: <seed>` nối lại covers + contains giữ bậc; `make -f tasks.mk train-shuffle` → `report.py --shuffle`.
+  Test R@10 thật 0,0698 · xáo 0,0497 · chỉ S–V 0,0388; thật − xáo CI>0 val 5/5, test **3/5** → "nội dung đồ thị có ích"
+  chỉ là xu hướng; RQ1 diễn đạt "thêm quan hệ concept/khóa giúp".
+- **Xếp lại có học — tầng 2 biết vị trí (2026-12-11, nhánh `sub`) — KHÔNG ĐẠT TC1 + TC2** (methodology.md "Tầng 2 biết
+  vị trí", chốt trước; lần thử thứ 3 cùng họ → TC1 CI 98,3%): `analysis.py --ltr` → artifacts/analysis_ltr.md (~3 phút).
+  Logistic trên C_u = top-100 Course-order ∪ top-100 R-GCN, 13 đặc trưng (F1 vị trí · F2 khóa · F3 phổ biến · F4 R-GCN),
+  C chọn bằng CV 5 phần theo sinh viên trên val, test chấm một lần. Test 0,1984 vs Course-order 0,1992, bỏ F4 0,1997;
+  CI>0 0/5 cả val + test. `rgcn_z` hệ số +0,26 nhưng làm rơi bài kế tiếp (nhóm a/b). Không thử biến thể khác (luật chốt).
+- **Bài đã bỏ qua (2026-12-11, nhánh `sub`) — không thấy khác biệt ổn định** (methodology.md "Bài đã bỏ qua", chốt trước;
+  phân tích bổ sung trên test L1 đã dùng): `analysis.py --skipped` → artifacts/analysis_skipped.md (~10 giây). S_u = bài
+  cùng khóa neo Course-order, trước vị trí neo, chưa xem; Hit@3 trên 91 sinh viên có nhãn (val + test). R-GCN − luật gần neo
+  nhất CI>0 0/5 → khuyến nghị luật; mọi phương pháp ≈ ngẫu nhiên. **Demo giữ R-GCN (quyết định A, 2026-12-12)**, chỉ sửa
+  mô tả thẻ: nhãn `skipped` = vị trí, không phải dự đoán nên quay lại.
+- **Đăng nhập + phân quyền (2026-12-12, nhánh `sub`) — Implemented + Tested, CHỈ phục vụ demo** (methodology.md "Đăng
+  nhập + phân quyền"): sinh viên chọn bản B — KHÔNG có đăng ký. `src/serving/auth.py` (scrypt + cookie ký HMAC, chỉ thư viện
+  chuẩn) + middleware `api.py` (mặc định cấm) + `frontend/login.html` + `configs/auth.yaml` (admin + 20 sinh viên demo, chỉ
+  mã băm; mật khẩu demo chung ghi ở README). Sinh viên chỉ xem chính mình, không vào `/admin*`. Test dùng phiên admin;
+  E2E điều khiển Chromium qua DevTools Protocol (`Chrome` trong test_api.py) thay `--dump-dom` để giữ cookie.
+- **SASRec (2026-12-18, nhánh `sub`) — TC1 KHÔNG ĐẠT · TC2 ĐẠT** (methodology.md "SASRec", chốt trước; lần thử thứ 4 →
+  TC1 CI 98,75%): `src/models/sasrec.py` (causal self-attention, CE full softmax, `configs/model_sasrec.yaml`, dropout 0,5
+  chọn trên val), `run.py --model sasrec --config configs/model_sasrec.yaml`, `report.py --sasrec` → artifacts/report_sasrec.md. Test R@10
+  Course-order 0,1992 · SASRec 0,1617 · R-GCN 0,0698; SASRec − Course-order CI<0 5/5, SASRec − R-GCN CI>0 5/5 (val + test).
+  Không thử biến thể; demo không đổi.
+- **Ngoài 10 bài kế tiếp (2026-12-18) — TC1 KÉM · TC2 ĐẠT** (methodology.md, chốt trước): `analysis.py --beyond` →
+  artifacts/analysis_beyond.md. Danh sách thứ hai (trừ top-10 Course-order), test Recall'@10: Course-order tiếp tục 0,166 ·
+  SASRec 0,100 · R-GCN 0,062 · Popularity 0,007. R-GCN chỉ nổi ở nhóm xem lại (0,121); khác khóa: mọi phương pháp ≈ 0.
+- **Video mới không cần train lại (2026-12-18) — TC1 KHÔNG ĐẠT (val 3/5) · TC2 không khác biệt** (methodology.md, chốt
+  trước): `rgcn.init_new_videos` (hàng đầu vào = TB video cũ cùng khóa), `analysis.py --newvideo` →
+  artifacts/analysis_newvideo.md. 554 video C; R@10 test 0,0698 → 0,0703; hạng trung vị GT thuộc C 427 → 178 (mô tả).
+  Tests **129 pass** (thêm test init_new_videos).
+- **Lý do cho sinh viên (2026-12-18) — Implemented + Tested, CHƯA Validated** (methodology.md "Lý do cho sinh viên"):
+  `recommender.reasons` ≤ 3 câu sự thật trên lịch sử (vị trí trong khóa · bạn học xem tiếp · cùng chủ đề từ P1), không
+  thuật ngữ; sinh viên không thấy điểm/P1–P4/đồ thị, quản trị thấy thêm "Chi tiết (nghiên cứu)". Không làm khảo sát.
 
 ## 9. Tài liệu nền sâu hơn
 

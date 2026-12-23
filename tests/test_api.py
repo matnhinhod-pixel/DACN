@@ -11,7 +11,10 @@ from fastapi.testclient import TestClient
 from src.serving.api import app
 
 ROOT = Path(__file__).resolve().parents[1]
-client = TestClient(app)
+DEMO_PW = "a"  # mật khẩu demo chung (README, đổi 2026-12-23); configs/auth.yaml chỉ chứa mã băm
+SID_LOGIN = "15"  # tài khoản sinh viên demo 15 → U_11810580 (tên đăng nhập 1–20 theo số video, configs/auth.yaml)
+client = TestClient(app)  # các test cũ chạy với quyền QUẢN TRỊ (xem mọi sinh viên + /admin/*)
+assert client.post("/login", json={"username": "admin", "password": DEMO_PW}).status_code == 200
 needs_model = pytest.mark.skipif(
     not (ROOT / "data/processed/splits/split.pt").exists() or not (ROOT / "artifacts/rgcn_wd0_s42/model.pt").exists(),
     reason="chưa có split.pt hoặc model.pt")
@@ -21,6 +24,89 @@ def test_health():
     r = client.get("/health")
     assert r.status_code == 200
     assert r.json() == {"status": "ok"}
+
+
+# ---------- đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo) ----------
+def login_as(username: str, password: str = DEMO_PW) -> TestClient:
+    c = TestClient(app)
+    assert c.post("/login", json={"username": username, "password": password}).status_code == 200
+    return c
+
+
+def test_auth_config_stores_only_salted_hashes():
+    """Không có mật khẩu gốc trong file; mỗi tài khoản một salt (cùng mật khẩu → mã băm KHÁC nhau)."""
+    from src.serving import auth
+    text = (ROOT / "configs/auth.yaml").read_text(encoding="utf-8")
+    assert "password:" not in text  # chỉ có password_hash, không có trường mật khẩu gốc
+    acc = auth.load_config()["accounts"]
+    hashes = [a["password_hash"] for a in acc.values()]
+    assert all(h.startswith("scrypt$") for h in hashes) and len(set(hashes)) == len(hashes)
+    assert {a["role"] for a in acc.values()} == {"admin", "student"}
+    assert auth.verify_password(DEMO_PW, acc["admin"]["password_hash"])
+    assert not auth.verify_password("demo124", acc["admin"]["password_hash"])
+    assert not auth.verify_password(DEMO_PW, "hỏng")
+
+
+def test_auth_token_tamper_and_expiry_rejected():
+    """Cookie ký HMAC: đọc được nhưng sửa một chữ (vd role student → admin) là chữ ký sai; hết hạn → bị từ chối."""
+    import base64
+    import json as _json
+
+    from src.serving import auth
+    tok = auth.make_token({"user": "U_11810580", "role": "student", "login": SID_LOGIN})
+    assert auth.read_token(tok) == {"user": "U_11810580", "role": "student"}
+    body, sig = tok.split(".")
+    d = _json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    forged = base64.urlsafe_b64encode(_json.dumps({**d, "r": "admin"}).encode()).rstrip(b"=").decode()
+    assert auth.read_token(f"{forged}.{sig}") is None
+    assert auth.read_token(tok[:-2] + ("AA" if tok[-2:] != "AA" else "BB")) is None
+    assert auth.read_token(tok, now=d["exp"] + 1) is None
+    for bad in (None, "", "abc", "a.b.c"):
+        assert auth.read_token(bad) is None
+    assert auth.normalize("/vendor/../admin.html") is None and auth.normalize("//admin.html") == "/admin.html"
+
+
+def test_login_wrong_password_and_logout():
+    anon = TestClient(app)
+    r1 = anon.post("/login", json={"username": "admin", "password": "sai"})
+    r2 = anon.post("/login", json={"username": "khong_co", "password": DEMO_PW})
+    assert r1.status_code == r2.status_code == 401 and r1.json() == r2.json()  # không lộ tên nào tồn tại
+    assert "session" not in anon.cookies
+    c = login_as("admin")
+    assert c.get("/me").json() == {"user": "admin", "role": "admin"}
+    c.post("/logout")
+    assert c.get("/me").status_code == 401
+
+
+def test_anonymous_blocked_except_public():
+    anon = TestClient(app)
+    for p in ("/health", "/login.html", "/vendor/bootstrap.min.css"):
+        assert anon.get(p).status_code == 200, p
+    for p in ("/", "/index.html", "/admin.html"):
+        r = anon.get(p, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == f"/login.html?next={p}"
+    for p in ("/me", "/students", "/recommend?student_id=U_11810580", "/admin/summary", "/docs", "/README.md"):
+        assert anon.get(p).status_code == 401, p
+    assert anon.post("/session/watch", params={"student_id": "U_11810580", "video_id": "V_x"}).status_code == 401
+
+
+@needs_model
+def test_student_sees_only_own_data_and_no_admin():
+    sid, other = "U_11810580", "U_100203"
+    s = login_as(SID_LOGIN)
+    for p in ("/recommend", "/next", "/profile", "/courses", "/session"):
+        assert s.get(p, params={"student_id": sid}).status_code == 200, p
+        assert s.get(p, params={"student_id": other}).status_code == 403, p
+    # tham số lặp: FastAPI dùng giá trị CUỐI → phải kiểm mọi giá trị
+    assert s.get(f"/next?student_id={sid}&student_id={other}").status_code == 403
+    assert s.post("/session/watch", params={"student_id": other, "video_id": "V_x"}).status_code == 403
+    assert s.delete("/session", params={"student_id": other}).status_code == 403
+    assert [x["student_id"] for x in s.get("/students", params={"limit": 20}).json()["students"]] == [sid]
+    for p in ("/admin/summary", "/admin/data", "/admin/students", "/docs", "/openapi.json"):
+        assert s.get(p).status_code == 403, p
+    r = s.get("/admin.html", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert s.get("/").status_code == 200
 
 
 @pytest.fixture(scope="module")
@@ -224,6 +310,173 @@ def test_path_endpoints_and_errors(rec):
                                        "length": int(rec.cfg["max_path_length"]) + 1}).status_code == 422
 
 
+# ---------- sát thực tế (2026-12-06): hai danh sách, cập nhật tức thì, một lý do chính ----------
+def course_order_prefix(rec, graph, u, k):
+    """Độc lập với recommender: Course-order mới, cùng quy tắc evaluate.py, chỉ giữ phần thứ tự khóa (> EPS)."""
+    import torch
+
+    from src.graph.sampling import CandidatePools
+    from src.models.course_order import EPS, CourseOrderRecommender
+    co = CourseOrderRecommender()
+    co.prepare(graph)
+    mask = CandidatePools(graph).pool_mask(torch.tensor([u]), rec.cfg["pool"])[0]
+    sc = co.score_batch(torch.tensor([u]))[0].float().masked_fill(~mask, float("-inf"))
+    return [v for v in torch.sort(sc, descending=True, stable=True).indices[:k].tolist() if sc[v] > EPS]
+
+
+@needs_model
+def test_next_up_is_course_order_prefix_after_last_video(rec):
+    """"Học tiếp" = tiền tố đúng của Course-order (evaluate.py); mọi video nằm SAU video xem gần nhất, gần trước."""
+    w = rec.graph["student", "watched", "video"]
+    for u in torch_users(rec, 15).tolist():
+        sid = rec.student_ids[u]
+        n = rec.next_up(sid, 10)
+        got = [x["video_idx"] for x in n["items"]]
+        assert got == course_order_prefix(rec, rec.graph, u, 10)
+        m = w.edge_index[0] == u
+        last_v = max(zip(w.edge_time[m].tolist(), w.edge_index[1][m].tolist()))[1]  # hòa → index lớn (Course-order)
+        assert n["last_video"]["video_idx"] == last_v
+        assert n["position"] == rec.rank_of[rec.course_of(n["course_id"])][last_v]
+        gaps = [x["gap"] for x in n["items"]]
+        assert all(g > 0 for g in gaps) and gaps == sorted(gaps)
+        assert all(x["rank_in_course"] - n["position"] == x["gap"] for x in n["items"])
+
+
+@needs_model
+def test_recommend_exclude_next_and_context(rec):
+    """"Có thể bạn bỏ lỡ" = thứ tự R-GCN (evaluate) bỏ các video của "Học tiếp"; nhãn vị trí đúng với lịch sử."""
+    from src.eval.analysis import ranks_and_topk
+    from src.serving.recommender import PRIMARY_ORDER, SCOPE
+
+    users = torch_users(rec, 10)
+    _, top = ranks_and_topk(rec.model, rec.graph, users)
+    for u, row in zip(users.tolist(), top.tolist()):
+        sid = rec.student_ids[u]
+        nxt = {x["video_idx"] for x in rec.next_up(sid, 5)["items"]}
+        out = rec.top_k(sid, 5, exclude_next=True)
+        assert [r["video_idx"] for r in out["recommendations"]] == [v for v in row if v not in nxt][:5]
+        assert out["n_excluded"] == len(nxt)
+        for r in out["recommendations"]:
+            c = r["context"]
+            if c["kind"] == "new":
+                assert all(rec.position(u, ci) == 0 for ci in rec.video_courses.get(r["video_idx"], []))
+            else:
+                ci = rec.course_of(c["course_id"])
+                assert c["position"] == rec.position(u, ci) > 0
+                assert (c["rank_in_course"] < c["position"]) == (c["kind"] == "skipped")
+            kinds = [e["kind"] for e in r["explanations"]]
+            assert kinds == sorted(kinds, key=PRIMARY_ORDER.index)  # lý do chính theo thứ tự đã chốt
+            if kinds:
+                assert [e["primary"] for e in r["explanations"]] == [True] + [False] * (len(kinds) - 1)
+            assert all(e["scope"] == SCOPE[e["kind"]] for e in r["explanations"])
+    sid = rec.student_ids[int(users[0])]
+    body = client.get("/recommend", params={"student_id": sid, "exclude_next": True}).json()
+    assert body["exclude_next"] is True
+    assert client.get("/next", params={"student_id": sid}).json()["items"]
+    assert client.get("/next", params={"student_id": sid, "k": int(rec.cfg["max_k"]) + 1}).status_code == 422
+    assert client.get("/next", params={"student_id": "U_khong_ton_tai"}).status_code == 404
+
+
+@needs_model
+def test_student_reasons_are_true_facts_without_jargon(rec):
+    """Lý do bằng lời (2026-12-18): mọi con số tính lại bằng vòng lặp thẳng trên graph lịch sử phải khớp; không có
+    thuật ngữ nghiên cứu; lộ trình không lặp câu vị trí; mức xem của video neo "Học tiếp" = coverage của cạnh."""
+    import re
+
+    from src.graph.schema import WATCHED
+
+    w = rec.graph[WATCHED]
+    hist: dict[int, dict[int, int]] = {}
+    for u, v, t in zip(w.edge_index[0].tolist(), w.edge_index[1].tolist(), w.edge_time.tolist()):
+        hist.setdefault(u, {})[v] = min(t, hist.get(u, {}).get(v, t))
+    jargon = ("P1", "P2", "P3", "P4", "concept", "đường", "node", "R-GCN", "điểm", "cộng tác")
+    for u in torch_users(rec, 10).tolist():
+        sid = rec.student_ids[u]
+        mine = hist.get(u, {})
+        for r in rec.top_k(sid, 5, exclude_next=True)["recommendations"]:
+            v = r["video_idx"]
+            kinds = [x["kind"] for x in r["reasons"]]
+            assert kinds == sorted(kinds, key=["position", "peers", "topic"].index)
+            for x in r["reasons"]:
+                frame = re.sub(r"«[^»]*»", "«»", x["text"])  # chỉ xét câu mẫu, không xét tên bài/khóa/chủ đề
+                assert not any(j in frame for j in jargon), x["text"]
+                if x["kind"] == "position":
+                    c, ci = r["context"], rec.course_of(x["course_id"])
+                    vids = rec.course_seq[ci][0]
+                    assert c["n_watched"] == sum(a in mine for a in vids) and v in vids
+                    assert c["enrolled"] == (ci in rec.enrolled_of(u))
+                    if c["kind"] != "new":  # khóa chưa học: câu không nêu số bài
+                        assert f"{c['rank_in_course']}/{c['n_videos']}" in x["text"]
+                        assert f"đã xem {c['n_watched']}/{c['n_videos']}" in x["text"]
+                elif x["kind"] == "peers":
+                    peers = [s2 for s2, d in hist.items() if s2 != u and v in d
+                             and any(a in mine and a != v and t < d[v] for a, t in d.items())]
+                    assert x["n"] == len(peers) > 0 and x["example_video_idx"] in mine
+                    assert x["text"].startswith(f"{len(peers)} bạn khác")
+                else:  # topic = đường P1 đang hiển thị (đã qua verify_path)
+                    assert x["video_idx"] in mine
+                    p1 = [e for e in r["explanations"] if e["kind"] == "P1_concept"][0]["via"]
+                    assert (x["concept_idx"], x["video_idx"]) == (p1["concept"], p1["video"])
+            if "peers" not in kinds:  # không có câu "bạn học" ⇔ đếm thẳng ra 0
+                assert not [s2 for s2, d in hist.items() if s2 != u and v in d
+                            and any(a in mine and a != v and t < d[v] for a, t in d.items())]
+        n = rec.next_up(sid, 5)
+        if n["items"]:
+            lv = n["last_video"]["video_idx"]
+            m = (w.edge_index[0] == u) & (w.edge_index[1] == lv)
+            assert n["last_video_coverage"] == pytest.approx(float(w.coverage[m].max()))
+    sid = rec.student_ids[int(torch_users(rec, 1)[0])]
+    c = rec.courses(sid)[0]["course_id"]
+    for st in rec.learning_path(sid, c)["steps"]:
+        assert all(x["kind"] != "position" for x in st["reasons"])
+
+
+@needs_model
+def test_session_watch_recomputes_exactly_without_retraining_and_is_isolated(rec):
+    """Đã xem → khung nhìn riêng = graph + cạnh mới, embedding tính lại bằng model ĐÃ train (đối chiếu với graph dựng
+    độc lập); video vừa xem biến mất khỏi gợi ý, thành video gần nhất; sinh viên khác + graph gốc không đổi."""
+    import copy
+
+    import torch
+
+    from src.graph.sampling import CandidatePools
+    u, u2 = (int(x) for x in torch_users(rec, 2))
+    sid, sid2 = rec.student_ids[u], rec.student_ids[u2]
+    before, before2 = rec.top_k(sid, 10), rec.top_k(sid2, 10)
+    n_edges = rec.graph["student", "watched", "video"].edge_index.size(1)
+    v = rec.next_up(sid)["items"][0]["video_idx"]
+    try:
+        r = client.post("/session/watch", params={"student_id": sid, "video_id": rec.video_ids[v]})
+        assert r.status_code == 200 and r.json()["n"] == 1 and r.json()["recompute_ms"] > 0
+        # graph dựng ĐỘC LẬP (clone sâu + nối cạnh), model đã train nạp lại embedding
+        g = rec.graph.clone()
+        for et, (a, b) in ((("student", "watched", "video"), (u, v)), (("video", "rev_watched", "student"), (v, u))):
+            st = g[et]
+            st.edge_index = torch.cat([st.edge_index, torch.tensor([[a], [b]])], 1)
+            st.edge_time = torch.cat([st.edge_time, torch.tensor([rec.cutoff])])
+            st.coverage = torch.cat([st.coverage, torch.tensor([1.0])])
+        m = copy.copy(rec.model)
+        m.prepare(g)
+        mask = CandidatePools(g).pool_mask(torch.tensor([u]), rec.cfg["pool"])
+        sc = m.score_batch(torch.tensor([u])).float().masked_fill(~mask, float("-inf"))
+        want = torch.sort(sc, dim=1, descending=True, stable=True).indices[0, :10].tolist()
+        after = rec.top_k(sid, 10)
+        assert [x["video_idx"] for x in after["recommendations"]] == want and after["session_watches"] == 1
+        assert v not in want
+        n = rec.next_up(sid)
+        assert n["last_video"]["video_idx"] == v and v not in {x["video_idx"] for x in n["items"]}
+        assert [x["video_idx"] for x in n["items"]] == course_order_prefix(rec, g, u, int(rec.cfg["default_k"]))
+        assert rec.top_k(sid2, 10)["recommendations"] == before2["recommendations"]
+        assert rec.graph["student", "watched", "video"].edge_index.size(1) == n_edges
+        # lỗi: xem lại video đã có · video không tồn tại
+        assert client.post("/session/watch", params={"student_id": sid, "video_id": rec.video_ids[v]}).status_code == 422
+        assert client.post("/session/watch", params={"student_id": sid, "video_id": "V_khong_co"}).status_code == 404
+        assert client.get("/session", params={"student_id": sid}).json()["n"] == 1
+    finally:
+        assert client.delete("/session", params={"student_id": sid}).json()["n"] == 0
+    assert rec.top_k(sid, 10)["recommendations"] == before["recommendations"]
+
+
 @needs_model
 def test_profile_endpoint_history_before_cutoff(rec):
     u = int(torch_users(rec, 3)[2])
@@ -270,6 +523,18 @@ def test_translator_keeps_numbering_and_falls_back_to_original():
     assert tr("1.2 未翻译 / 比例的显著性检验") == ("1.2 未翻译 / Kiểm định ý nghĩa cho tỉ lệ", False)  # thiếu → gốc
     assert tr("空") == ("空", False) and tr(None) == (None, True)          # bản dịch trống = chưa dịch
     assert needed_segments("7.4 比例的显著性检验 / Video / 3-1 绪论") == ["比例的显著性检验", "绪论"]
+    # 2026-12-14: số mục viết liền → chèn dấu cách; bản dịch nối tiếp token gốc (80x86, 5G) hoặc sau "-" → không chèn
+    tr = Translator({"互联网": "Internet", "G的核心技术": "G: công nghệ cốt lõi", "历史": "Lịch sử"})
+    assert tr("1-2互联网")[0] == "1-2 Internet" and tr("3.5  4G的核心技术")[0] == "3.5  4G: công nghệ cốt lõi"
+    assert tr("1.1-历史")[0] == "1.1-Lịch sử"
+
+
+@needs_model
+def test_all_video_titles_translated(rec):
+    """2026-12-14: dịch hết tên video (không chỉ sinh viên demo) → lộ trình khóa bất kỳ, phiên "Đã xem" không lộ tiếng Trung."""
+    from src.serving.translate import Translator
+    tr = Translator.load()
+    assert not [n for n in rec.names_zh["video"] if not tr(n)[1]]
 
 
 def test_translation_table_complete_and_unique():
@@ -288,6 +553,7 @@ def test_demo_students_fully_translated_and_ranking_unchanged(rec):
     import torch
 
     from src.eval.analysis import ranks_and_topk
+    from src.serving.api import admin_compare, test_truth
     cjk = re.compile(r"[㐀-鿿]")
     sids = [s["student_id"] for s in client.get("/students", params={"limit": int(rec.cfg["demo_students"])}
                                                 ).json()["students"]]
@@ -298,6 +564,16 @@ def test_demo_students_fully_translated_and_ranking_unchanged(rec):
         shown += [e["text"] for x in body["recommendations"] for e in x["explanations"]]
         shown += [h["title"] for h in prof["history"]] + [c["concept_name"] for c in prof["concepts_seen"]]
         shown += [c["name"] for c in prof["enrolled_courses"]]
+        # 2026-12-06: thẻ "Có thể bạn bỏ lỡ", "Học tiếp", bước lộ trình của khóa mặc định
+        miss = client.get("/recommend", params={"student_id": sid, "exclude_next": True}).json()["recommendations"]
+        nxt = client.get("/next", params={"student_id": sid}).json()
+        steps = rec.learning_path(sid, rec.courses(sid)[0]["course_id"])["steps"]
+        for x in miss + steps:
+            shown += [x["title"]] + [e["text"] for e in x["explanations"]]
+        shown += [x["title"] for x in nxt["items"]] + ([nxt["last_video"]["title"]] if nxt.get("last_video") else [])
+        if rec.index_of(sid) in test_truth()[0]:  # 2026-12-09: Quản trị · So với thực tế
+            c = admin_compare(sid)
+            shown += [x["title"] for x in [i for m in c["methods"] for i in m["items"]] + c["truth"] + c["recent"]]
         assert not [t for t in shown if t and cjk.search(t)], sid
         assert all(x["translated"] and x["title_zh"] == rec.names_zh["video"][x["video_idx"]]
                    for x in body["recommendations"])
@@ -369,6 +645,138 @@ def test_admin_data_and_students_match_split():
     assert all(0 <= r["r10_rgcn"] <= 1 and 0 <= r["r10_co"] <= 1 for r in rows)
 
 
+@needs_model
+def test_admin_compare_same_as_evaluation_and_ignores_session(rec):
+    """So với thực tế: top-10 mỗi phương pháp = thứ hạng khung đánh giá; R@10 = per_user_test.parquet đã lưu;
+    đáp án = cạnh test của split; dùng khung nhìn GỐC (phiên demo không làm đổi)."""
+    import torch
+
+    from src.eval.analysis import ranks_and_topk
+    from src.serving.api import admin_compare, test_truth
+
+    sp = torch.load(ROOT / "data/processed/splits/split.pt", weights_only=False)
+    gt, _ = test_truth()
+    t = sp["targets"]["test"]
+    warm = sp["warm"]["test"].tolist()
+    assert set(gt) == set(warm)
+    for u in warm[::25]:
+        sid = rec.student_ids[u]
+        c = admin_compare(sid)
+        want_gt = sorted(set(t[1][t[0] == u].tolist()))
+        assert [x["video_idx"] for x in c["truth"]] == want_gt
+        for m in c["methods"]:
+            hits = [x["video_idx"] for x in m["items"] if x["hit"]]
+            assert set(hits) <= set(want_gt) and abs(m["recall"] - len(hits) / len(want_gt)) < 1e-12
+            assert abs(m["recall"] - m["recall_saved"]) < 1e-9, (sid, m["name"])
+            for x in c["truth"]:  # hạng của đáp án nhất quán với top-10
+                r = x["ranks"][m["name"]]
+                assert (r is not None and r <= c["k"]) == (x["video_idx"] in hits)
+        rg = next(m for m in c["methods"] if m["name"] == "R-GCN")
+        _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([u]))
+        assert [x["video_idx"] for x in rg["items"]] == top[0].tolist()
+    # phiên demo của sinh viên này không ảnh hưởng
+    sid = rec.student_ids[warm[0]]
+    before = admin_compare(sid)
+    v = next(x for x in rec.next_up(sid)["items"])
+    try:
+        rec.add_watch(sid, v["video_id"])
+        assert admin_compare(sid) == before
+    finally:
+        rec.reset_session(sid)
+    cold = rec.student_ids[int((rec.n_history == 0).nonzero()[0])]
+    assert client.get("/admin/compare", params={"student_id": cold}).status_code == 404
+    assert client.get("/admin/compare", params={"student_id": "khong-co"}).status_code == 404
+
+
+@needs_model
+def test_admin_extensions_same_as_reports():
+    """Mở rộng đã thử: RQ4 = report.seed_criterion · cổng 0 = analysis.gate0_compute (khớp methodology.md)."""
+    from src.eval import report as R
+    from src.serving.api import admin_extensions
+
+    X = admin_extensions()
+    seeds = X["seeds"]
+    crit = R.seed_criterion(R.WS, R.RUNS["R-GCN"], seeds)
+    assert X["rq4"]["verdict"] == crit["kết luận (≥4/5 seed, val + test)"] == "không thấy khác biệt ổn định"
+    for ph in ("val", "test"):
+        rows = X["rq4"][ph]
+        assert [r["seed"] for r in rows] == seeds
+        assert f"{sum(r['diff'] for r in rows) / len(rows):+.4f}" == crit[f"{ph}: chênh TB"]
+    G = X["gate0"]
+    assert G["c1"] and not G["c2"] and len(G["per_seed"]) == len(seeds)
+    assert (f"{G['r100_co']:.4f}", f"{G['r10_co']:.4f}", f"{G['rerank_mean']:.4f}", f"{G['oracle']:.4f}") == \
+        ("0.6436", "0.2156", "0.1760", "0.6326")  # docs/methodology.md "Kết quả cổng 0"
+    assert all(s["ci_high"] < 0 for s in G["per_seed"])
+    # Đồ thị xáo trộn = report.py --shuffle (methodology.md "Kết quả đồ thị xáo trộn")
+    S = X["shuffle"]
+    crit = R.seed_criterion(R.RUNS["R-GCN"], R.SHUF, seeds)
+    assert S["verdict"] == crit["kết luận (≥4/5 seed, val + test)"] == "không thấy khác biệt ổn định"
+    for ph in ("val", "test"):
+        assert [r["seed"] for r in S[ph]] == seeds
+        assert f"{sum(r['diff'] for r in S[ph]) / len(seeds):+.4f}" == crit[f"{ph}: chênh TB"]
+    assert [sum(r["ci_low"] > 0 for r in S[ph]) for ph in ("val", "test")] == [5, 3]
+    assert f"{sum(r['b'] for r in S['test']) / len(seeds):.4f}" == "0.0497"
+    assert f"{sum(r['b'] for r in S['sv']['test']) / len(seeds):.4f}" == "0.0388"
+    # Trộn điểm = analysis.py --fusion (methodology.md "Kết quả trộn điểm")
+    Fu = X["fusion"]
+    assert Fu["best"] == "0.03" and Fu["verdict"] == "không thấy khác biệt ổn định"
+    assert (f"{Fu['co']['test']:.4f}", f"{Fu['test_best'][0]:.4f}") == ("0.1992", "0.2012")
+    assert [list(Fu["counts"][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]]
+    d = next(g for g in Fu["groups"] if g["A_vi_tri"].startswith("d."))
+    assert (f"{d['R-GCN']:.3f}", f"{d['trộn λ*=0.03']:.3f}") == ("0.105", "0.008")
+
+
+@needs_model
+def test_admin_followups_same_as_artifacts():
+    """Thử thêm sau RQ3: xếp lại có học = analysis.py --ltr · bài đã bỏ qua = analysis.py --skipped (khớp artifacts)."""
+    from src.serving.api import admin_followups
+
+    W = admin_followups()
+    n = len(W["seeds"])
+    L = W["ltr"]  # artifacts/analysis_ltr.md "So sánh" + TC1/TC2 + hệ số
+    assert (f"{L['co']['val']:.4f}", f"{L['co']['test']:.4f}") == ("0.2156", "0.1992")
+    assert [f"{L[k][0]:.4f}" for k in ("val_ltr", "test_ltr", "val_no4", "test_no4", "test_rgcn")] == \
+        ["0.2102", "0.1984", "0.2151", "0.1997", "0.0698"]
+    assert f"{L['coef']['rgcn_z'][0]:.4f}" == "0.2649"
+    for tc in ("tc1", "tc2"):
+        assert [list(L[tc][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]]
+        assert L[f"verdict_{tc}"] == "KHÔNG ĐẠT — không thấy khác biệt ổn định"
+    assert [s["seed"] for s in L["per_seed"]] == W["seeds"]
+    assert [g["A_vi_tri"][:2] for g in L["groups"]] == ["a.", "b.", "c.", "d.", "e.", "TẤ"]  # 5 nhóm + TẤT CẢ
+    S = W["skipped"]  # artifacts/analysis_skipped.md
+    assert [S["cover"][ph]["has_label"] for ph in ("val", "test")] == [91, 91]
+    assert [f"{S['methods'][ph][m]:.4f}" for ph in ("val", "test")
+            for m in ("Gần neo nhất (lùi)", "Popularity", "Ngẫu nhiên (kỳ vọng)")] == \
+        ["0.2747", "0.1538", "0.2719", "0.1868", "0.1209", "0.1713"]
+    assert [f"{S['rgcn'][ph][0]:.4f}" for ph in ("val", "test")] == ["0.2462", "0.1802"]
+    assert [list(S["main"][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]] and len(S["per_seed"]) == n
+    assert S["verdict"] == "không thấy khác biệt ổn định → khuyến nghị dùng luật gần neo nhất"
+
+
+@needs_model
+def test_admin_students_history_popularity_groups_match_w09(rec):
+    """Tra cứu · nhóm theo độ phổ biến lịch sử: R@10 R-GCN theo tứ phân vị = analysis.popularity_table (W09 mục F)."""
+    import numpy as np
+    import pandas as pd
+    import torch
+
+    from src.eval.analysis import popularity_table
+    from src.eval.report import RUNS
+    from src.serving.api import admin_students
+
+    d = admin_students()
+    rows = pd.DataFrame(d["rows"])
+    sp = torch.load(ROOT / "data/processed/splits/split.pt", weights_only=False)
+    users = sp["warm"]["test"].long().sort().values
+    ref = popularity_table(sp, users, d["seeds"], {"R-GCN": RUNS["R-GCN"]})
+    x = rows["hist_pop"]
+    e = np.quantile(x, [0.25, 0.5, 0.75])  # nội suy tuyến tính như pandas.qcut và admin.html quartileGroups
+    g = np.select([x <= e[0], x <= e[1], x <= e[2]], [0, 1, 2], 3)
+    got = rows.assign(g=g).groupby("g")
+    assert got.size().tolist() == ref["số user"].tolist()
+    assert np.allclose(got["r10_rgcn"].mean().to_numpy(), ref["R-GCN"].to_numpy(), atol=1e-12)
+
+
 # ---------- E2E (W07, 2026-11-26): split.pt → model → API (uvicorn thật) → UI (Chromium headless) ----------
 # KHÔNG chạy lại ETL/train (nhiều phút; đã có test leakage/split/rgcn riêng). Skip nếu thiếu Chromium/model.
 import shutil  # noqa: E402
@@ -377,9 +785,21 @@ CHROMIUM = next((shutil.which(b) for b in ("chromium", "chromium-browser", "goog
 needs_browser = pytest.mark.skipif(CHROMIUM is None, reason="không có Chromium/Chrome")
 
 
+LIVE: dict = {}  # cookie phiên QUẢN TRỊ của live_server (gọi API thẳng) + trình duyệt dùng chung
+
+
+def live_call(url: str, method: str = "GET", timeout: float = 60):
+    """Gọi API của live_server với phiên quản trị (từ 2026-12-12 mọi API cần đăng nhập)."""
+    import json as _json
+    import urllib.request
+    req = urllib.request.Request(url, method=method, headers={"Cookie": LIVE["cookie"]})
+    return _json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+
+
 @pytest.fixture(scope="module")
 def live_server():
-    """uvicorn THẬT trên cổng trống; làm nóng (nạp model) trước khi trình duyệt vào."""
+    """uvicorn THẬT trên cổng trống; đăng nhập quản trị; làm nóng (nạp model) trước khi trình duyệt vào."""
+    import json as _json
     import socket
     import subprocess
     import sys
@@ -399,19 +819,142 @@ def live_server():
                 break
             except OSError:
                 time.sleep(0.5)
-        urllib.request.urlopen(base + "/students?limit=1", timeout=60)  # nạp model một lần
+        req = urllib.request.Request(base + "/login", method="POST", headers={"Content-Type": "application/json"},
+                                     data=_json.dumps({"username": "admin", "password": DEMO_PW}).encode())
+        LIVE["cookie"] = urllib.request.urlopen(req, timeout=10).headers["Set-Cookie"].split(";", 1)[0]
+        live_call(base + "/students?limit=1")  # nạp model một lần
         yield base
     finally:
+        if "browser" in LIVE:
+            LIVE.pop("browser").close()
         proc.terminate()
         proc.wait(timeout=10)
 
 
+class Chrome:
+    """Chromium headless điều khiển qua DevTools Protocol (websockets — đã có sẵn cùng uvicorn, không cài thêm).
+    Thay `--dump-dom` (2026-12-12): cần GIỮ cookie đăng nhập giữa các trang. `goto` chờ trang tải xong rồi chờ MẠNG
+    RẢNH (không còn request nào trong `idle` giây) → DOM lấy ra là sau khi JavaScript gọi API + vẽ xong."""
+
+    def __init__(self):
+        import re
+        import subprocess
+
+        from websockets.sync.client import connect
+        self.proc = subprocess.Popen([CHROMIUM, "--headless=new", "--no-sandbox", "--disable-gpu",
+                                      "--remote-debugging-port=0", "about:blank"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        for line in self.proc.stderr:
+            m = re.search(r"DevTools listening on (ws://\S+)", line)
+            if m:
+                break
+        else:
+            raise RuntimeError("Chromium không mở cổng DevTools")
+        self.ws = connect(m.group(1), max_size=None, open_timeout=30).__enter__()  # đóng trong close()
+        self.n, self.events, self.pending, self.replies = 0, [], set(), {}
+        tid = self.cmd("Target.createTarget", url="about:blank")["targetId"]
+        self.sid = self.cmd("Target.attachToTarget", targetId=tid, flatten=True)["sessionId"]
+        self.cmd("Page.enable", page=True)
+        self.cmd("Network.enable", page=True)
+
+    def _pump(self, timeout: float):
+        """Nhận MỘT tin nhắn (TimeoutError nếu không có): trả lời lệnh → replies; sự kiện → events + request đang chờ."""
+        import json as _json
+        r = _json.loads(self.ws.recv(timeout=timeout))
+        if "id" in r:
+            self.replies[r["id"]] = r
+            return
+        m, p = r.get("method"), r.get("params", {})
+        self.events.append(m)
+        if m == "Network.requestWillBeSent":
+            self.pending.add(p["requestId"])
+        elif m in ("Network.loadingFinished", "Network.loadingFailed"):
+            self.pending.discard(p["requestId"])
+
+    def cmd(self, method: str, page: bool = False, timeout: float = 120, **params):
+        import json as _json
+        self.n += 1
+        n = self.n
+        msg = {"id": n, "method": method, "params": params} | ({"sessionId": self.sid} if page else {})
+        self.ws.send(_json.dumps(msg))
+        while n not in self.replies:
+            self._pump(timeout)
+        r = self.replies.pop(n)
+        if "error" in r:
+            raise RuntimeError(f"{method}: {r['error']}")
+        return r["result"]
+
+    def wait_event(self, name: str, timeout: float = 120):
+        while name not in self.events:
+            self._pump(timeout)
+
+    def settle(self, idle: float = 0.8, timeout: float = 120):
+        """Chờ tới khi không còn request mạng nào trong `idle` giây liên tiếp."""
+        import time
+        end, quiet = time.monotonic() + timeout, None
+        while time.monotonic() < end:
+            try:
+                self._pump(0.1)
+            except TimeoutError:
+                pass
+            if self.pending:
+                quiet = None
+            elif quiet is None:
+                quiet = time.monotonic()
+            elif time.monotonic() - quiet >= idle:
+                return
+        raise TimeoutError(f"mạng chưa rảnh sau {timeout} s: {len(self.pending)} request")
+
+    def goto(self, url: str):
+        self.events.clear()
+        self.pending.clear()
+        self.cmd("Page.navigate", page=True, url=url)
+        self.wait_event("Page.loadEventFired")
+        self.settle()
+
+    def js(self, expr: str):
+        return self.cmd("Runtime.evaluate", page=True, expression=expr, awaitPromise=True,
+                        returnByValue=True)["result"].get("value")
+
+    def dom(self) -> str:
+        return self.js("document.documentElement.outerHTML")
+
+    def login_form(self, base: str, username: str, password: str, start: str = "/"):
+        """Đăng nhập qua FORM THẬT: vào `start` → bị chuyển tới /login.html → điền + bấm → chờ rời trang đăng nhập."""
+        import json as _json
+        import time
+        self.goto(base + start)
+        assert self.js("location.pathname") == "/login.html"
+        self.js(f"document.getElementById('username').value = {_json.dumps(username)};"
+                f"document.getElementById('password').value = {_json.dumps(password)};"
+                "document.getElementById('form').requestSubmit()")
+        self.events.clear()
+        for _ in range(100):
+            self.settle(idle=0.3)
+            if self.js("location.pathname") != "/login.html":
+                self.wait_event("Page.loadEventFired")
+                self.settle()
+                return self.js("location.pathname")
+            if self.js("!document.getElementById('error').classList.contains('d-none')"):
+                return "/login.html"
+            time.sleep(0.1)
+        raise TimeoutError("form đăng nhập không phản hồi")
+
+    def close(self):
+        self.ws.close()
+        self.proc.terminate()
+        self.proc.wait(timeout=10)
+
+
 def render_dom(url: str) -> str:
-    """DOM SAU khi JavaScript chạy xong (fetch API + vẽ)."""
-    import subprocess
-    out = subprocess.run([CHROMIUM, "--headless=new", "--no-sandbox", "--disable-gpu", "--virtual-time-budget=20000",
-                          "--dump-dom", url], capture_output=True, text=True, timeout=90)
-    return out.stdout
+    """DOM SAU khi JavaScript chạy xong (fetch API + vẽ), trong trình duyệt ĐÃ đăng nhập quản trị (qua form)."""
+    if "browser" not in LIVE:
+        base = url.split("/", 3)[:3]
+        LIVE["browser"] = b = Chrome()
+        assert b.login_form("/".join(base), "admin", DEMO_PW) == "/"
+    b = LIVE["browser"]
+    b.goto(url)
+    return b.dom()
 
 
 def cards(dom: str) -> list[tuple[str, str]]:
@@ -431,10 +974,14 @@ def test_e2e_ui_shows_same_top5_as_evaluation(rec, live_server):
     dom = render_dom(f"{live_server}/?student={sid}")
     assert f'data-loaded="{sid}"' in dom, "trang chưa vẽ xong / lỗi JS"
     assert 'id="error" class="alert alert-danger d-none"' in dom  # không có lỗi hiển thị
+    # thẻ "Học tiếp" = Course-order · thẻ "Có thể bạn bỏ lỡ" = thứ tự evaluate của R-GCN bỏ video "Học tiếp"
+    nxt = [x["video_id"] for x in rec.next_up(sid)["items"]]
+    assert re.findall(r'data-next-id="([^"]+)"', dom) == nxt and nxt
     _, top = ranks_and_topk(rec.model, rec.graph, torch.tensor([rec.index_of(sid)]))
-    want = [rec.video_ids[v] for v in top[0, :5].tolist()]
+    want = [v for v in (rec.video_ids[v] for v in top[0].tolist()) if v not in nxt][:5]
     got = cards(dom)
     assert [v for v, _ in got] == want and all(e == "true" for _, e in got)
+    assert "Xem thêm" in dom and "ctx-skipped" in dom
     rec_part = dom.split('id="recs"', 1)[1].split("</section>", 1)[0]
     assert not re.search(r"[㐀-鿿]", rec_part), "tắt tên gốc mà vẫn còn chữ Hán trong gợi ý"
     assert re.search(r"[㐀-鿿]", render_dom(f"{live_server}/?student={sid}&zh=1").split('id="recs"', 1)[1])
@@ -443,8 +990,9 @@ def test_e2e_ui_shows_same_top5_as_evaluation(rec, live_server):
 @needs_model
 @needs_browser
 def test_e2e_ui_unexplained_and_cold_student(rec, live_server):
-    dom = render_dom(f"{live_server}/?student=U_100203")  # ca kém đã biết: 0/5 có đường
-    assert [e for _, e in cards(dom)] == ["false"] * 5 and "Không có đường ≤ 3 bước" in dom
+    dom = render_dom(f"{live_server}/?student=U_100203")  # ca kém đã biết: gợi ý không có đường
+    want = [("true" if r["explained"] else "false") for r in rec.top_k("U_100203", exclude_next=True)["recommendations"]]
+    assert [e for _, e in cards(dom)] == want and "false" in want and "Không có đường ≤ 3 bước" in dom
     cold = rec.student_ids[int((rec.n_history == 0).nonzero()[0])]
     dom = render_dom(f"{live_server}/?student={cold}")
     assert f'data-loaded="{cold}"' in dom and "chưa có lịch sử" in dom
@@ -463,3 +1011,86 @@ def test_e2e_ui_learning_path_same_as_api(rec, live_server):
     part = dom.split('id="pathSteps"', 1)[1].split("</section>", 1)[0]
     want = [s["video_id"] for s in rec.learning_path(sid, cid)["steps"]]
     assert re.findall(r'data-video-id="([^"]+)"', part) == want and want
+
+
+@needs_model
+@needs_browser
+def test_e2e_ui_session_watch_updates_cards(rec, live_server):
+    """Phiên demo trên server THẬT: POST một lượt xem → trang hiện lượt xem đó, "Học tiếp" + "bỏ lỡ" = đúng API sau
+    khi tính lại; DELETE → về như cũ."""
+    import re
+
+    sid = "U_11810580"
+
+    def call(method, path):
+        return live_call(f"{live_server}{path}", method)
+
+    v = call("GET", f"/next?student_id={sid}")["items"][0]
+    try:
+        assert call("POST", f"/session/watch?student_id={sid}&video_id={v['video_id']}")["n"] == 1
+        dom = render_dom(f"{live_server}/?student={sid}")
+        assert f'data-loaded="{sid}"' in dom and 'data-session="1"' in dom
+        part = dom.split('id="sessionList"', 1)[1].split("</ol>", 1)[0]
+        assert v["title"] in part
+        nxt = [x["video_id"] for x in call("GET", f"/next?student_id={sid}")["items"]]
+        assert re.findall(r'data-next-id="([^"]+)"', dom) == nxt and v["video_id"] not in nxt
+        miss = [x["video_id"] for x in call("GET", f"/recommend?student_id={sid}&exclude_next=true")["recommendations"]]
+        assert [x for x, _ in cards(dom)] == miss
+    finally:
+        assert call("DELETE", f"/session?student_id={sid}")["n"] == 0
+    assert 'data-session="0"' in render_dom(f"{live_server}/?student={sid}")
+
+
+@needs_model
+@needs_browser
+def test_e2e_admin_compare_and_extensions(rec, live_server):
+    """Trang Quản trị: ?compare=<sid> vẽ 3 cột top-10, số dòng ✓ = số trúng của API; mục "Mở rộng đã thử" vẽ xong."""
+
+    from src.serving.api import test_truth
+
+    sid = next(s for s in ("U_11810580", *rec.student_ids) if rec.index_of(s) in test_truth()[0])
+    live_call(f"{live_server}/admin/extensions", timeout=300)  # làm nóng (nạp 5 model)
+    live_call(f"{live_server}/admin/followups", timeout=600)   # làm nóng (xếp lại có học ~3 phút)
+    c = live_call(f"{live_server}/admin/compare?student_id={sid}")
+    dom = render_dom(f"{live_server}/admin.html?compare={sid}")
+    assert 'data-loaded="admin"' in dom and 'data-ext="loaded"' in dom and 'data-fw="loaded"' in dom
+    assert 'id="ltrVerdict">không đạt' in dom and 'id="skVerdict">không đạt' in dom
+    rq3 = dom.split('id="rq3Note"', 1)[1].split("</div>", 1)[0]
+    assert "đang tính" not in rq3 and "→ đạt 0/3." in rq3
+    part = dom.split('id="cmpBody"', 1)[1].split('id="stuCount"', 1)[0]
+    assert part.count('<li class="hit"') == sum(x["hit"] for m in c["methods"] for x in m["items"])
+    assert part.count("<li") == sum(len(m["items"]) for m in c["methods"]) and "✓ khớp" in part
+    assert 'id="g0Verdict">không đạt' in dom and 'id="rq4Verdict">không đạt' in dom
+    assert 'id="shVerdict">không đạt' in dom and 'id="fuVerdict">không đạt' in dom and "CI &gt; 0 ở 5/5 seed (val), 3/5" in dom
+
+
+@needs_model
+@needs_browser
+def test_e2e_login_form_roles_and_logout(live_server):
+    """Đăng nhập qua form thật (trình duyệt RIÊNG, không dùng phiên quản trị): sai mật khẩu → báo lỗi; sinh viên → chỉ
+    thấy chính mình, không có mục Quản trị, gọi API người khác bị 403 dù tự gõ fetch; đăng xuất → về trang đăng nhập."""
+    sid = "U_11810580"
+    b = Chrome()
+    try:
+        assert b.login_form(live_server, SID_LOGIN, "sai-mat-khau") == "/login.html"
+        assert "sai tên đăng nhập hoặc mật khẩu" in b.js("document.getElementById('error').textContent")
+        assert b.login_form(live_server, SID_LOGIN, DEMO_PW, start="/admin.html") == "/"  # sinh viên xin trang quản trị → về "/"
+        b.goto(f"{live_server}/?student=U_100203")  # tự sửa URL sang người khác → vẫn là chính mình
+        dom = b.dom()
+        assert f'data-loaded="{sid}"' in dom and 'data-role="student"' in dom
+        assert b.js("[...document.getElementById('student').options].map(o => o.value)") == [sid]
+        assert b.js("document.getElementById('student').disabled") is True
+        assert b.js("[...document.querySelectorAll('.admin-only')].every(e => e.offsetParent === null)") is True
+        # sinh viên thấy câu lý do bằng lời; đồ thị + chi tiết đường P1–P4 chỉ dành cho quản trị
+        assert b.js("document.getElementById('graphCard').offsetParent === null") is True
+        assert b.js("[...document.querySelectorAll('#recs .reasons li')].some(e => e.offsetParent !== null)") is True
+        assert b.js("[...document.querySelectorAll('#recs .research')].every(e => e.offsetParent === null)") is True
+        assert b.js("fetch('/next?student_id=U_100203').then(r => r.status)") == 403
+        assert b.js("fetch('/admin/summary').then(r => r.status)") == 403
+        b.events.clear()
+        b.js("document.getElementById('logoutBtn').click()")
+        b.wait_event("Page.loadEventFired", timeout=30)
+        assert b.js("location.pathname") == "/login.html"
+        assert b.js("fetch('/me').then(r => r.status)") == 401
+    finally:
+        b.close()

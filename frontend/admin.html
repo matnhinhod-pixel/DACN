@@ -40,23 +40,23 @@
     }
     * { box-sizing: border-box; }
     body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
-           font-size: 15px; margin: 0; }
+           font-size: 20px; margin: 0; }
     a { color: var(--link); text-decoration: none; }
     h1, h2, h3, h4, h5, h6 { color: var(--heading); font-weight: 700; }
 
     /* sidebar (như index.html) */
-    .sidebar { position: fixed; inset: 0 auto 0 0; width: 300px; background: var(--card); overflow-y: auto;
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: 340px; background: var(--card); overflow-y: auto; overflow-x: hidden;
                display: flex; flex-direction: column; padding: 28px 24px 20px; z-index: 20;
                transition: transform .5s cubic-bezier(.22,1,.36,1); }
     .side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; color: var(--heading); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 27px; color: var(--heading); }
     .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
-                  display: grid; place-items: center; font-size: 16px; }
+                  display: grid; place-items: center; font-size: 21px; }
     .theme-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 0; }
     .theme-switch svg { width: 16px; height: 16px; }
     .theme-switch .form-check-input { margin: 0; cursor: pointer; }
     .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
-    .nav-label { font-size: 15px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
+    .nav-label { font-size: 20px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
     .nav-item { display: flex; align-items: center; gap: 12px; padding: .7rem 1rem; border-radius: .5rem;
                 color: var(--heading); font-weight: 600; margin-bottom: 4px; transition: background .3s; }
     .nav-item:hover { background: var(--soft); color: var(--heading); }
@@ -64,42 +64,47 @@
     .nav-item.disabled { color: var(--muted); font-weight: 500; cursor: default; }
     .nav-item.disabled:hover { background: transparent; }
     .nav-item svg { width: 19px; height: 19px; flex: none; opacity: .85; }
-    .soon { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .soon { margin-left: auto; font-size: 16px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .user-box { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; color: var(--heading); }
+    .user-box + .side-box { margin-top: 0; }
+    .logout-btn { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
+                  font-size: 17.5px; font-weight: 600; padding: 2px 10px; }
     .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
-    .side-box h6 { font-size: 14px; margin: 0 0 4px; }
-    .side-box p { font-size: 12.5px; color: var(--muted); margin: 0; }
+    .side-box h6 { font-size: 19px; margin: 0 0 4px; }
+    .side-box p { font-size: 17.5px; color: var(--muted); margin: 0; }
 
     /* vùng chính */
-    .main { margin-left: 300px; min-height: 100vh; padding: 28px 32px 40px; }
+    .main { margin-left: 340px; min-height: 100vh; padding: 28px 32px 40px; }
     .page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-    .page-head h1 { font-size: 26px; margin: 0 0 2px; }
+    .page-head h1 { font-size: 31px; margin: 0 0 2px; }
     .page-head p { margin: 0; color: var(--muted); }
     .icon-btn { width: 40px; height: 40px; border: 0; background: var(--card); border-radius: .5rem; box-shadow: var(--shadow);
                 display: none; place-items: center; color: var(--heading); cursor: pointer; flex: none; }
     .icon-btn svg { width: 19px; height: 19px; }
-    h2.section { font-size: 21px; margin: 8px 0 4px; scroll-margin-top: 16px; }
+    h2.section { font-size: 26px; margin: 8px 0 4px; scroll-margin-top: 16px; }
     p.section-sub { color: var(--muted); margin: 0 0 18px; }
     .card-x { background: var(--card); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
-    .card-title-x { color: var(--heading); font-weight: 700; font-size: 17px; margin: 0 0 6px; display: flex;
+    .card-title-x { color: var(--heading); font-weight: 700; font-size: 22px; margin: 0 0 6px; display: flex;
                     align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .card-sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+    .card-sub { color: var(--muted); font-size: 18px; margin: 0 0 16px; }
     .muted { color: var(--muted); }
-    .xs { font-size: 12.5px; }
+    .xs { font-size: 17.5px; }
     .num { color: var(--heading); font-weight: 800; }
     .seg { display: inline-flex; background: var(--soft); border-radius: .5rem; padding: 3px; gap: 2px; }
-    .seg button { border: 0; background: transparent; color: var(--heading); font: inherit; font-size: 13px; font-weight: 700;
+    .seg button { border: 0; background: transparent; color: var(--heading); font: inherit; font-size: 18px; font-weight: 700;
                   padding: 3px 12px; border-radius: .4rem; cursor: pointer; }
     .seg button.active { background: var(--primary); color: var(--primary-fg); }
 
     /* thẻ RQ */
-    .rq-tag { display: inline-block; background: var(--soft); color: var(--heading); font-weight: 800; font-size: 12px;
+    .rq-tag { display: inline-block; background: var(--soft); color: var(--heading); font-weight: 800; font-size: 17px;
               border-radius: .4rem; padding: 2px 8px; }
-    .verdict { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; font-weight: 800; color: #fff;
+    .verdict { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 17.5px; font-weight: 800; color: #fff;
                white-space: nowrap; }
     .verdict.good { background: var(--good); } .verdict.bad { background: var(--bad); } .verdict.neutral { background: var(--neutral); }
-    .rq h5 { font-size: 16px; margin: 10px 0 12px; line-height: 1.35; }
+    .rq h5 { font-size: 21px; margin: 10px 0 12px; line-height: 1.35; }
     .rq .vs { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    .rq .vs .num { font-size: 24px; }
+    .rq .vs .num { font-size: 29px; }
 
     /* sơ đồ kiến trúc (SVG inline, màu theo biến CSS) */
     .arch { width: 100%; height: auto; display: block; }
@@ -113,14 +118,14 @@
     .arch .rel { font-family: inherit; font-size: 10.5px; font-weight: 700; }
 
     /* biểu đồ thanh ngang (div) */
-    .bars { display: grid; grid-template-columns: minmax(130px, 210px) 1fr 64px; gap: 10px 12px; align-items: center; }
-    .bars .lab { color: var(--heading); font-weight: 600; font-size: 13.5px; line-height: 1.25; }
+    .bars { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr) minmax(64px, max-content); gap: 10px 12px; align-items: center; }
+    .bars .lab { color: var(--heading); font-weight: 600; font-size: 18.5px; line-height: 1.25; }
     .bars .track { position: relative; height: 18px; background: var(--soft); border-radius: .35rem; }
     .bars .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: .35rem; background: var(--bar); }
     .bars .err { position: absolute; top: 50%; height: 2px; background: var(--heading); opacity: .7; }
     .bars .err::before, .bars .err::after { content: ""; position: absolute; top: -5px; width: 2px; height: 12px; background: inherit; }
     .bars .err::before { left: 0; } .bars .err::after { right: 0; }
-    .bars .val { color: var(--heading); font-weight: 800; font-size: 13.5px; text-align: right; }
+    .bars .val { color: var(--heading); font-weight: 800; font-size: 18.5px; text-align: right; }
     .bars .zero { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--muted); }
     .bars .mark { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--muted); }
 
@@ -128,29 +133,29 @@
     .pair .track { height: 12px; }
     .pair .fill.trained { background: var(--primary); }
     .pair .fill.untrained { background: var(--bar); }
-    .legend-inline { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--fg); }
+    .legend-inline { display: flex; gap: 16px; flex-wrap: wrap; font-size: 17.5px; color: var(--fg); }
     .legend-inline .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
     /* forest plot qua seed */
-    .bars.forest { grid-template-columns: minmax(70px, 110px) 1fr 104px; }
+    .bars.forest { grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) max-content; }
     .forest .val { white-space: nowrap; }
     .forest .dot { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; }
     .forest .ci { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
 
     /* thẻ số */
     .tile { display: flex; flex-direction: column; gap: 2px; }
-    .tile .num { font-size: 24px; line-height: 1.15; }
-    .tile .lbl { color: var(--muted); font-size: 13px; font-weight: 600; }
+    .tile .num { font-size: 29px; line-height: 1.15; }
+    .tile .lbl { color: var(--muted); font-size: 18px; font-weight: 600; }
 
     /* bảng */
     .table-wrap { overflow-x: auto; }
-    table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 18.5px; }
     table.tbl th { color: var(--muted); font-weight: 700; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border);
                    white-space: nowrap; }
     table.tbl td { color: var(--heading); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     table.tbl tr.ref td { background: var(--soft); font-weight: 800; }
-    table.tbl .sd { color: var(--muted); font-size: 11.5px; font-weight: 500; }
-    table.tbl .ci { display: block; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+    table.tbl .sd { color: var(--muted); font-size: 16.5px; font-weight: 500; }
+    table.tbl .ci { display: block; color: var(--muted); font-size: 16.5px; font-weight: 500; }
 
     /* Dữ liệu: sơ đồ quan hệ, dòng thời gian, kiểm tra */
     .schema .nd { fill: var(--soft); stroke-width: 2.5; }
@@ -160,30 +165,43 @@
     .schema .elab { font-family: inherit; font-size: 12.5px; font-weight: 800; }
     .schema .ecnt { fill: var(--fg); font-family: inherit; font-size: 12px; }
     .timeline { display: flex; height: 34px; border-radius: .5rem; overflow: hidden; }
-    .timeline > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12.5px;
+    .timeline > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 17.5px;
                       font-weight: 800; white-space: nowrap; overflow: hidden; }
-    .tl-dates { position: relative; height: 38px; margin-top: 6px; font-size: 12px; color: var(--heading); }
+    .tl-dates { position: relative; height: 38px; margin-top: 6px; font-size: 17px; color: var(--heading); }
     .tl-dates span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; text-align: center; }
     .tl-dates span:first-child { transform: none; } .tl-dates span:last-child { transform: translateX(-100%); text-align: right; }
     .check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .check:last-child { border-bottom: 0; }
     .check .ok, .check .ko { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-                             font-weight: 900; flex: none; font-size: 13px; }
+                             font-weight: 900; flex: none; font-size: 18px; }
     .check .ok { background: var(--good); } .check .ko { background: var(--bad); }
     .check .cnt { margin-left: auto; font-weight: 800; white-space: nowrap; }
     /* Tra cứu sinh viên */
     .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .controls input, .controls select { height: 38px; border: 1px solid var(--border); border-radius: .5rem; background: var(--card);
-                                        color: var(--heading); padding: 0 10px; font: inherit; font-size: 14px; }
+                                        color: var(--heading); padding: 0 10px; font: inherit; font-size: 19px; }
     .controls input { flex: 1 1 200px; min-width: 0; }
-    .pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 12px; font-size: 13.5px; }
+    .pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 12px; font-size: 18.5px; }
     .pager button { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
                     padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; }
     .pager button:disabled { opacity: .4; cursor: default; }
     .pos { color: var(--good) !important; font-weight: 800; } .neg { color: var(--bad) !important; font-weight: 800; }
-    #grpBars { grid-template-columns: minmax(110px, 160px) 1fr 110px; }
-    .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 11px; font-weight: 800;
+    #grpBars { grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) max-content; }
+    .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 16px; font-weight: 800;
                 margin-left: 6px; }
+
+    /* So với thực tế (2026-12-09) */
+    .cmp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 1399px) { .cmp-grid { grid-template-columns: 1fr; } }
+    .cmp-col h6 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 20px; }
+    .cmp-col ol { margin: 0; padding-left: 22px; }
+    .cmp-col li { padding: 3px 4px; border-radius: .35rem; font-size: 18px; color: var(--heading); line-height: 1.3; }
+    .cmp-col li.hit { background: color-mix(in srgb, var(--good) 18%, transparent); font-weight: 800; }
+    .cmp-col li.hit::after { content: " ✓"; color: var(--good); }
+    .rk { display: inline-block; min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
+    .rk.top { color: var(--good); font-weight: 800; }
+    .stu-btn { border: 1px solid var(--border); background: var(--card); color: var(--link); border-radius: .4rem; padding: 1px 8px;
+               font: inherit; font-size: 17.5px; font-weight: 700; cursor: pointer; }
 
     .alert { border-radius: var(--radius); }
     .loading { display: flex; align-items: center; gap: 12px; }
@@ -226,6 +244,9 @@
   <a class="nav-item" href="#explain">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.5 8l9 8"/></svg>
     Explainability</a>
+  <a class="nav-item" href="#ext">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>
+    Mở rộng đã thử</a>
   <a class="nav-item" href="#data">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
     Dữ liệu</a>
@@ -233,9 +254,9 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
     Tra cứu sinh viên</a>
 
-  <div class="side-box mt-4">
-    <h6>Không gõ tay số nào</h6>
-    <p>Mọi số trên trang được tính lại từ artifacts lúc mở trang, bằng chính code đã sinh báo cáo (report.py, explain.py).</p>
+  <div class="user-box mt-4">
+    <div><div class="xs muted">Đăng nhập</div><b id="meName">—</b> <span class="xs muted">· quản trị</span></div>
+    <button class="logout-btn" type="button" id="logoutBtn">Đăng xuất</button>
   </div>
 </aside>
 
@@ -353,7 +374,7 @@
     <div class="row g-4 mb-4" id="exTiles"></div>
 
     <div class="row g-4 mb-4">
-      <div class="col-xxl-6">
+      <div class="col-12">
         <div class="card-x h-100">
           <div class="card-title-x">Fidelity: đã train so với chưa train
             <span class="seg" id="ctrlSeg"><button type="button" data-ctrl="CHÍNH" class="active">đối chứng chính</button><button type="button" data-ctrl="CHẶT">chặt</button></span></div>
@@ -364,7 +385,7 @@
           <div class="bars pair" id="fidBars"></div>
         </div>
       </div>
-      <div class="col-xxl-6">
+      <div class="col-12">
         <div class="card-x h-100">
           <div class="card-title-x">Độ vững qua 5 seed</div>
           <p class="card-sub">Phần chênh "đã train − chưa train" (điểm %), chấm tròn = giá trị, thanh ngang = khoảng tin cậy 95%.
@@ -377,9 +398,81 @@
       </div>
     </div>
 
-    <div class="card-x mb-4">
-      <div class="card-title-x">Kết luận <span class="verdict neutral" id="exVerdict">—</span></div>
-      <ul class="mb-0" id="exConclusion" style="color:var(--heading)"></ul>
+    <!-- ================= MỞ RỘNG ĐÃ THỬ (2026-12-09) ================= -->
+    <h2 class="section mt-5" id="ext">Mở rộng đã thử — kết quả âm</h2>
+    <p class="section-sub">Mỗi thử nghiệm có tiêu chí đạt/không đạt chốt TRƯỚC khi có số (docs/methodology.md); kết quả ở nhãn góc
+      phải từng thẻ. Thử nghiệm không đạt vẫn báo cáo đầy đủ.</p>
+    <div id="extLoading" class="card-x loading mb-4"><div class="spin"></div>
+      <div>Đang tính lại từ artifacts… <span class="muted xs">(lần đầu khoảng 1 phút — nạp 5 model cho cổng 0 và trộn điểm)</span></div></div>
+    <div id="extError" class="alert alert-danger d-none"></div>
+    <div class="row g-4 mb-4 d-none" id="extContent">
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">RQ4 · Tách "xem kỹ / xem lướt" <span class="verdict bad" id="rq4Verdict">—</span></div>
+          <p class="card-sub" id="rq4Sub"></p>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="rq4Bars"></div>
+          <div class="xs mt-3" id="rq4Note" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">GĐ4 · Hệ hai tầng (Course-order chọn, R-GCN xếp lại) <span class="verdict bad" id="g0Verdict">—</span></div>
+          <p class="card-sub" id="g0Sub"></p>
+          <div class="bars" id="g0Bars"></div>
+          <div class="xs mt-3" id="g0Note" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100" id="shufCard">
+          <div class="card-title-x">Đồ thị xáo trộn · Nội dung đồ thị hay chỉ số cạnh? <span class="verdict bad" id="shVerdict">—</span></div>
+          <p class="card-sub" id="shSub"></p>
+          <div class="bars mb-3" id="shMeans"></div>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="shBars"></div>
+          <div class="xs mt-3" id="shNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Trộn điểm · Course-order + λ × R-GCN <span class="verdict bad" id="fuVerdict">—</span></div>
+          <p class="card-sub" id="fuSub"></p>
+          <div class="bars mb-3" id="fuBars"></div>
+          <div class="table-wrap"><table class="tbl" id="fuGroups"></table></div>
+          <div class="xs mt-3" id="fuNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+    </div>
+    <!-- Thử thêm sau RQ3 (2026-12-11): tải riêng vì xếp lại có học tính lại ~3 phút -->
+    <div id="fwLoading" class="card-x loading mb-4"><div class="spin"></div>
+      <div>Đang tính lại "xếp lại có học" và "bài đã bỏ qua"… <span class="muted xs">(lần đầu khoảng 3–4 phút — chọn C trên val
+        và chấm test như artifact)</span></div></div>
+    <div id="fwError" class="alert alert-danger d-none"></div>
+    <div class="row g-4 mb-4 d-none" id="fwContent">
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Xếp lại có học · Tầng 2 biết vị trí <span class="verdict bad" id="ltrVerdict">—</span></div>
+          <p class="card-sub" id="ltrSub"></p>
+          <div class="bars mb-3" id="ltrBars"></div>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="ltrForest"></div>
+          <div class="xs mt-3" id="ltrNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
+      <div class="col-xxl-6">
+        <div class="card-x h-100">
+          <div class="card-title-x">Bài đã bỏ qua · R-GCN có đoán được bài sinh viên quay lại? <span class="verdict bad" id="skVerdict">—</span></div>
+          <p class="card-sub" id="skSub"></p>
+          <div class="bars mb-3" id="skBars"></div>
+          <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary);border-radius:50%"></span>val</span>
+            <span><span class="sw" style="background:var(--p4);border-radius:50%"></span>test</span></div>
+          <div class="bars forest" id="skForest"></div>
+          <div class="xs mt-3" id="skNote" style="color:var(--heading)"></div>
+        </div>
+      </div>
     </div>
 
     <!-- ================= DỮ LIỆU ================= -->
@@ -459,15 +552,22 @@
     <!-- ================= TRA CỨU SINH VIÊN ================= -->
     <h2 class="section" id="students">Tra cứu sinh viên</h2>
     <p class="section-sub" id="stuSub"></p>
-    <div class="alert alert-warning xs">Phân tích này dùng kết quả trên <b>tập test</b>, làm <b>sau</b> khi đã chốt mô hình — không dùng để chọn
-      mô hình hay tham số. R@10 của R-GCN là trung bình 5 seed; trang Tổng quan phục vụ seed 42 nên top-5 ở đó có thể khác.</div>
-
     <div class="card-x mb-4">
-      <div class="card-title-x">Recall@10 theo độ dài lịch sử</div>
-      <p class="card-sub">Trung bình theo sinh viên trong từng nhóm. R-GCN yếu dần khi lịch sử dài; Course-order ổn định hơn.</p>
+      <div class="card-title-x"><span id="grpTitle">Recall@10 theo độ dài lịch sử</span>
+        <span class="seg" id="grpSeg"><button type="button" data-grp="len" class="active">độ dài lịch sử</button><button type="button" data-grp="pop">độ phổ biến lịch sử</button></span></div>
+      <p class="card-sub" id="grpSub"></p>
       <div class="legend-inline mb-3"><span><span class="sw" style="background:var(--primary)"></span>R-GCN</span>
         <span><span class="sw" style="background:var(--p2)"></span>Course-order</span></div>
       <div class="bars pair" id="grpBars"></div>
+    </div>
+
+    <div class="card-x mb-4" id="compareCard">
+      <div class="card-title-x">So với thực tế: 3 phương pháp gợi ý gì, sinh viên thật sự xem gì?</div>
+      <p class="card-sub">Top-10 của Popularity, Course-order và R-GCN (model phục vụ, seed 42) đặt cạnh nhau. Dòng tô xanh ✓ = video sinh viên
+        <b>thật sự xem sau mốc</b> (đáp án tập test). Recall@10 = số ✓ / số đáp án. Chọn sinh viên bằng nút "So sánh" trong bảng bên dưới.</p>
+      <div class="controls"><input id="cmpInput" placeholder="Nhập mã sinh viên test, ví dụ U_11810580" autocomplete="off" aria-label="Mã sinh viên">
+        <button type="button" class="stu-btn" id="cmpGo" style="height:38px;padding:0 16px">So sánh</button></div>
+      <div id="cmpBody" class="muted xs">Chưa chọn sinh viên.</div>
     </div>
 
     <div class="card-x mb-4">
@@ -493,8 +593,6 @@
       <div class="xs muted mt-2">Bấm "Mở" để xem gợi ý của sinh viên đó ở trang Tổng quan. Tên video chỉ được dịch sẵn cho 20 sinh viên
         demo; sinh viên khác có thể hiện tên tiếng Trung.</div>
     </div>
-
-    <p class="muted xs mb-0" id="footer"></p>
   </div>
 </div>
 
@@ -522,6 +620,10 @@ const dmy = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(iso ?
 
 async function getJSON(url) {
   const r = await fetch(url);
+  if (r.status === 401) {  // phiên hết hạn / server khởi động lại → đăng nhập lại rồi quay về đúng trang này
+    location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+    throw new Error("hết phiên đăng nhập");
+  }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
   return body;
@@ -571,13 +673,23 @@ function renderRQ() {
       el("div", "xs", `Recall@10 trên test. Chênh ghép cặp theo sinh viên: ${sgn(it.test.test_delta)} ${it.test.test_ci}`),
       el("div", "xs muted mt-1", `Seed R-GCN hơn: ${it.test.val_wins} (val) · ${it.test.test_wins} (test) · p sau Holm: ` +
                                  `${it.test.val_p_holm} (val) · ${it.test.test_p_holm} (test)`));
+    if (it.tag === "RQ1") {  // số điền sau khi /admin/extensions tải xong (renderExtensions)
+      const n = el("div", "xs mt-2", "Đối chứng đồ thị xáo trộn: đang tính… (mục Mở rộng đã thử)");
+      n.id = "rq1Shuffle";
+      c.append(n);
+    }
     if (it.tag === "RQ3") {
       c.append(el("div", "xs mt-2", "Lý do: phần lớn video học tiếp nằm phía trước trong cùng khóa; R-GCN biết video nào cùng khóa " +
                                     "nhưng không biết sinh viên đang ở vị trí nào trong khóa."));
+      const n = el("div", "xs mt-2", "Chia theo vị trí + các cách kết hợp đã thử: đang tính… (mục Mở rộng đã thử)");
+      n.id = "rq3Note";  // số điền sau khi /admin/extensions và /admin/followups tải xong (fillRq3)
+      c.append(n);
     }
     col.append(c);
     return col;
   }));
+  fillRq1Shuffle();
+  fillRq3();
 }
 
 function renderL1() {
@@ -676,22 +788,6 @@ function renderExplain() {
   }));
   renderFidelity();
   renderSeeds();
-
-  const all = E.sanity.find((x) => x.control === "CHÍNH" && x.kind === "TẤT CẢ");
-  const strict = E.sanity.find((x) => x.control === "CHẶT" && x.kind === "TẤT CẢ");
-  const n = E.seeds.length;
-  const okMain = E.seeds.filter((s) => s.main_ci_low > 0).length, okStrict = E.seeds.filter((s) => s.strict_ci_low > 0).length;
-  const partial = okMain >= n - 1 && okStrict >= n - 1 && all.untrained > 0.1;
-  $("exVerdict").textContent = partial ? "partial fidelity" : "xem số liệu";
-  $("exVerdict").className = `verdict ${partial ? "neutral" : "bad"}`;
-  $("exConclusion").replaceChildren(
-    el("li", "", `Đường giải thích có thật: 0 đường sai trên ${E.demo_paths_checked} đường demo (kiểm độc lập trên đồ thị).`),
-    el("li", "", `Xóa đường làm điểm giảm mạnh hơn xóa cạnh ngẫu nhiên ở ${pp(all.trained)} số đường — nhưng model CHƯA train ` +
-                 `cũng đạt ${pp(all.untrained)}, vì cấu trúc đồ thị tự tạo ra phần lớn hiệu ứng.`),
-    el("li", "", `Phần thật sự do model học được: ${dpp(all.diff)} điểm % (đối chứng chính) và ${dpp(strict.diff)} điểm % (chặt); ` +
-                 `khoảng tin cậy dương ở ${okMain}/${n} và ${okStrict}/${n} seed.`),
-    el("li", "", "Vì vậy chỉ được nói: giải thích phản ánh MỘT PHẦN cách model chấm điểm — không được nói \"đây chính là lý do của model\"."),
-  );
 }
 
 function renderFidelity() {
@@ -846,9 +942,33 @@ function renderStudents() {
   const win = rows.filter(FILTER.win).length, lose = rows.filter(FILTER.lose).length;
   $("stuSub").textContent = `${nf(rows.length)} sinh viên được chấm trên test (pool toàn bộ video). R-GCN hơn Course-order ở ` +
     `${nf(win)} người, kém ở ${nf(lose)}, bằng nhau ở ${nf(rows.length - win - lose)} (thường cả hai cùng 0).`;
+  renderGroups();
+  renderStudentTable();
+}
+
+// tứ phân vị kiểu pandas.qcut (nội suy tuyến tính, khoảng đóng bên phải, giá trị nhỏ nhất thuộc nhóm đầu)
+function quartileGroups(rows, key) {
+  const xs = rows.map((r) => r[key]).filter((x) => x !== null).sort((a, b) => a - b);
+  const q = (p) => { const h = (xs.length - 1) * p, lo = Math.floor(h); return xs[lo] + (h - lo) * ((xs[Math.min(lo + 1, xs.length - 1)]) - xs[lo]); };
+  const e = [q(0.25), q(0.5), q(0.75)];
+  const names = ["Q1 hiếm nhất", "Q2", "Q3", "Q4 phổ biến nhất"];
+  return names.map((name, i) => [name, (r) => r[key] !== null && (i === 0 || r[key] > e[i - 1]) && (i === 3 || r[key] <= e[i])]);
+}
+
+let grpMode = "len";
+function renderGroups() {
+  const rows = DS.rows;
+  const groups = grpMode === "len" ? GROUPS.map(([, name, f]) => [`${name}`, f]) : quartileGroups(rows, "hist_pop");
+  $("grpTitle").textContent = grpMode === "len" ? "Recall@10 theo độ dài lịch sử" : "Recall@10 theo độ phổ biến lịch sử";
+  $("grpSub").textContent = grpMode === "len"
+    ? "Trung bình theo sinh viên trong từng nhóm. R-GCN yếu dần khi lịch sử dài; Course-order ổn định hơn."
+    : "Độ phổ biến lịch sử = trung bình số người đã xem các video trong lịch sử của sinh viên; chia 4 nhóm bằng nhau. " +
+      "R-GCN cao nhất ở Q1 (xem toàn video ít người xem) — nhờ thông tin khóa/concept, vì tín hiệu cộng tác gần như không có " +
+      "(W09: R-GCN chỉ sinh viên–video gần như bằng 0 ở nhóm này). Course-order vẫn cao hơn ở mọi nhóm. Mô tả, không kiểm định.";
+  for (const b of $("grpSeg").children) b.classList.toggle("active", b.dataset.grp === grpMode);
   const box = $("grpBars"); box.replaceChildren();
   const mean = (xs, k) => (xs.length ? xs.reduce((a, r) => a + r[k], 0) / xs.length : 0);
-  const stats = GROUPS.map(([, name, f]) => { const g = rows.filter(f); return { name, n: g.length, a: mean(g, "r10_rgcn"), b: mean(g, "r10_co") }; });
+  const stats = groups.map(([name, f]) => { const g = rows.filter(f); return { name, n: g.length, a: mean(g, "r10_rgcn"), b: mean(g, "r10_co") }; });
   const max = Math.max(...stats.flatMap((x) => [x.a, x.b])) * 1.1;
   for (const x of stats) {
     const track = el("div", "d-flex flex-column gap-1");
@@ -858,7 +978,6 @@ function renderStudents() {
     }
     box.append(el("div", "lab", `${x.name} (${nf(x.n)} SV)`), track, el("div", "val", `${x.a.toFixed(3)} · ${x.b.toFixed(3)}`));
   }
-  renderStudentTable();
 }
 
 function renderStudentTable() {
@@ -870,7 +989,7 @@ function renderStudentTable() {
   $("stuCount").textContent = `${nf(rows.length)} sinh viên khớp`;
   const thead = el("thead"); const hr = el("tr");
   for (const h of ["Mã sinh viên", "Lịch sử (video)", "Đáp án (video)", "Đáp án chưa ai xem", "Có đăng ký",
-                   "R@10 R-GCN", "R@10 Course-order", "Chênh", ""]) hr.append(el("th", "", h));
+                   "R@10 R-GCN", "R@10 Course-order", "Chênh", "", ""]) hr.append(el("th", "", h));
   thead.append(hr);
   const tbody = el("tbody");
   for (const r of rows.slice(page * PAGE, (page + 1) * PAGE)) {
@@ -880,33 +999,308 @@ function renderStudentTable() {
     const d = r.r10_rgcn - r.r10_co;
     const open = el("a", "", "Mở"); open.href = `index.html?student=${encodeURIComponent(r.student_id)}`;
     const tdOpen = el("td"); tdOpen.append(open);
+    const cmp = el("button", "stu-btn", "So sánh"); cmp.type = "button"; cmp.dataset.cmp = r.student_id;
+    const tdCmp = el("td"); tdCmp.append(cmp);
     tr.append(id, el("td", "", r.n_history), el("td", "", r.n_gt), el("td", "", r.n_gt_new || "—"), el("td", "", r.enrolled ? "có" : "không"),
               el("td", "", r.r10_rgcn.toFixed(3)), el("td", "", r.r10_co.toFixed(3)),
-              el("td", d > 0 ? "pos" : d < 0 ? "neg" : "", `${d > 0 ? "+" : ""}${d.toFixed(3)}`), tdOpen);
+              el("td", d > 0 ? "pos" : d < 0 ? "neg" : "", `${d > 0 ? "+" : ""}${d.toFixed(3)}`), tdCmp, tdOpen);
     tbody.append(tr);
   }
-  if (!rows.length) { const tr = el("tr"); const td = el("td", "muted", "Không có sinh viên nào khớp."); td.colSpan = 9; tr.append(td); tbody.append(tr); }
+  if (!rows.length) { const tr = el("tr"); const td = el("td", "muted", "Không có sinh viên nào khớp."); td.colSpan = 10; tr.append(td); tbody.append(tr); }
   $("stuTable").replaceChildren(thead, tbody);
   $("pageInfo").textContent = `trang ${page + 1}/${pages}`;
   $("prevPage").disabled = page === 0; $("nextPage").disabled = page >= pages - 1;
+}
+
+// ---------- So với thực tế ----------
+async function loadCompare(sid) {
+  sid = (sid ?? "").trim();
+  if (!sid) return;
+  $("cmpInput").value = sid;
+  $("cmpBody").replaceChildren(el("div", "muted xs", "Đang xếp hạng…"));
+  try {
+    renderCompare(await getJSON(`/admin/compare?student_id=${encodeURIComponent(sid)}`));
+  } catch (err) {
+    $("cmpBody").replaceChildren(el("div", "alert alert-warning xs mb-0", `Không so sánh được: ${err.message}`));
+  }
+  $("compareCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderCompare(c) {
+  const head = el("div", "xs mb-3");
+  head.style.color = "var(--heading)";
+  head.append(el("b", "", c.student_id), ` · lịch sử ${c.n_history} video · ${c.truth.length} video xem sau mốc (đáp án). Xem gần nhất: `);
+  head.append(el("span", "muted", c.recent.map((v) => v.title).join(" · ") || "—"));
+  const grid = el("div", "cmp-grid");
+  for (const m of c.methods) {
+    const col = el("div", "cmp-col card-x");
+    col.style.boxShadow = "none"; col.style.border = "1px solid var(--border)"; col.style.padding = "14px";
+    const h = el("h6", "", m.name);
+    const ok = m.recall_saved !== null && Math.abs(m.recall - m.recall_saved) < 1e-9;
+    const r = el("span", "xs", `R@10 = ${m.recall.toFixed(3)}`);
+    r.title = ok ? "khớp kết quả đánh giá đã lưu (per_user_test.parquet)" : `đã lưu: ${m.recall_saved}`;
+    r.append(el("span", ok ? "pos" : "neg", ok ? " ✓ khớp" : " ≠ đã lưu"));
+    h.append(r);
+    const ol = el("ol");
+    for (const it of m.items) { const li = el("li", it.hit ? "hit" : "", it.title); li.title = it.title_zh; ol.append(li); }
+    col.append(h, ol);
+    grid.append(col);
+  }
+  const tbl = el("table", "tbl mt-3");
+  const th = el("thead"); const hr = el("tr");
+  hr.append(el("th", "", "Đáp án (video xem sau mốc)"), ...c.methods.map((m) => el("th", "", `Hạng · ${m.name}`)));
+  th.append(hr);
+  const tb = el("tbody");
+  for (const v of c.truth) {
+    const tr = el("tr");
+    const name = el("td", "", v.title); name.title = v.title_zh; name.style.whiteSpace = "normal";
+    tr.append(name, ...c.methods.map((m) => { const k = v.ranks[m.name];
+      return el("td", `rk${k !== null && k <= c.k ? " top" : ""}`, k === null ? "—" : `#${nf(k)}`); }));
+    tb.append(tr);
+  }
+  tbl.append(th, tb);
+  const note = el("div", "xs muted mt-2", `Hạng trên ${nf(c.n_videos)} video (đã bỏ video sinh viên đã xem). Xanh = lọt top-${c.k}. ` +
+    `R-GCN ở đây là model phục vụ ${c.model_run}; cột R@10 trong bảng bên dưới là trung bình 5 seed nên có thể khác.`);
+  const wrap = el("div", "table-wrap"); wrap.append(tbl);
+  $("cmpBody").replaceChildren(head, grid, wrap, note);
+}
+
+// ---------- Mở rộng đã thử ----------
+function forestRows(box, rows, lo, hi) {
+  const pos = (x) => `${((x - lo) / (hi - lo)) * 100}%`;
+  box.replaceChildren();
+  for (const r of rows) {
+    const track = el("div", "track"); track.style.background = "transparent";
+    const z = el("div", "zero"); z.style.left = pos(0); track.append(z);
+    for (const s of r.series) {
+      const ci = el("div", "ci"); ci.style.left = pos(s.lo); ci.style.width = `calc(${pos(s.hi)} - ${pos(s.lo)})`;
+      ci.style.background = s.color; ci.style.transform = `translateY(${s.dy}px)`;
+      const d = el("div", "dot"); d.style.left = pos(s.v); d.style.background = s.color; d.style.transform = `translateY(${s.dy}px)`;
+      track.append(ci, d);
+    }
+    box.append(el("div", "lab", r.label), track, el("div", "val", r.text));
+  }
+}
+
+function renderExtensions(X) {
+  const R4 = X.rq4, n = X.seeds.length;
+  const all = [...R4.val, ...R4.test];
+  const lo = Math.min(0, ...all.map((s) => s.ci_low)) * 1.05, hi = Math.max(0, ...all.map((s) => s.ci_high)) * 1.05 || 0.01;
+  forestRows($("rq4Bars"), X.seeds.map((sd, i) => ({
+    label: `seed ${sd}`, text: `${sgn(R4.val[i].diff)} · ${sgn(R4.test[i].diff)}`,
+    series: [{ v: R4.val[i].diff, lo: R4.val[i].ci_low, hi: R4.val[i].ci_high, color: "var(--primary)", dy: -5 },
+             { v: R4.test[i].diff, lo: R4.test[i].ci_low, hi: R4.test[i].ci_high, color: "var(--p4)", dy: 5 }] })), lo, hi);
+  const mean = (xs, k) => xs.reduce((a, s) => a + s[k], 0) / xs.length;
+  const okv = R4.val.filter((s) => s.ci_low > 0).length, okt = R4.test.filter((s) => s.ci_low > 0).length;
+  $("rq4Verdict").textContent = R4.verdict === "A HƠN" ? "đạt" : "không đạt";
+  $("rq4Verdict").className = `verdict ${R4.verdict === "A HƠN" ? "good" : "bad"}`;
+  $("rq4Sub").textContent = `Tách quan hệ "đã xem" thành xem kỹ (mức phủ ≥ ${R4.threshold}) và xem lướt → 10 quan hệ. Chấm = chênh Recall@10 ` +
+    `(tách − không tách) ghép cặp theo sinh viên, thanh = CI 95%. Đạt ⇔ thanh nằm hẳn bên phải 0 ở ≥ ${X.min_seeds}/${n} seed, cả val lẫn test.`;
+  $("rq4Note").textContent = `Recall@10 test: ${mean(R4.test, "a").toFixed(4)} (tách) so với ${mean(R4.test, "b").toFixed(4)} (không tách). ` +
+    `CI > 0: ${okv}/${n} seed (val) · ${okt}/${n} seed (test) → mức phủ xem không giúp dự đoán video kế tiếp.`;
+
+  const G = X.gate0;
+  const full = mean(G.per_seed, "full_r10");
+  const bars = [["R-GCN xếp hạng toàn bộ", full, "var(--bar)"], ["Course-order top-100 → R-GCN xếp lại", G.rerank_mean, "var(--primary)", G.rerank_std],
+                ["Course-order", G.r10_co, "var(--p2)"], ["Trần: xếp lại hoàn hảo (oracle)", G.oracle, "var(--soft)"]];
+  const box = $("g0Bars"); box.replaceChildren();
+  const max = Math.max(...bars.map((b) => b[1])) * 1.08;
+  for (const [lab, v, color, std] of bars) barRow(box, lab, v, max, { color, std });
+  const ok = G.c1 && G.c2;
+  $("g0Verdict").textContent = ok ? "đạt" : "không đạt";
+  $("g0Verdict").className = `verdict ${ok ? "good" : "bad"}`;
+  $("g0Sub").textContent = `Recall@10 trên val (${nf(G.n_users)} sinh viên), không train lại. Đạt ⇔ (1) top-${G.n_cand} Course-order chứa ≥ 50% đáp án ` +
+    `[${pp(G.r100_co)} → ${G.c1 ? "đạt" : "không"}] và (2) xếp lại ≥ Course-order [${G.c2 ? "đạt" : "không"}].`;
+  const neg = G.per_seed.filter((s) => s.ci_high < 0).length;
+  $("g0Note").textContent = `Lọc theo khóa giúp R-GCN nhiều (${full.toFixed(3)} → ${G.rerank_mean.toFixed(3)}) nhưng vẫn kém thứ tự "video kế tiếp" ` +
+    `(CI < 0 ở ${neg}/${G.per_seed.length} seed). Trần ${G.oracle.toFixed(3)} cho thấy còn khoảng trống — tầng 2 biết vị trí đã thử ` +
+    `bằng "xếp lại có học" (thẻ bên dưới).`;
+
+  // Đồ thị xáo trộn: a = R-GCN đồ thị thật, b = R-GCN đồ thị xáo trộn (cùng seed); sv.b = chỉ student–video
+  const S = X.shuffle;
+  const shAll = [...S.val, ...S.test];
+  const sLo = Math.min(0, ...shAll.map((s) => s.ci_low)) * 1.05, sHi = Math.max(0, ...shAll.map((s) => s.ci_high)) * 1.05 || 0.01;
+  const means = [["R-GCN đồ thị thật", mean(S.test, "a"), "var(--primary)"], ["R-GCN đồ thị xáo trộn", mean(S.test, "b"), "var(--p3)"],
+                 ["R-GCN chỉ sinh viên–video", mean(S.sv.test, "b"), "var(--bar)"]];
+  const mb = $("shMeans"); mb.replaceChildren();
+  const smax = Math.max(...means.map((m) => m[1])) * 1.08;
+  for (const [lab, v, color] of means) barRow(mb, lab, v, smax, { color });
+  forestRows($("shBars"), X.seeds.map((sd, i) => ({
+    label: `seed ${sd}`, text: `${sgn(S.val[i].diff)} · ${sgn(S.test[i].diff)}`,
+    series: [{ v: S.val[i].diff, lo: S.val[i].ci_low, hi: S.val[i].ci_high, color: "var(--primary)", dy: -5 },
+             { v: S.test[i].diff, lo: S.test[i].ci_low, hi: S.test[i].ci_high, color: "var(--p4)", dy: 5 }] })), sLo, sHi);
+  const shOk = S.verdict === "A HƠN";
+  const sv = S.val.filter((s) => s.ci_low > 0).length, st = S.test.filter((s) => s.ci_low > 0).length;
+  $("shVerdict").textContent = shOk ? "đạt" : "không đạt";
+  $("shVerdict").className = `verdict ${shOk ? "good" : "bad"}`;
+  $("shSub").textContent = `Nối lại ngẫu nhiên cạnh "video–concept" và "khóa–video" nhưng giữ nguyên số cạnh của mỗi node → đồ thị cùng mật độ, ` +
+    `sai nội dung. Thanh trên: Recall@10 test (TB ${n} seed). Chấm dưới = chênh (thật − xáo trộn), thanh = CI 95%. ` +
+    `Đạt ⇔ CI > 0 ở ≥ ${X.min_seeds}/${n} seed, cả val lẫn test.`;
+  $("shNote").textContent = `CI > 0: ${sv}/${n} seed (val) · ${st}/${n} seed (test). Đồ thị thật luôn cao hơn nhưng test chưa đủ ` +
+    `${X.min_seeds}/${n} seed → "nội dung quan hệ giúp" mới là xu hướng. Xáo trộn vẫn hơn chỉ sinh viên–video → một phần lợi ích ` +
+    `có thể chỉ do có thêm cạnh.`;
+
+  // Trộn điểm: λ* chọn trên val; test báo cho λ*
+  const Fu = X.fusion, fkey = `trộn λ*=${Fu.best}`;
+  const fb = $("fuBars"); fb.replaceChildren();
+  const fbars = [["Course-order", Fu.co.test, "var(--p2)"], ["R-GCN", Fu.rgcn.test[0], "var(--bar)", Fu.rgcn.test[1]],
+                 [`Trộn (λ = ${Fu.best})`, Fu.test_best[0], "var(--primary)", Fu.test_best[1]]];
+  const fmax = Math.max(...fbars.map((b) => b[1])) * 1.08;
+  for (const [lab, v, color, std] of fbars) barRow(fb, lab, v, fmax, { color, std });
+  const fuOk = Fu.verdict.startsWith("ĐẠT");
+  $("fuVerdict").textContent = fuOk ? "đạt" : "không đạt";
+  $("fuVerdict").className = `verdict ${fuOk ? "good" : "bad"}`;
+  $("fuSub").textContent = `Điểm cuối = điểm Course-order + λ × điểm R-GCN (chuẩn hóa theo sinh viên); λ chọn trên val, không train lại. ` +
+    `Recall@10 test. Đạt ⇔ CI (trộn − Course-order) > 0 ở ≥ ${X.min_seeds}/${n} seed, cả val lẫn test.`;
+  const ft = $("fuGroups"), fhead = el("tr");
+  fhead.append(...["Vị trí video xem tiếp (test)", "Tỉ lệ", "Course-order", "R-GCN", "Trộn"].map((h) => el("th", "", h)));
+  const fth = el("thead"); fth.append(fhead);
+  const ftb = el("tbody");
+  for (const g of Fu.groups) {
+    const tr = el("tr");
+    tr.append(el("td", "", g.A_vi_tri), el("td", "", pp(g["tỉ lệ"])),
+              ...[g["Course-order"], g["R-GCN"], g[fkey]].map((v) => el("td", "", pp(v))));
+    ftb.append(tr);
+  }
+  ft.replaceChildren(fth, ftb);
+  const d = Fu.groups.find((g) => g.A_vi_tri.startsWith("d."));
+  $("fuNote").textContent = `CI > 0: ${Fu.counts.val[0]}/${n} seed (val) · ${Fu.counts.test[0]}/${n} seed (test). Top-10 chỉ có 10 chỗ: ` +
+    `chen video "xem lại" của R-GCN thì đẩy mất video kế tiếp Course-order đoán trúng — nhóm xem lại ` +
+    `R-GCN ${pp(d["R-GCN"])} nhưng trộn chỉ còn ${pp(d[fkey])}. Tỉ lệ trong bảng = % cạnh đáp án lọt top-10.`;
+  extData = X;
+  fillRq1Shuffle();
+  fillRq3();
+}
+
+// ---------- Thử thêm sau RQ3: xếp lại có học + bài đã bỏ qua (/admin/followups) ----------
+const viNum = (x, d) => x.toFixed(d).replace(".", ",");
+function ciForest(box, seeds, val, test) {  // val/test: [[chênh, CI thấp, CI cao], …] theo seed
+  const all = [...val, ...test];
+  const lo = Math.min(0, ...all.map((s) => s[1])) * 1.05, hi = Math.max(0, ...all.map((s) => s[2])) * 1.05 || 0.01;
+  forestRows(box, seeds.map((sd, i) => ({
+    label: `seed ${sd}`, text: `${sgn(val[i][0])} · ${sgn(test[i][0])}`,
+    series: [{ v: val[i][0], lo: val[i][1], hi: val[i][2], color: "var(--primary)", dy: -5 },
+             { v: test[i][0], lo: test[i][1], hi: test[i][2], color: "var(--p4)", dy: 5 }] })), lo, hi);
+}
+
+function renderFollowups(W) {
+  const n = W.seeds.length, L = W.ltr;
+  const ok1 = L.verdict_tc1.startsWith("ĐẠT");
+  $("ltrVerdict").textContent = ok1 ? "đạt" : "không đạt";
+  $("ltrVerdict").className = `verdict ${ok1 ? "good" : "bad"}`;
+  $("ltrSub").textContent = `Ứng viên = top-${L.n_cand} Course-order ∪ top-${L.n_cand} R-GCN; hồi quy logistic trên ${L.n_features} đặc trưng ` +
+    `(vị trí trong khóa, khóa, độ phổ biến, điểm R-GCN). C chọn trên val (chia 5 phần theo sinh viên), test chấm MỘT lần. ` +
+    `Thanh trên: Recall@10 test. Chấm dưới = chênh (xếp lại − Course-order), thanh = CI ${viNum(100 * (1 - L.alpha_tc1), 1)}% ` +
+    `(rộng hơn vì là lần thử thứ 3 cùng họ). Đạt ⇔ CI > 0 ở ≥ 4/${n} seed, cả val lẫn test.`;
+  const lb = $("ltrBars"); lb.replaceChildren();
+  const lbars = [["R-GCN riêng", L.test_rgcn, "var(--bar)"], ["Course-order", [L.co.test], "var(--p2)"],
+                 ["Xếp lại (đủ 4 nhóm đặc trưng)", L.test_ltr, "var(--primary)"], ["Xếp lại, bỏ điểm R-GCN", L.test_no4, "var(--p3)"],
+                 ["Trần: đáp án nằm trong tập ứng viên", L.test_ceiling, "var(--soft)"]];
+  const lmax = Math.max(...lbars.map((b) => b[1][0])) * 1.08;
+  for (const [lab, [v, std], color] of lbars) barRow(lb, lab, v, lmax, { color, std });
+  ciForest($("ltrForest"), W.seeds, L.per_seed.map((s) => s.val_tc1), L.per_seed.map((s) => s.test_tc1));
+  const ga = L.groups.find((g) => g.A_vi_tri.startsWith("a.")), gb = L.groups.find((g) => g.A_vi_tri.startsWith("b."));
+  const full = "xếp lại đầy đủ", no4 = "xếp lại bỏ F4 (R-GCN)";
+  $("ltrNote").textContent = `TC1 CI > 0: ${L.tc1.val[0]}/${n} seed (val) · ${L.tc1.test[0]}/${n} seed (test). ` +
+    `TC2 — điểm R-GCN có giúp xếp lại không (đủ − bỏ điểm R-GCN, CI 95%): CI > 0 ${L.tc2.val[0]}/${n} · ${L.tc2.test[0]}/${n}. ` +
+    `Hệ số điểm R-GCN dương (${viNum(L.coef.rgcn_z[0], 2)}) nhưng thêm nó làm rơi bài kế tiếp: nhóm +1 ` +
+    `${pp(ga[no4])} → ${pp(ga[full])}, nhóm +2..+5 ${pp(gb[no4])} → ${pp(gb[full])}.`;
+
+  const S = W.skipped, mv = S.methods.val, mt = S.methods.test;
+  const okS = S.verdict.startsWith("ĐẠT");
+  $("skVerdict").textContent = okS ? "đạt" : "không đạt";
+  $("skVerdict").className = `verdict ${okS ? "good" : "bad"}`;
+  $("skSub").textContent = `Tập ứng viên = bài cùng khóa đang học, nằm TRƯỚC vị trí hiện tại, chưa xem. Hit@${S.k} = trong ${S.k} bài xếp ` +
+    `đầu có bài sinh viên thật sự quay lại xem không — trên ${S.cover.val.has_label} (val) / ${S.cover.test.has_label} (test) sinh viên ` +
+    `có quay lại. Thanh = Hit@${S.k} val; số = val · test. Đạt ⇔ CI 95% (R-GCN − gần neo nhất) > 0 ở ≥ 4/${n} seed, cả val lẫn test.`;
+  const near = "Gần neo nhất (lùi)", rnd = "Ngẫu nhiên (kỳ vọng)";
+  const sbars = [["Gần chỗ đang học nhất (luật)", mv[near], mt[near], "var(--p2)"],
+                 ["Ngẫu nhiên (kỳ vọng)", mv[rnd], mt[rnd], "var(--soft)"],
+                 ["R-GCN (TB seed)", S.rgcn.val[0], S.rgcn.test[0], "var(--primary)", S.rgcn.val[1]],
+                 ["Popularity", mv.Popularity, mt.Popularity, "var(--bar)"]];
+  const sb = $("skBars"); sb.replaceChildren();
+  const smax = Math.max(...sbars.map((b) => b[1])) * 1.08;
+  for (const [lab, v, t, color, std] of sbars) barRow(sb, lab, v, smax, { color, std, text: `${v.toFixed(3)} · ${t.toFixed(3)}` });
+  ciForest($("skForest"), W.seeds, S.per_seed.map((s) => s.val_main), S.per_seed.map((s) => s.test_main));
+  $("skNote").textContent = `CI > 0: ${S.main.val[0]}/${n} seed (val) · ${S.main.test[0]}/${n} seed (test); CI < 0: ${S.main.val[1]}/${n} · ` +
+    `${S.main.test[1]}/${n}. Mọi phương pháp gần mức ngẫu nhiên → với dữ liệu hiện có, bài bỏ qua nào sẽ được quay lại gần như không ` +
+    `đoán được. Demo giữ thẻ "Có thể bạn bỏ lỡ" (R-GCN); nhãn "Bạn đã bỏ qua" chỉ cho biết vị trí, không phải lời khuyên.`;
+  fwData = W;
+  fillRq3();
+}
+
+let fwData = null;
+function fillRq3() {  // ghi chú thẻ RQ3 — số lấy từ /admin/extensions + /admin/followups, không gõ tay
+  const box = $("rq3Note");
+  if (!box || !extData) return;
+  const grp = (p) => extData.fusion.groups.find((g) => g.A_vi_tri.startsWith(p));
+  const a = grp("a."), b = grp("b."), c = grp("c.");
+  const near = a["tỉ lệ"] + b["tỉ lệ"];
+  const coNear = (a["tỉ lệ"] * a["Course-order"] + b["tỉ lệ"] * b["Course-order"]) / near;
+  const G = extData.gate0, Fu = extData.fusion;
+  const res = [["hệ hai tầng", G.c1 && G.c2], ["trộn điểm", Fu.verdict.startsWith("ĐẠT")],
+               ["xếp lại có học", fwData ? fwData.ltr.verdict_tc1.startsWith("ĐẠT") : null]];
+  const word = (v) => (v === null ? "đang tính…" : v ? "đạt" : "không đạt");
+  const done = res.every((r) => r[1] !== null);
+  box.textContent = `Video xem tiếp nằm phía trước trong cùng khóa: ${pp(near + c["tỉ lệ"])} — trong đó gần (≤ 5 bài) ${pp(near)}, ` +
+    `Course-order trúng ${pp(coNear)}; xa (> 5 bài) ${pp(c["tỉ lệ"])}, Course-order chỉ trúng ${pp(c["Course-order"])}, R-GCN ` +
+    `${pp(c["R-GCN"])}. Kết hợp với Course-order đã thử: ${res.map(([k, v]) => `${k} ${word(v)}`).join(" · ")}` +
+    (done ? ` → đạt ${res.filter((r) => r[1]).length}/${res.length}.` : ".");
+}
+
+async function loadFollowups() {
+  try {
+    renderFollowups(await getJSON("/admin/followups"));
+    $("fwContent").classList.remove("d-none");
+    document.body.dataset.fw = "loaded";  // E2E
+  } catch (err) {
+    $("fwError").textContent = `Không tính được — ${err.message}`;
+    $("fwError").classList.remove("d-none");
+  }
+  $("fwLoading").classList.add("d-none");
+}
+
+let extData = null;
+function fillRq1Shuffle() {  // ghi chú thẻ RQ1 — số lấy từ /admin/extensions, không gõ tay
+  const box = $("rq1Shuffle");
+  if (!box || !extData) return;
+  const S = extData.shuffle, n = extData.seeds.length;
+  const sv = S.val.filter((s) => s.ci_low > 0).length, st = S.test.filter((s) => s.ci_low > 0).length;
+  box.textContent = `Đối chứng đồ thị xáo trộn: phần lợi ích do NỘI DUNG quan hệ (video nào thuộc concept/khóa nào) mới là xu hướng — ` +
+    `CI > 0 ở ${sv}/${n} seed (val), ${st}/${n} seed (test), chưa đạt ≥ ${extData.min_seeds}/${n}. Xem mục Mở rộng đã thử.`;
+}
+
+async function loadExtensions() {
+  try {
+    renderExtensions(await getJSON("/admin/extensions"));
+    $("extContent").classList.remove("d-none");
+    document.body.dataset.ext = "loaded";  // E2E
+  } catch (err) {
+    $("extError").textContent = `Không tính được — ${err.message}`;
+    $("extError").classList.remove("d-none");
+  }
+  $("extLoading").classList.add("d-none");
 }
 
 function render() {
   $("modelSub").textContent = `Model phục vụ: ${D.model_run} · ${D.seeds.length} seed {${D.seeds.join(", ")}} · Recall@10 = phần video ` +
     "sinh viên thật sự xem sau mốc mà top-10 bắt được (xếp hạng trên TOÀN BỘ video).";
   renderRQ(); renderL1(); renderAblation(); renderTests(); renderExplain(); renderData(); renderStudents();
-  $("footer").textContent = `Nguồn: ${D.sources.join(" · ")} · data/processed/hetero_graph.pt · splits/split.pt — tính bằng src/eval/report.py (summary_table, final_tests) và ` +
-    "src/eval/explain.py (compare_with_sanity, seed_table). Không train lại.";
 }
 
 async function init() {
   try {
+    $("meName").textContent = (await getJSON("/me")).user;  // tới được trang này = server đã xác nhận quyền quản trị
     [D, DD, DS] = await Promise.all([getJSON("/admin/summary"), getJSON("/admin/data"), getJSON("/admin/students")]);
     $("loading").classList.add("d-none");
     $("content").classList.remove("d-none");
     render();
     if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
     document.body.dataset.loaded = "admin";  // E2E: trang đã vẽ xong
+    loadExtensions();  // nặng hơn (nạp 5 model) → tải riêng, không chặn phần còn lại
+    loadFollowups();   // nặng nhất (~3–4 phút lần đầu) → tải riêng nữa
+    const q = new URLSearchParams(location.search).get("compare");
+    if (q) loadCompare(q);
   } catch (err) {
     $("loading").classList.add("d-none");
     $("error").textContent = `Không lấy được số liệu — ${err.message}. Chạy "make -f tasks.mk api" rồi tải lại trang.`;
@@ -926,6 +1320,10 @@ $("themeToggle").addEventListener("change", (e) => {
   setTheme(e.target.checked);
   try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
 });
+$("logoutBtn").addEventListener("click", async () => {
+  await fetch("/logout", { method: "POST" }).catch(() => {});
+  location.replace("/login.html");
+});
 $("phaseSeg").addEventListener("click", (e) => { if (e.target.dataset.phase) { phase = e.target.dataset.phase; renderL1(); } });
 $("ctrlSeg").addEventListener("click", (e) => { if (e.target.dataset.ctrl) { ctrl = e.target.dataset.ctrl; renderFidelity(); } });
 $("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
@@ -933,6 +1331,10 @@ $("stuSearch").addEventListener("input", () => { page = 0; renderStudentTable();
 $("stuFilter").addEventListener("change", () => { page = 0; renderStudentTable(); });
 $("stuSort").addEventListener("change", () => { page = 0; renderStudentTable(); });
 $("prevPage").addEventListener("click", () => { page -= 1; renderStudentTable(); });
+$("grpSeg").addEventListener("click", (e) => { if (e.target.dataset.grp) { grpMode = e.target.dataset.grp; renderGroups(); } });
+$("stuTable").addEventListener("click", (e) => { if (e.target.dataset.cmp) loadCompare(e.target.dataset.cmp); });
+$("cmpGo").addEventListener("click", () => loadCompare($("cmpInput").value));
+$("cmpInput").addEventListener("keydown", (e) => { if (e.key === "Enter") loadCompare($("cmpInput").value); });
 $("nextPage").addEventListener("click", () => { page += 1; renderStudentTable(); });
 document.querySelectorAll('.sidebar a.nav-item[href^="#"]').forEach((a) => a.addEventListener("click", () => {
   document.querySelectorAll('.sidebar a.nav-item[href^="#"]').forEach((b) => b.classList.toggle("active", b === a));

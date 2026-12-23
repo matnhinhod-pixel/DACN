@@ -10,20 +10,75 @@ W07 việc 3 (2026-11-25):
   dữ liệu không có đúng/sai).
 - /students: vài student_id CÓ lịch sử để UI chọn (614/4.845 student không có lịch sử trong graph test).
 - "/" (2026-11-26): trang demo frontend/index.html (mount ở CUỐI file, sau mọi route API).
+- Sát thực tế (2026-12-06): /next ("Học tiếp" = Course-order) · /recommend?exclude_next=true ("Có thể bạn bỏ lỡ")
+  · /session (GET / POST watch / DELETE): lượt xem giả định trong phiên → gợi ý tính lại ngay, không train lại.
+- Đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo): middleware `require_login` + /login /logout /me (src/serving/auth.py).
 """
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from src.serving import auth
 
 app = FastAPI(title="HGNN Learning Recommender")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+
+
+# ---- Đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo — xem src/serving/auth.py) ----
+# Một middleware kiểm MỌI request (API lẫn file tĩnh) trước khi tới route: mặc định cấm, mở theo auth.decide.
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = auth.normalize(request.url.path)
+    if path is None:
+        return JSONResponse({"detail": "đường dẫn không hợp lệ"}, 400)
+    user = auth.read_token(request.cookies.get(auth.COOKIE))
+    verdict = auth.decide(user, path, request.query_params.getlist("student_id"))
+    if verdict == "login":
+        if path in auth.PAGES:
+            return RedirectResponse(f"/login.html?next={path}", 303)
+        return JSONResponse({"detail": "chưa đăng nhập"}, 401)
+    if verdict == "forbidden":
+        if path in auth.PAGES:
+            return RedirectResponse("/", 303)
+        return JSONResponse({"detail": "không đủ quyền"}, 403)
+    request.state.user = user
+    return await call_next(request)
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/login")
+def login(body: Login, response: Response):
+    user = auth.authenticate(body.username.strip(), body.password)
+    if user is None:
+        raise HTTPException(401, "sai tên đăng nhập hoặc mật khẩu")
+    response.set_cookie(auth.COOKIE, auth.make_token(user), httponly=True, samesite="lax", path="/",
+                        max_age=int(3600 * float(auth.load_config()["session_hours"])))
+    return user
+
+
+@app.post("/logout")
+def logout(response: Response):
+    response.delete_cookie(auth.COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/me")
+def me(request: Request):
+    return request.state.user
 
 
 @lru_cache(maxsize=1)
@@ -72,13 +127,14 @@ def health():
 
 
 @app.get("/recommend")
-def recommend(student_id: str, k: int | None = Query(None, ge=1)):
-    """Top-K video + đường giải thích cho một sinh viên."""
+def recommend(student_id: str, k: int | None = Query(None, ge=1), exclude_next: bool = False):
+    """Top-K video + đường giải thích cho một sinh viên. exclude_next=true: bỏ video đã có trong /next (thẻ
+    "Có thể bạn bỏ lỡ"); mặc định false = đúng top-K của khung đánh giá."""
     check_student(student_id)
     r = get_recommender()
     if k is not None and k > int(r.cfg["max_k"]):
         raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
-    out = r.top_k(student_id, k)
+    out = r.top_k(student_id, k, exclude_next)
     out["as_of"] = local_time(r.cutoff)
     if out["strategy"] == "popularity":
         out["warning"] = ("Sinh viên chưa có lịch sử và chưa đăng ký khóa nào trước mốc → hiển thị video PHỔ BIẾN "
@@ -88,6 +144,44 @@ def recommend(student_id: str, k: int | None = Query(None, ge=1)):
         out["warning"] = ("Sinh viên chưa có lịch sử xem trước mốc → R-GCN chỉ dựa trên khóa đã đăng ký, "
                           "mức cá nhân hóa thấp.")
     return out
+
+
+@app.get("/next")
+def next_up(student_id: str, k: int | None = Query(None, ge=1)):
+    """"Học tiếp" = Course-order (baseline mạnh nhất đã đo, test R@10 0,199): video kế tiếp sau video xem gần nhất
+    trong khóa. Lý do = chính quy tắc (đúng theo cách xây dựng)."""
+    check_student(student_id)
+    r = get_recommender()
+    if k is not None and k > int(r.cfg["max_k"]):
+        raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
+    out = r.next_up(student_id, k)
+    out["as_of"] = local_time(r.cutoff)
+    return out
+
+
+# ---- Phiên demo (2026-12-06): đánh dấu "Đã xem" → gợi ý tính lại ngay, KHÔNG train lại, chỉ trong bộ nhớ ----
+@app.get("/session")
+def session(student_id: str):
+    check_student(student_id)
+    return get_recommender().session_info(student_id)
+
+
+@app.post("/session/watch")
+def session_watch(student_id: str, video_id: str):
+    from src.serving.recommender import UnknownVideo
+    check_student(student_id)
+    try:
+        return get_recommender().add_watch(student_id, video_id)
+    except UnknownVideo:
+        raise HTTPException(404, f"không có video '{video_id}' trong dữ liệu") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@app.delete("/session")
+def session_reset(student_id: str):
+    check_student(student_id)
+    return get_recommender().reset_session(student_id)
 
 
 @app.get("/profile")
@@ -139,7 +233,17 @@ def learning_path(student_id: str, course_id: str, target_rank: int | None = Que
 
 
 @app.get("/students")
-def students(limit: int = Query(20, ge=1, le=200)):
+def students_route(request: Request, limit: int = Query(20, ge=1, le=200)):
+    """Như `students`, nhưng sinh viên đăng nhập chỉ thấy CHÍNH MÌNH (quản trị thấy cả mẫu demo)."""
+    out = students(limit)
+    me = request.state.user
+    if me["role"] == "student":
+        r = get_recommender()
+        out["students"] = [{"student_id": me["user"], "n_history": int(r.n_history[r.index_of(me["user"])])}]
+    return out
+
+
+def students(limit: int = 20):
     """`limit` student_id CÓ lịch sử, lấy ĐỀU theo chỉ số (xác định). KHÔNG xếp theo độ dài lịch sử: user lịch sử
     rất dài là nhóm R-GCN yếu nhất (W05) → demo sẽ thiên lệch; cũng không chọn user có gợi ý 'đẹp'."""
     import torch
@@ -232,8 +336,8 @@ def admin_summary() -> dict:
     n_checked = n_bad = 0
     for st_row in students(int(rec.cfg["demo_students"]))["students"]:
         s_idx = rec.index_of(st_row["student_id"])
-        for v in rec.ranked(s_idx, int(rec.cfg["default_k"]))[0]:
-            for p in (p for ps in rec.shown_paths(s_idx, v)[1].values() for p in ps):
+        for v in rec.ranked(s_idx, int(rec.cfg["default_k"]), view=rec.base)[0]:  # gốc: bỏ qua phiên demo
+            for p in (p for ps in rec.shown_paths(s_idx, v, rec.base)[1].values() for p in ps):
                 n_checked += 1
                 n_bad += not E.verify_path(rec.graph, p)
 
@@ -321,7 +425,11 @@ def admin_data() -> dict:
 @lru_cache(maxsize=1)
 def admin_students() -> dict:
     """Trang Quản trị · Tra cứu: R@10 từng sinh viên test (R-GCN TB 5 seed, Course-order) — report.per_user."""
+    import pandas as pd
+    import torch
     import yaml
+
+    from src.graph.schema import WATCHED
 
     from src.eval import report as R
 
@@ -331,11 +439,169 @@ def admin_students() -> dict:
     assert a.index.equals(b.index), "khác tập user"
     ids = get_recommender().student_ids
     demo = {s["student_id"] for s in students(int(get_recommender().cfg["demo_students"]))["students"]}
+    # độ phổ biến lịch sử = TB số người xem các video trong lịch sử (graph phục vụ = lịch sử test) — như
+    # analysis.popularity_table (W09 mục F)
+    w = get_recommender().graph[WATCHED].edge_index
+    n_watch = torch.bincount(w[1], minlength=len(get_recommender().video_ids)).float()
+    hist_pop = pd.Series(n_watch[w[1]].numpy()).groupby(w[0].numpy()).mean()
     rows = [{"student_id": ids[u], "n_history": int(r.n_history), "n_gt": int(r.n_gt), "n_gt_new": int(r.n_gt_cold_item),
              "enrolled": bool(r.has_enrollment), "r10_rgcn": float(r["recall@10"]), "r10_co": float(b.at[u, "recall@10"]),
-             "demo": ids[u] in demo}
+             "hist_pop": _num(hist_pop.get(u)), "demo": ids[u] in demo}
             for u, r in a.iterrows()]
     return {"seeds": seeds, "phase": "test", "pool": "global", "rows": rows}
+
+
+# ---- So với thực tế (2026-12-09): top-10 của 3 phương pháp cạnh nhau + video sinh viên THẬT SỰ xem sau mốc ----
+# Chỉ HIỂN THỊ kết quả đánh giá (tập test, sau khi đã chốt model) — không dùng để chọn gì. Khung nhìn GỐC (bỏ phiên demo).
+COMPARE = [("Popularity", "popularity", "popularity"), ("Course-order", "course_order", "course_order"),
+           ("R-GCN", "rgcn", None)]  # (tên, strategy của recommender.ranked, thư mục artifacts; None = serving.model_run)
+
+
+@lru_cache(maxsize=1)
+def test_truth() -> tuple[dict[int, list[int]], dict]:
+    """(đáp án test của warm user, R@10 đã lưu theo user của từng phương pháp — để đối chiếu)."""
+    import pandas as pd
+    import torch
+    rec = get_recommender()
+    sp = torch.load(rec.root / "data/processed/splits/split.pt", weights_only=False)
+    warm = set(sp["warm"]["test"].tolist())
+    t = sp["targets"]["test"]
+    gt: dict[int, set[int]] = {}
+    for u, v in zip(t[0].tolist(), t[1].tolist()):
+        if u in warm:
+            gt.setdefault(u, set()).add(v)
+    saved = {}
+    for name, _, run in COMPARE:
+        d = pd.read_parquet(rec.root / "artifacts" / (run or rec.cfg["model_run"]) / "per_user_test.parquet")
+        saved[name] = d[d.scope == "global"].set_index("user")
+    return {u: sorted(v) for u, v in gt.items()}, saved
+
+
+def admin_compare(student_id: str, k: int = 10) -> dict:
+    from src.graph.schema import WATCHED
+
+    rec = get_recommender()
+    s = check_student(student_id)
+    gt, saved = test_truth()
+    if s not in gt:
+        raise HTTPException(404, f"{student_id} không thuộc tập sinh viên được chấm trên test")
+    truth = set(gt[s])
+    n_all = len(rec.video_ids)
+    methods = []
+    rank_of: dict[str, dict[int, int]] = {}
+    for name, strategy, _ in COMPARE:
+        order, _ = rec.ranked(s, n_all, strategy=strategy, view=rec.base)
+        rank_of[name] = {v: i + 1 for i, v in enumerate(order)}
+        top = order[:k]
+        hits = sum(v in truth for v in top)
+        methods.append({"name": name, "recall": hits / len(truth),
+                        "recall_saved": _num(saved[name].at[s, "recall@10"]) if s in saved[name].index else None,
+                        "items": [{**rec._video(v), "hit": v in truth} for v in top]})
+    w = rec.graph[WATCHED]
+    m = w.edge_index[0] == s
+    vids, ts = w.edge_index[1][m].tolist(), w.edge_time[m].tolist()
+    last = [rec._video(v) for v, _ in sorted(zip(vids, ts), key=lambda x: (x[1], x[0]), reverse=True)[:5]]
+    truth_rows = [{**rec._video(v), "ranks": {n: rank_of[n].get(v) for n in rank_of}} for v in gt[s]]
+    return {"student_id": student_id, "k": k, "model_run": rec.cfg["model_run"], "n_history": len(vids), "n_videos": n_all,
+            "recent": last, "truth": truth_rows, "methods": methods}
+
+
+@app.get("/admin/compare")
+def admin_compare_route(student_id: str):
+    """So với thực tế: top-10 Popularity / Course-order / R-GCN (seed phục vụ) + đáp án test của MỘT sinh viên."""
+    return admin_compare(student_id)
+
+
+@lru_cache(maxsize=1)
+def admin_extensions() -> dict:
+    """Mở rộng đã thử (kết quả ÂM): RQ4, cổng 0, đồ thị xáo trộn, trộn điểm — số từ CHÍNH hàm của report.py / analysis.py."""
+    import yaml
+
+    from src.eval import analysis as A
+    from src.eval import report as R
+
+    root = get_recommender().root
+    cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
+    seeds = list(cfg["seeds_for_report"])
+    rq4 = {ph: R.seed_diffs(R.WS, R.RUNS["R-GCN"], seeds, ph) for ph in ("val", "test")}
+    crit = R.seed_criterion(R.WS, R.RUNS["R-GCN"], seeds)
+    verdict = "kết luận (≥4/5 seed, val + test)"
+    # Đồ thị xáo trộn (2026-12-10): thật − xáo = TIÊU CHÍ; xáo − chỉ S–V = mô tả (cùng hàm report.py --shuffle)
+    sv = R.RUNS["R-GCN chỉ student–video (RQ1)"]
+    shuffle = {ph: R.seed_diffs(R.RUNS["R-GCN"], R.SHUF, seeds, ph) for ph in ("val", "test")}
+    shuffle_sv = {ph: R.seed_diffs(R.SHUF, sv, seeds, ph) for ph in ("val", "test")}
+    # Trộn điểm (2026-12-10): cùng hàm analysis.py --fusion; breakdown DataFrame → bản ghi JSON
+    F = A.fusion_compute(cfg, seeds)
+    fusion = {"best": str(F["best"]), "co": F["co"], "rgcn": F["rgcn"], "test_best": F["test_best"],
+              "val_curve": [{"lam": str(lam), "r10": F["val_mean"][lam]} for lam in F["lambdas"]],
+              "per_seed": F["per_seed"], "counts": F["counts"], "verdict": F["verdict"],
+              "groups": json.loads(F["breakdown"].to_json(orient="records", force_ascii=False))}
+    return {"seeds": seeds, "min_seeds": R.MIN_SEEDS, "rq4": {"threshold": R.WS_THRESHOLD, **rq4,
+                                                              "verdict": crit[verdict]},
+            "gate0": A.gate0_compute(cfg, seeds),
+            "shuffle": {**shuffle, "sv": shuffle_sv,
+                        "verdict": R.seed_criterion(R.RUNS["R-GCN"], R.SHUF, seeds)[verdict]},
+            "fusion": fusion}
+
+
+@app.get("/admin/extensions")
+def admin_extensions_route():
+    """Mở rộng đã thử: RQ4 + cổng 0 + đồ thị xáo trộn + trộn điểm. Tính lại từ artifacts, ~1 phút lần đầu."""
+    try:
+        return admin_extensions()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu artifacts: {e}") from None
+
+
+@lru_cache(maxsize=1)
+def admin_followups() -> dict:
+    """Thử thêm sau RQ3 (2026-12-11, kết quả ÂM): xếp lại có học (LTR) + bài đã bỏ qua — CHÍNH hàm của
+    analysis.py --ltr / --skipped (LTR ~3 phút lần đầu: CV chọn C trên val + chấm test MỘT lần như artifact)."""
+    import numpy as np
+    import yaml
+
+    from src.eval import analysis as A
+
+    root = get_recommender().root
+    cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
+    seeds = list(cfg["seeds_for_report"])
+
+    def ms(rows, key):
+        v = [r[key] for r in rows]
+        return [float(np.mean(v)), float(np.std(v, ddof=1))]
+
+    L = A.ltr_compute(cfg, seeds, test=True)
+    P = L["per_seed"]
+    ltr = {"n_users": L["n_users"], "co": L["co"], "alpha_tc1": A.LTR_ALPHA_TC1, "n_cand": A.LTR_N,
+           "n_features": len(A.LTR_FEATURES), "f4": A.LTR_F4,
+           **{k: ms(P, k) for k in ("val_rgcn", "test_rgcn", "val_ltr", "test_ltr", "val_no4", "test_no4",
+                                    "val_ceiling", "test_ceiling")},
+           "per_seed": [{"seed": r["seed"], "C": r["C đầy đủ"],
+                         **{f"{ph}_{tc}": list(r[f"{ph}_{tc}"]) for ph in ("val", "test") for tc in ("tc1", "tc2")}}
+                        for r in P],
+           "coef": {f: ms([r["coef"] for r in P], f) for f in A.LTR_FEATURES},
+           "tc1": L["tc1"], "tc2": L["tc2"],
+           "verdict_tc1": A.ltr_verdict(L["tc1"]), "verdict_tc2": A.ltr_verdict(L["tc2"]),
+           "groups": json.loads(L["breakdown"].to_json(orient="records", force_ascii=False))}
+
+    S = A.skipped_compute(cfg, seeds)
+    Q = S["per_seed"]
+    skipped = {"k": A.SKIP_K, "cover": S["cover"],
+               "methods": {ph: {name: float(h.mean()) for name, (h, _) in m.items()} for ph, m in S["methods"].items()},
+               "rgcn": {ph: ms(Q, f"{ph}_hit") for ph in ("val", "test")},
+               "per_seed": [{"seed": r["seed"], **{f"{ph}_main": list(r[f"{ph}_main"]) for ph in ("val", "test")}}
+                            for r in Q],
+               "main": S["main"], "pop": S["pop"], "verdict": S["verdict"]}
+    return {"seeds": seeds, "ltr": ltr, "skipped": skipped}
+
+
+@app.get("/admin/followups")
+def admin_followups_route():
+    """Thử thêm sau RQ3: xếp lại có học + bài đã bỏ qua. Tính lại từ artifacts, ~3–4 phút lần đầu."""
+    try:
+        return admin_followups()
+    except FileNotFoundError as e:
+        raise HTTPException(503, f"thiếu artifacts: {e}") from None
 
 
 @app.get("/admin/data")

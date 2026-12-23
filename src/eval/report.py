@@ -4,6 +4,7 @@
     python src/eval/report.py --ablation         # W09: ablation quan hệ → artifacts/report_W09_ablation.md
     python src/eval/report.py --final            # W09: kiểm định cuối (Holm) + kiểm thống nhất → report_final.md
     python src/eval/report.py --rq4              # RQ4: watch_split vs R-GCN (tiêu chí chốt trước) → report_RQ4.md
+    python src/eval/report.py --sasrec           # SASRec vs Course-order / R-GCN (chốt 2026-12-18) → report_sasrec.md
 
 Đọc artifacts/<run>/metrics.json (mean theo user, mỗi seed) và per_user_<phase>.parquet
 (metric từng user) của các run đã chạy bằng src/train/run.py, rồi tính:
@@ -421,21 +422,30 @@ def final_report(seeds: list[int]) -> str:
     return "\n".join(out)
 
 
-def seed_criterion(pat_a: str, pat_b: str, seeds: list[int]) -> dict:
+def seed_diffs(pat_a: str, pat_b: str, seeds: list[int], phase: str, level: float = 0.95) -> list[dict]:
+    """A − B (R@10) ghép cặp theo user, từng seed: chênh TB + CI `level` paired bootstrap (dùng chung cho bảng + trang
+    Quản trị). level > 0,95 khi bù thử nhiều lần (Bonferroni, vd SASRec TC1 0,9875)."""
+    out = []
+    for s in seeds:
+        a = user_r10(pat_a, s, phase)["recall@10"]
+        b = user_r10(pat_b, s, phase)["recall@10"]
+        assert a.index.equals(b.index), "khác tập user — không ghép cặp được"
+        d = (a - b).to_numpy()
+        bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
+        lo, hi = np.percentile(bs, [50 * (1 - level), 100 - 50 * (1 - level)])
+        out.append({"seed": s, "a": float(a.mean()), "b": float(b.mean()), "diff": float(d.mean()),
+                    "ci_low": float(lo), "ci_high": float(hi)})
+    return out
+
+
+def seed_criterion(pat_a: str, pat_b: str, seeds: list[int], level: float = 0.95) -> dict:
     """A − B theo user, từng seed, paired bootstrap → đếm seed CI>0 / CI<0 trên val và test (tiêu chí W09)."""
     row, ok = {}, []
     for phase in ("val", "test"):
-        pos = neg = 0
-        diffs = []
-        for s in seeds:
-            a = user_r10(pat_a, s, phase)["recall@10"]
-            b = user_r10(pat_b, s, phase)["recall@10"]
-            assert a.index.equals(b.index), "khác tập user — không ghép cặp được"
-            d = (a - b).to_numpy()
-            bs = d[np.random.default_rng(BOOT_SEED + s).integers(0, len(d), size=(BOOT, len(d)))].mean(axis=1)
-            lo, hi = np.percentile(bs, [2.5, 97.5])
-            pos, neg = pos + (lo > 0), neg + (hi < 0)
-            diffs.append(d.mean())
+        rows = seed_diffs(pat_a, pat_b, seeds, phase, level)
+        pos = sum(r["ci_low"] > 0 for r in rows)
+        neg = sum(r["ci_high"] < 0 for r in rows)
+        diffs = [r["diff"] for r in rows]
         row[f"{phase}: chênh TB"] = f"{np.mean(diffs):+.4f}"
         row[f"{phase}: seed CI>0 · CI<0"] = f"{pos}/{len(seeds)} · {neg}/{len(seeds)}"
         ok.append((pos, neg))
@@ -599,11 +609,165 @@ def rq4_report(seeds: list[int]) -> str:
     return "\n".join(out)
 
 
+SHUF = "rgcn_shuffle_wd0_s{seed}"  # đối chứng nội dung đồ thị (methodology.md "Đồ thị xáo trộn", chốt 2026-12-10)
+
+
+def shuffle_report(seeds: list[int]) -> str:
+    import torch
+
+    from src.models.rgcn import STATIC_SHUFFLE, shuffle_static
+    cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    g = sp["graphs"]["train"]
+    for d in run_dirs(SHUF, seeds):  # đúng run đã bật cờ, seed xáo = seed train
+        mc = json.loads((d / "metrics.json").read_text())
+        assert int(mc["model_config"].get("shuffle_static")) == int(mc["seed"]), f"{d.name}: sai cờ shuffle_static"
+    runs = [("R-GCN đồ thị thật (mốc L1)", RUNS["R-GCN"]), ("R-GCN đồ thị xáo trộn", SHUF),
+            ("R-GCN chỉ student–video (RQ1)", RUNS["R-GCN chỉ student–video (RQ1)"])]
+    rows = []
+    for name, pat in runs:
+        res = [json.loads((d / "metrics.json").read_text()) for d in run_dirs(pat, seeds)]
+        row = {"model": name}
+        for phase in ("val", "test"):
+            for k in ("recall@10", "ndcg@10"):
+                v = np.array([r["results"][phase]["global"][k] for r in res])
+                row[f"{phase} {k}"] = fmt(v.mean(), v.std(ddof=1))
+        rows.append(row)
+    crit = pd.DataFrame([
+        {"so sánh (A − B)": "thật − xáo trộn (TIÊU CHÍ)", **seed_criterion(RUNS["R-GCN"], SHUF, seeds)},
+        {"so sánh (A − B)": "xáo trộn − chỉ S–V (mô tả)",
+         **seed_criterion(SHUF, RUNS["R-GCN chỉ student–video (RQ1)"], seeds)}])
+    same = []
+    for s in seeds:
+        g2 = shuffle_static(g, s)
+        row = {"seed xáo": s}
+        for et in STATIC_SHUFFLE:
+            a = set(map(tuple, g[et].edge_index.T.tolist()))
+            b = set(map(tuple, g2[et].edge_index.T.tolist()))
+            row[f"{et[1]}: % cạnh trùng đồ thị thật"] = f"{len(a & b) / len(a):.4f}"
+        same.append(row)
+    out = ["# Đồ thị xáo trộn — đối chứng nội dung đồ thị — `python src/eval/report.py --shuffle`\n",
+           "Thiết kế + tiêu chí chốt 2026-12-10 TRƯỚC khi có số (docs/methodology.md \"Đồ thị xáo trộn\"). Một biến: "
+           "`model.shuffle_static: <seed>` — covers + contains (và rev_*) nối lại ngẫu nhiên GIỮ BẬC, không cạnh trùng; "
+           f"watched, enrolled_in, cấu hình, split, hard negative giữ nguyên. 5 seed {seeds}, pool global, warm user. "
+           f"**Đạt ⇔ CI 95% (paired bootstrap {BOOT} lần theo user) của thật − xáo trộn > 0 ở ≥ {MIN_SEEDS}/"
+           f"{len(seeds)} seed trên CẢ val lẫn test.**\n",
+           "## 1. Kết quả\n", md_table(pd.DataFrame(rows)), "\n", md_table(crit), "\n",
+           "## 2. Mức xáo trộn (graph train; chỉ mô tả)\n", md_table(pd.DataFrame(same)), "\n"]
+    return "\n".join(out)
+
+
+SAS = "sasrec_s{seed}"  # methodology.md "SASRec — mô hình biết thứ tự xem" (chốt 2026-12-18)
+SAS_TC1_LEVEL = 0.9875  # lần thử thứ 4 vượt Course-order → Bonferroni 0,05/4
+
+
+def sasrec_report(seeds: list[int]) -> str:
+    import torch
+
+    from src.eval.analysis import breakdown, gt_features, load_gnn, ranks_and_topk
+    from src.graph.schema import WATCHED
+    from src.models.course_order import CourseOrderRecommender
+    from src.models.sasrec import SASRecRecommender
+    cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
+    sp = torch.load(ROOT / cfg["splits_dir"] / "split.pt", weights_only=False)
+    dirs = run_dirs(SAS, seeds)
+    dropouts = {json.loads((d / "metrics.json").read_text())["model_config"]["dropout"] for d in dirs}
+    assert len(dropouts) == 1, f"các seed SASRec khác dropout: {dropouts}"
+
+    runs = [("Course-order", RUNS["Course-order"]), ("R-GCN", RUNS["R-GCN"]), ("SASRec", SAS)]
+    rows = []
+    for name, pat in runs:
+        res = [json.loads((d / "metrics.json").read_text()) for d in run_dirs(pat, seeds)]
+        row = {"model": name}
+        for phase in ("val", "test"):
+            for k in ("recall@10", "ndcg@10"):
+                v = np.array([r["results"][phase]["global"][k] for r in res])
+                row[f"{phase} {k}"] = fmt(v.mean(), v.std(ddof=1) if len(v) > 1 else None)
+        rows.append(row)
+    tc1 = seed_criterion(SAS, RUNS["Course-order"], seeds, SAS_TC1_LEVEL)
+    tc2 = seed_criterion(SAS, RUNS["R-GCN"], seeds)
+    crit = pd.DataFrame([{"tiêu chí": f"TC1 SASRec − Course-order (CI {SAS_TC1_LEVEL:.2%})", **tc1},
+                         {"tiêu chí": "TC2 SASRec − R-GCN (CI 95%)", **tc2}])
+    per_seed = pd.DataFrame([{"so sánh": name, "giai đoạn": ph, "seed": r["seed"], "chênh": f"{r['diff']:+.4f}",
+                              "CI": f"[{r['ci_low']:+.4f}; {r['ci_high']:+.4f}]"}
+                             for name, pat, lv in (("TC1 − Course-order", RUNS["Course-order"], SAS_TC1_LEVEL),
+                                                   ("TC2 − R-GCN", RUNS["R-GCN"], 0.95))
+                             for ph in ("val", "test") for r in seed_diffs(SAS, pat, seeds, ph, lv)])
+
+    # Mô tả 1: tỉ lệ cạnh GT test trúng top-10 theo vị trí (bảng A W05, mức cạnh); kiểm R@10 khớp metrics.json
+    g, users = sp["graphs"]["test"], sp["warm"]["test"].long().sort().values
+    gtdf, _ = gt_features(sp)
+    pos_of = {int(u): j for j, u in enumerate(users.tolist())}
+    ui, vi = gtdf["user"].map(pos_of).to_numpy(), gtdf["video"].to_numpy()
+    gt_sets = gtdf.groupby("user")["video"].apply(set)
+
+    def tops_of(model, meta=None):
+        _, top = ranks_and_topk(model, g, users)
+        lists = [set(x) for x in top[:, :10].tolist()]
+        if meta is not None:  # model nạp lại phải ra ĐÚNG R@10 test đã báo cáo
+            r10 = np.mean([len(lists[pos_of[u]] & gt) / len(gt) for u, gt in gt_sets.items()])
+            assert abs(r10 - meta["results"]["test"]["global"]["recall@10"]) < 1e-6, "model nạp lại lệch metrics.json"
+        return np.array([v in lists[u] for u, v in zip(ui, vi)], dtype=float)
+
+    co = CourseOrderRecommender()
+    co.fit(sp["graphs"]["train"])
+    hits = {"Course-order": tops_of(co)}
+    rg, sa = [], []
+    for s in seeds:
+        m, meta = load_gnn(ROOT / "artifacts" / RUNS["R-GCN"].format(seed=s), sp["graphs"]["train"])
+        rg.append(tops_of(m, meta))
+        d = ROOT / "artifacts" / SAS.format(seed=s)
+        meta = json.loads((d / "metrics.json").read_text())
+        m = SASRecRecommender(meta["model_config"])
+        m.build(sp["graphs"]["train"])
+        m.encoder.load_state_dict(torch.load(d / "model.pt", weights_only=True))
+        sa.append(tops_of(m, meta))
+    hits["R-GCN"], hits["SASRec"] = np.mean(rg, axis=0), np.mean(sa, axis=0)
+    pos_tab = breakdown(gtdf, hits, "A_vi_tri")
+
+    # Mô tả 2: R@10 test theo độ dài lịch sử (mức user, TB qua seed)
+    n_hist = torch.bincount(g[WATCHED].edge_index[0], minlength=g["student"].num_nodes).numpy()
+    grp_rows = []
+    means = {name: user_mean(pat, seeds, "test") for name, pat in runs}
+    bins = pd.cut(pd.Series(n_hist[means["SASRec"].index.to_numpy()], index=means["SASRec"].index),
+                  [0, 5, 20, 10**9], labels=["≤ 5 video", "6–20 video", "> 20 video"])
+    for b in bins.cat.categories:
+        idx = bins.index[bins == b]
+        grp_rows.append({"lịch sử": b, "số sinh viên": len(idx),
+                         **{name: f"{means[name].loc[idx].mean():.4f}" for name, _ in runs}})
+
+    verdict1 = "ĐẠT" if tc1["kết luận (≥4/5 seed, val + test)"] == "A HƠN" else "KHÔNG ĐẠT"
+    out = ["# SASRec — mô hình biết thứ tự xem — `python src/eval/report.py --sasrec`\n",
+           "Thiết kế + tiêu chí chốt 2026-12-18 TRƯỚC khi có số (docs/methodology.md \"SASRec\"). Lần thử thứ 4 nhằm vượt "
+           f"Course-order → TC1 dùng CI {SAS_TC1_LEVEL:.2%}. Dropout chọn trên val (seed 42): **{dropouts.pop()}**. "
+           f"5 seed {seeds}, pool global, warm user, paired bootstrap {BOOT} lần theo user. Đạt ⇔ CI > 0 ở ≥ "
+           f"{MIN_SEEDS}/{len(seeds)} seed trên CẢ val lẫn test.\n",
+           "## 1. Kết quả\n", md_table(pd.DataFrame(rows)), "\n", md_table(crit), "\n",
+           f"**TC1 (hơn Course-order): {verdict1}** · **TC2 (so với R-GCN): {tc2['kết luận (≥4/5 seed, val + test)']}** "
+           "(A = SASRec).\n",
+           "## 2. Từng seed\n", md_table(per_seed), "\n",
+           "## 3. Mô tả: cạnh GT test trúng top-10 theo vị trí (mức cạnh; R-GCN/SASRec TB 5 seed)\n",
+           "Đã kiểm: model nạp lại cho đúng R@10 test trong metrics.json (mọi seed).\n", md_table(pos_tab), "\n",
+           "## 4. Mô tả: R@10 test theo độ dài lịch sử (mức sinh viên, TB 5 seed)\n", md_table(pd.DataFrame(grp_rows)),
+           "\n"]
+    return "\n".join(out)
+
+
 def main():
     cfg = yaml.safe_load(open(ROOT / "configs/model_rgcn.yaml", encoding="utf-8"))
     if "--rq4" in sys.argv:
         md = rq4_report([int(s) for s in cfg["seeds_for_report"]])
         (ROOT / "artifacts" / "report_RQ4.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
+    if "--sasrec" in sys.argv:
+        md = sasrec_report([int(s) for s in cfg["seeds_for_report"]])
+        (ROOT / "artifacts" / "report_sasrec.md").write_text(md, encoding="utf-8")
+        print(md)
+        return
+    if "--shuffle" in sys.argv:
+        md = shuffle_report([int(s) for s in cfg["seeds_for_report"]])
+        (ROOT / "artifacts" / "report_shuffle.md").write_text(md, encoding="utf-8")
         print(md)
         return
     if "--extra" in sys.argv:

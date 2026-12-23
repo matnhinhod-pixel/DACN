@@ -89,3 +89,6 @@ serving:
   # trong khóa mục tiêu, xếp lại theo chương. Implemented, CHƯA Validated.
   path_length: 10
   max_path_length: 20
+  # Phiên demo (/session): lượt xem GIẢ ĐỊNH → tính lại embedding (~0,5 s, không train lại), chỉ trong bộ nhớ.
+  max_session_watches: 20      # tối đa lượt "Đã xem" mỗi sinh viên mỗi phiên
+  session_cache: 4             # số sinh viên giữ khung nhìn đã dựng (LRU; bị bỏ → dựng lại khi cần)

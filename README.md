@@ -1,106 +1,66 @@
-# HGNN Learning Recommendation System
+# EduGraph
 
-Đồ án chuyên ngành: hệ gợi ý video học tiếp theo trên MOOC bằng Heterogeneous
-Graph Neural Network (R-GCN), có giải thích kiểm chứng được.
+EduGraph gợi ý **video học tiếp theo** cho sinh viên trên MOOC bằng **R-GCN**. R-GCN là một mạng nơ-ron đồ thị chạy
+trên đồ thị dị thể gồm sinh viên, video, concept và khóa học. Mỗi gợi ý đi kèm lý do lấy từ chính lịch sử học của
+sinh viên. Dự án là đồ án chuyên ngành tại HUTECH, ở dạng research prototype.
 
-> **Research prototype**, không phải sản phẩm thị trường. Giá trị nằm ở phương
-> pháp và bằng chứng (R-GCN có vượt baseline không, trong điều kiện nào).
+## Công nghệ sử dụng
 
-## Kết quả chính (test, pool toàn cục, 841 sinh viên)
+| Phần | Công nghệ |
+|---|---|
+| Xử lý dữ liệu | Python 3.12, DuckDB, Polars, Parquet (streaming, chạy được trên máy 8 GB RAM) |
+| Model | PyTorch, PyTorch Geometric (chỉ cần CPU) |
+| Phục vụ | FastAPI |
+| Giao diện | HTML + JavaScript thuần, Bootstrap, Cytoscape.js |
+| Kiểm thử | pytest, Chromium headless (E2E) |
+
+## Phương pháp
+
+- **Đồ thị dị thể:** 4.845 sinh viên, 4.098 video, 25.453 concept, 122 khóa học. Có 4 loại cạnh: đã xem, thuộc
+  concept, thuộc khóa, đăng ký khóa.
+- **Chia theo thời gian:** tỉ lệ 70/15/15 với mốc thời gian chung cho mọi sinh viên. Cạnh chiều ngược chỉ được thêm
+  sau khi đã chia, để dữ liệu tương lai không lọt vào train (chống leakage).
+- **R-GCN:** 2 lớp, mỗi loại quan hệ có ma trận trọng số riêng. Học bằng loss BPR, dừng sớm theo Recall@10 trên val.
+- **Đánh giá:** xếp hạng trên toàn bộ video (full ranking). R-GCN được so với các baseline Popularity, Course-order,
+  Content-based, LightGCN và SASRec. Mỗi model học máy chạy 5 seed, khoảng tin cậy tính bằng bootstrap.
+- **Giải thích:** dùng các đường đi tối đa 3 bước trên đồ thị (qua concept, cùng khóa, khóa đã đăng ký, bạn học
+  khác). Đường được kiểm tra là có thật trong lịch sử học và có đo fidelity.
+
+Thiết kế và kết quả từng thí nghiệm: [docs/methodology.md](docs/methodology.md).
+
+## Kết quả chính
+
+Tập test gồm 841 sinh viên. Số liệu là Recall@10 trên toàn bộ 4.098 video.
+
 | Model | Recall@10 |
 |---|---|
-| Course-order | 0,1992 |
-| **R-GCN** (5 seed) | 0,0698 ± 0,0105 |
-| LightGCN | 0,0557 |
-| Content-based | 0,0466 |
-| R-GCN chỉ student–video | 0,0388 |
-| GCN đồng nhất | 0,0324 |
+| Course-order (video kế tiếp trong khóa) | **0,1992** |
+| SASRec | 0,1617 |
+| **R-GCN** | 0,0698 |
 | Popularity | 0,0073 |
 
-R-GCN hơn graph chỉ student–video (RQ1) và GCN đồng nhất (RQ2), nhưng **thua Course-order**
-(RQ3). Giải thích bằng đường đi đạt **partial fidelity**. Chi tiết, kiểm định và giới hạn:
-[docs/methodology.md](docs/methodology.md).
+- R-GCN tốt hơn Popularity khoảng 9 lần.
+- R-GCN hơn bản chỉ dùng quan hệ sinh viên–video (RQ1) và hơn GCN đồng nhất (RQ2), ổn định ở cả 5/5 seed.
+- R-GCN **chưa vượt Course-order**: 71% video sinh viên xem tiếp nằm ngay phía trước trong cùng khóa. Course-order nắm
+  được thứ tự này, còn R-GCN thì không.
 
-Kiểm tra thêm (tiêu chí chốt trước khi có số):
-- **Vì sao thua Course-order:** 71% video đáp án nằm phía trước trong cùng khóa; R-GCN không biết sinh viên đang ở đâu trong khóa.
-- **Ablation:** bỏ quan hệ khóa–video (`contains`) làm R@10 tụt 0,0698 → 0,0438, đóng góp riêng duy nhất đạt tiêu chí.
-- **RQ2 cân tham số:** R-GCN cùng số tham số với GCN đồng nhất vẫn hơn → lợi thế không do model lớn hơn.
-- **Sinh viên mới:** chưa xem và chưa đăng ký thì R-GCN kém Popularity ~3 lần → demo dùng Popularity cho nhóm này.
-- **Tái lập:** chạy lại từ commit sạch cho số trùng từng chữ số.
+## Chạy nhanh
 
-## Trạng thái
-| Giai đoạn | Nội dung | Trạng thái |
+```bash
+make -f tasks.mk setup && source .venv/bin/activate   # cài môi trường
+make -f tasks.mk api                                  # mở http://127.0.0.1:8000/
+```
+
+| Tài khoản | Mật khẩu | Quyền |
 |---|---|---|
-| L1 | Bảng so sánh model, RQ1–RQ3, 5 seed, Holm | Xong |
-| L2 | Giải thích bằng đường đi + fidelity có đối chứng | Xong |
-| Demo | FastAPI + web sinh viên / quản trị | Xong |
-| Làm chắc | Target train lại, tái lập, dự phòng sinh viên mới | Xong (2026-12-06) |
-| GĐ2 | Năng lực xấp xỉ từ hành vi xem (RQ4) | Xong (2026-12-06): **không đạt** — mức phủ không giúp |
-| GĐ3 | Gợi ý theo mục tiêu + lộ trình (chỉ demo) | Implemented, chưa Validated (2026-12-06): `/courses`, `/path`, thẻ lộ trình |
-| GĐ4 | Tùy chọn: hệ hai tầng / attention / khảo sát nhỏ | Kế hoạch |
+| `admin` | `a` | Quản trị: xem mọi sinh viên và trang bằng chứng nghiên cứu |
+| `1` … `20` | `a` | Sinh viên demo, xếp theo số video đã xem tăng dần; chỉ xem dữ liệu của mình |
 
-## Cài đặt (Ubuntu, CPU, Python 3.12)
-Makefile của dự án tên là `tasks.mk`, nên lệnh nào cũng kèm `-f tasks.mk`.
-```bash
-make -f tasks.mk setup      # tạo .venv + torch CPU + dependencies
-source .venv/bin/activate   # các lệnh dưới cần venv đang bật
-make -f tasks.mk test       # leakage BẮT BUỘC pass
-```
-Clone mới chưa có `data/` và `model.pt` (không commit), nên test cần dữ liệu thật sẽ skip.
+Server cần có `data/` và model đã train trên máy (hai thứ này không có trong repo). Chạy test: `make -f tasks.mk test`.
 
-## Quy trình
-| Lệnh (`make -f tasks.mk …`) | Việc |
-|---|---|
-| `etl` | Lọc CS subset từ file thô → Parquet (đo peak RAM) |
-| `graph` | Build HeteroData + temporal split |
-| `baseline` | Popularity, Course-order, Content-based qua khung đánh giá |
-| `train-l1` | Train lại 4 model GNN của bảng L1 × 5 seed (~1 giờ CPU; ghi đè `*_wd0_s*`, đặt `L1_TAG=…` để giữ bản cũ) |
-| `repro` | Train R-GCN seed 42 vào `rgcn_repro_s42` rồi so R@10 với `rgcn_wd0_s42` |
-| `report`, `analysis` | Bảng L1 và phân tích RQ1–RQ3 từ artifacts đã train |
-| `explain`, `explain-sanity`, `explain-compare`, `explain-best` | Giải thích + fidelity (mỗi lần fidelity ~1 giờ CPU) |
-| `ablation`, `ablation-graph`, `ablation-nofilter` | Chạy ablation (5 seed) |
-| `report-ablation`, `analysis-ablation`, `report-final` | Bảng ablation, phân tích lỗi, kiểm định Holm |
-| `api` | FastAPI + giao diện web tại http://127.0.0.1:8000/ |
+## Dữ liệu và giấy phép
 
-Train một model: `src/train/run.py`, ví dụ
-```bash
-python src/train/run.py --model rgcn --seed 1 --tag thu_s1 --no-log   # → artifacts/rgcn_thu_s1/
-```
-Tái lập đã kiểm (2026-12-06): R-GCN seed 42 chạy lại từ commit sạch d16e03f cho R@10 val/test **trùng từng chữ số**
-với số đã báo cáo (CPU 1 luồng, `train.deterministic: true`).
-
-## Giao diện
-- `/` — sinh viên: top-5 gợi ý, đồ thị giải thích, hồ sơ học tập. Sinh viên chưa xem và chưa đăng ký khóa nào
-  (379/4.845) được gợi ý bằng Popularity, có cảnh báo "không cá nhân hóa".
-- `/admin.html` — model & RQ, explainability, dữ liệu, tra cứu sinh viên.
-
-Cần `data/` và các artifacts đã train trên máy. Chi tiết: [frontend/README.md](frontend/README.md).
-
-## Phần cứng & môi trường
-- Ubuntu, i5-11320H, **8 GB RAM**, không GPU CUDA.
-- ETL streaming (DuckDB → Parquet). **Toàn bộ train chạy trên CPU của máy này**
-  (R-GCN ~5 giây/epoch, ~1 GB RAM), không dùng GPU cloud.
-- Tái lập: `train.deterministic: true` (CPU 1 luồng); version pin trong `requirements.txt`.
-
-## Cấu trúc
-```
-configs/     tham số (YAML) — đổi thí nghiệm không sửa code
-src/etl/     lọc dữ liệu, build graph (streaming, 8 GB-safe)
-src/graph/   schema + temporal split (chống leakage) + sampling
-src/models/  baseline + R-GCN (cùng interface base.py)
-src/eval/    metrics, full ranking, explainability, báo cáo
-src/train/   vòng train, entrypoint
-src/serving/ FastAPI (nạp model tĩnh)
-frontend/    HTML + JS thuần, thư viện lưu sẵn (chạy offline)
-tests/       leakage, metrics, evaluate, R-GCN, explain, API + E2E (87 test)
-docs/        methodology.md, architecture.md
-artifacts/   metrics.json + báo cáo (.md) của các run
-```
-
-## Nguyên tắc (xem DAILY_CHECKLIST)
-1. Luôn có một thứ chạy end-to-end. 2. Đổi một biến mỗi run. 3. Mỗi ngày một
-artifact. 4. Số đẹp bất thường → nghi leakage. 5. Chưa khóa lõi thì chưa mở rộng.
-
-## Dữ liệu
-MOOCCubeX (mooccube2), CS subset, học kỳ thu 2020. License GPL-3.0. Trích dẫn Yu et al., CIKM 2021.
-Tải: https://github.com/THU-KEG/MOOCCubeX — chỉ tải file cần (xem `configs/data.yaml`).
+- Dữ liệu: **MOOCCubeX**, tập con ngành Khoa học máy tính, học kỳ thu 2020. Giấy phép GPL-3.0.
+  Tải tại https://github.com/THU-KEG/MOOCCubeX, chỉ cần các file liệt kê trong `configs/data.yaml`.
+- Trích dẫn: Yu et al., *MOOCCubeX: A Large Knowledge-centered Repository for Adaptive Learning in MOOCs*, CIKM 2021.
+- Thư viện giao diện đi kèm: Bootstrap (MIT), Cytoscape.js (MIT), font Nunito (OFL).

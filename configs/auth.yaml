@@ -1,0 +1,27 @@
+# Tài khoản DEMO (2026-12-12; đổi 2026-12-23) — đăng nhập + phân quyền, KHÔNG có đăng ký. Chỉ lưu mã băm scrypt
+# (salt riêng), KHÔNG có mật khẩu gốc. Mật khẩu demo ghi ở README. Đổi/thêm: python -m src.serving.auth hash → dán vào
+# password_hash. Sinh viên = 20 sinh viên demo (/students?limit=20); tên đăng nhập 1–20 = xếp theo số video đã xem
+# TĂNG dần (bằng nhau → theo mã), student_id = mã sinh viên thật mà tài khoản được xem.
+session_hours: 8
+accounts:
+  admin: {role: admin, password_hash: "scrypt$16384$8$1$66181b3aca4d87fc2e69c1f8555c5c50$40a92887b6ed0ac743fa909571653f079fe2d2107bbf76d0da9810c80fc8d345"}
+  "1": {role: student, student_id: U_13450354, password_hash: "scrypt$16384$8$1$a827b5a2ad3a47cd6d9c0d700530f115$3122df40d8431225865df0641058a289957b8cc89d080aeb5342cfbc3a467579"}  # 3 video
+  "2": {role: student, student_id: U_14748629, password_hash: "scrypt$16384$8$1$aacb120a43ff91e6abc8f812b465f61d$11eae67491b041bf81d52379403399884f277d2dd5dc7d269821dee729902bc1"}  # 5 video
+  "3": {role: student, student_id: U_15453313, password_hash: "scrypt$16384$8$1$871eea84469b62c9465f6e7440c4a615$a108622bbe8493ce2c75fc2e83b7091c546b3c847c5c9980878c05552b6d0061"}  # 5 video
+  "4": {role: student, student_id: U_22771434, password_hash: "scrypt$16384$8$1$84f0c3f4892b99e257737f9ffc038836$e7dfdd1b32a974d7f1df970aae91c9f3c4d6b1bbd7ad9d024b026ea5c228c9a2"}  # 5 video
+  "5": {role: student, student_id: U_2648476, password_hash: "scrypt$16384$8$1$2590647c32f1efef027c7b8b66350106$c190f81feb6fb5ba3274c055c90f997877522693776354e0b57b9a1f1746a75c"}  # 5 video
+  "6": {role: student, student_id: U_33356104, password_hash: "scrypt$16384$8$1$6a843ac3f66e900c406ef6128ec5617b$717be0f4ed837743d05d43b843febda8159f7e1b2c02e369de917ba5f2f78736"}  # 5 video
+  "7": {role: student, student_id: U_100203, password_hash: "scrypt$16384$8$1$248b539a962d14ba55b85e8869363aa5$19bba4ebfe00a9668a24c7f93f9202e48baefe4577c99939654ac6d27e419f40"}  # 6 video
+  "8": {role: student, student_id: U_31640169, password_hash: "scrypt$16384$8$1$ad26654f01ad018da82f17319e1393c0$fec58508235b299b0c4de76586919faca68b5f15d8879d97b46178a01064ead2"}  # 6 video
+  "9": {role: student, student_id: U_32126361, password_hash: "scrypt$16384$8$1$cd7ee8f08e1cdc74d6d9970da0ef80d2$62b499328edfbcc2f0718b8f5b11c1aa423064c5a600a72d1be1fc5b09552d86"}  # 6 video
+  "10": {role: student, student_id: U_4048751, password_hash: "scrypt$16384$8$1$f73e6093324dc3aee162b1b9fc4ca74a$a8929db1adae4a62e01773ca51c3e26d220dd220f4f5dcb779344345d69f3f74"}  # 6 video
+  "11": {role: student, student_id: U_33988778, password_hash: "scrypt$16384$8$1$3adb3abd359ad765bae841c86a9e64a7$27854015cf3ec0d4d5fc65882fe382c146fd890e11c81b449390b90f900c1bc8"}  # 7 video
+  "12": {role: student, student_id: U_6608971, password_hash: "scrypt$16384$8$1$3ffd4947174d8b7c4732c0c994e136c3$06db3cac197b500812c4ffcbd410796e055a3d00de6b23f93de2834fb3f58f18"}  # 7 video
+  "13": {role: student, student_id: U_30286808, password_hash: "scrypt$16384$8$1$7495c852725647a698fa4d9d82d1650c$e425820d7fc31e0d316804d8422423cdb8c714353a256764c4adacdc5d0606c3"}  # 8 video
+  "14": {role: student, student_id: U_30990679, password_hash: "scrypt$16384$8$1$b9e6639bdc60b29a1b6a05db3fdc9031$919459fa355486b0802fcbeb6c00c25b5e9bf6c7b0d3055c709963323a7288d8"}  # 8 video
+  "15": {role: student, student_id: U_11810580, password_hash: "scrypt$16384$8$1$3ae0506a97519727fe9709965e5f7566$d3b3123209c1b14900b9cd2ac7fa04c49b3d22bd42bb7171555f46e5250ebc8a"}  # 9 video
+  "16": {role: student, student_id: U_31182002, password_hash: "scrypt$16384$8$1$f9f3301020107c9f422b7af32087130c$a1d4d78dc422892716d8083e2f022393e0a7958f3aac98edfdde1b854bd52477"}  # 10 video
+  "17": {role: student, student_id: U_29013926, password_hash: "scrypt$16384$8$1$22fbebf25de56b137e23e725d24adabb$bb5b853cb7c9e59d3171263f890c22e467e2f7c88b8e097e3eb1bc8d6f71aad1"}  # 16 video
+  "18": {role: student, student_id: U_30730152, password_hash: "scrypt$16384$8$1$8b54c794b398603d81541791f970bca3$04888136e7c12330e1ed81874959b8861dd21d03065876e8755239379a2474c5"}  # 16 video
+  "19": {role: student, student_id: U_1789927, password_hash: "scrypt$16384$8$1$8982af2de14df44ead7f18fb7a1bd7d9$67fcf792a6e790fd8f07d9378087466b138719d242bf66bb82c805b9adf15b08"}  # 27 video
+  "20": {role: student, student_id: U_997506, password_hash: "scrypt$16384$8$1$18f8f5123cb7f122db114bec284013c1$74148e9cdf7c1dcf98629cdcfbbea0872d471484f26505cd84c93eec8cc906c6"}  # 27 video

@@ -1,0 +1,36 @@
+# Cấu hình SASRec (đối chứng RQ3: mô hình biết thứ tự xem). Thiết kế + tiêu chí CHỐT 2026-12-18 TRƯỚC khi có số:
+# docs/methodology.md "SASRec — mô hình biết thứ tự xem". Tham số DUY NHẤT được chọn theo val: model.dropout ∈ {0.2, 0.5}
+# (seed 42). Mọi thứ khác cố định — KHÔNG dò thêm.
+
+processed_dir: data/processed
+splits_dir: data/processed/splits
+artifacts_dir: artifacts
+run_name: sasrec
+
+model:
+  name: sasrec
+  hidden_dim: 64          # = R-GCN
+  num_layers: 2           # số khối self-attention
+  num_heads: 1
+  max_len: 50             # giữ 50 video cuối (p90 độ dài lịch sử warm user ~25)
+  dropout: 0.2            # chọn trong {0.2, 0.5} theo val, seed 42
+
+train:
+  epochs: 100             # trần, dừng bằng early stopping (như GNN)
+  lr: 0.001
+  weight_decay: 0.0       # như mọi GNN
+  batch_size: 128         # số CHUỖI (sinh viên) mỗi bước
+  early_stop_patience: 10
+  early_stop_metric: recall@10
+  deterministic: true     # CPU 1 luồng (tái lập)
+
+eval:                     # GIỐNG HỆT configs/model_rgcn.yaml
+  k_values: [5, 10, 20]
+  candidate_scopes: [global, enrolled_courses]
+  full_ranking: true
+  warm_users_only: true
+  eval_batch_size: 256
+  bootstrap_samples: 1000
+
+seed: 42
+seeds_for_report: [42, 1, 2, 3, 4]

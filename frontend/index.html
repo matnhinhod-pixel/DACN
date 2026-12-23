@@ -1,11 +1,13 @@
 <!doctype html>
 <!--
   Demo W07 — giao diện dashboard theo bố cục + bảng màu Mazer (zuramai/mazer, MIT) (2026-11-28):
-  sidebar trắng 300px (mục chọn tô #435ebe) · nội dung col-9 (hero, 4 thẻ thống kê, top-5, khóa/chủ đề)
+  sidebar trắng 340px (mục chọn tô #435ebe) · nội dung col-9 (hero, 4 thẻ thống kê, top-5, khóa/chủ đề)
   · đồ thị giải thích (Cytoscape.js, vendor/, MIT) · cột phải col-3 (thẻ sinh viên, xem gần đây, donut số đường theo loại). Chỉ tham khảo bố cục/màu,
   KHÔNG chép mã Mazer: CSS tự viết + Bootstrap 5.3.3 (vendor/) + font Nunito (vendor/nunito, OFL) → chạy offline.
   FastAPI phục vụ tại "/" (cùng origin với API → không cần CORS): make -f tasks.mk api → http://127.0.0.1:8000/
-  Trang KHÔNG chứa logic gợi ý/dịch: chỉ hiển thị JSON của /students, /recommend, /profile.
+  Trang KHÔNG chứa logic gợi ý/dịch: chỉ hiển thị JSON của /students, /recommend, /profile, /next, /session,
+  /courses, /path. Sát thực tế (2026-12-06): hai thẻ "Học tiếp" (Course-order) + "Có thể bạn bỏ lỡ" (R-GCN, bỏ trùng),
+  nút "✓ Đã xem" (POST /session/watch → tính lại, không train lại), mỗi gợi ý một lý do chính + "Xem thêm".
   Dữ liệu chèn bằng textContent (không chèn HTML) → tên lạ không phá được trang.
 -->
 <html lang="vi">
@@ -43,23 +45,23 @@
     }
     * { box-sizing: border-box; }
     body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
-           font-size: 15px; margin: 0; }
+           font-size: 20px; margin: 0; }
     a { color: var(--link); text-decoration: none; }
     h1, h2, h3, h4, h5, h6 { color: var(--heading); font-weight: 700; }
 
     /* ---------- sidebar ---------- */
-    .sidebar { position: fixed; inset: 0 auto 0 0; width: 300px; background: var(--card); overflow-y: auto;
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: 340px; background: var(--card); overflow-y: auto; overflow-x: hidden;
                display: flex; flex-direction: column; padding: 28px 24px 20px; z-index: 20;
                transition: transform .5s cubic-bezier(.22,1,.36,1); }
     .side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; color: var(--heading); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 27px; color: var(--heading); }
     .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
-                  display: grid; place-items: center; font-size: 16px; }
+                  display: grid; place-items: center; font-size: 21px; }
     .theme-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 0; }
     .theme-switch svg { width: 16px; height: 16px; }
     .theme-switch .form-check-input { margin: 0; cursor: pointer; }
     .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
-    .nav-label { font-size: 15px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
+    .nav-label { font-size: 20px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
     .nav-item { display: flex; align-items: center; gap: 12px; padding: .7rem 1rem; border-radius: .5rem;
                 color: var(--heading); font-weight: 600; margin-bottom: 4px; transition: background .3s; }
     .nav-item:hover { background: var(--soft); color: var(--heading); }
@@ -67,47 +69,51 @@
     .nav-item.disabled { color: var(--muted); font-weight: 500; cursor: default; }
     .nav-item.disabled:hover { background: transparent; }
     .nav-item svg { width: 19px; height: 19px; flex: none; color: inherit; opacity: .85; }
-    .soon { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .soon { margin-left: auto; font-size: 16px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .user-box { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; color: var(--heading); }
+    .user-box + .side-box { margin-top: 0; }
+    .role-student .admin-only { display: none !important; }
     .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
-    .side-box h6 { font-size: 14px; margin: 0 0 4px; }
-    .side-box p { font-size: 12.5px; color: var(--muted); margin: 0; }
+    .side-box h6 { font-size: 19px; margin: 0 0 4px; }
+    .side-box p { font-size: 17.5px; color: var(--muted); margin: 0; }
 
     /* ---------- vùng chính ---------- */
-    .main { margin-left: 300px; min-height: 100vh; padding: 28px 32px 40px; }
+    .main { margin-left: 340px; min-height: 100vh; padding: 28px 32px 40px; }
     .page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-    .page-head h1 { font-size: 26px; margin: 0 0 2px; }
+    .page-head h1 { font-size: 31px; margin: 0 0 2px; }
     .page-head p { margin: 0; color: var(--muted); }
     .icon-btn { width: 40px; height: 40px; border: 0; background: var(--card); border-radius: .5rem; box-shadow: var(--shadow);
                 display: none; place-items: center; color: var(--heading); cursor: pointer; flex: none; }
     .icon-btn svg { width: 19px; height: 19px; }
     .search { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: .5rem; box-shadow: var(--shadow);
               padding: 0 12px; height: 42px; width: min(360px, 100%); margin: 0 0 0 auto; }
-    .search input { border: 0; outline: 0; background: transparent; color: var(--heading); width: 100%; font: inherit; font-size: 14px; }
+    .search input { border: 0; outline: 0; background: transparent; color: var(--heading); width: 100%; font: inherit; font-size: 19px; }
     .search input::placeholder { color: var(--muted); }
     .search svg { width: 17px; height: 17px; color: var(--muted); flex: none; }
-    kbd.k { background: var(--soft); color: var(--muted); border-radius: 6px; font-size: 11px; padding: 1px 6px; }
+    kbd.k { background: var(--soft); color: var(--muted); border-radius: 6px; font-size: 16px; padding: 1px 6px; }
 
     .card-x { background: var(--card); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
-    .card-title-x { color: var(--heading); font-weight: 700; font-size: 17px; margin: 0 0 16px; display: flex;
+    .card-title-x { color: var(--heading); font-weight: 700; font-size: 22px; margin: 0 0 16px; display: flex;
                     align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .muted { color: var(--muted); }
-    .xs { font-size: 12.5px; }
+    .xs { font-size: 17.5px; }
     .bar { height: 8px; background: var(--soft); border-radius: 999px; overflow: hidden; }
     .bar > span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
-    .pill { background: var(--soft); color: var(--heading); border-radius: 999px; padding: 2px 10px; font-size: 12px;
+    .pill { background: var(--soft); color: var(--heading); border-radius: 999px; padding: 2px 10px; font-size: 17px;
             font-weight: 700; white-space: nowrap; }
     .btn-primary-x { display: inline-block; background: var(--primary); color: var(--primary-fg); border: 0; border-radius: .5rem;
-                     padding: 9px 18px; font-weight: 700; font-size: 14px; }
+                     padding: 9px 18px; font-weight: 700; font-size: 19px; }
     .btn-primary-x:hover { color: var(--primary-fg); filter: brightness(1.08); }
     .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: #fff;
-              display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
-    .avatar.sm { width: 32px; height: 32px; font-size: 11px; }
-    .avatar.xl { width: 64px; height: 64px; font-size: 20px; }
+              display: grid; place-items: center; font-weight: 800; font-size: 18px; flex: none; }
+    .avatar.sm { width: 32px; height: 32px; font-size: 16px; }
+    .avatar.xl { width: 64px; height: 64px; font-size: 25px; }
 
     /* hero (giữ theo yêu cầu) */
     .hero { position: relative; overflow: hidden; display: flex; gap: 16px; align-items: center; }
-    .hero h2 { font-size: 24px; margin: 0 0 6px; }
-    .hero h3 { font-size: 18px; font-weight: 600; color: var(--fg); margin: 0 0 10px; line-height: 1.35; }
+    .hero h2 { font-size: 29px; margin: 0 0 6px; }
+    .hero h3 { font-size: 23px; font-weight: 600; color: var(--fg); margin: 0 0 10px; line-height: 1.35; }
     .hero p { color: var(--muted); margin: 0 0 16px; max-width: 46ch; }
     .confetti { position: absolute; width: 6px; height: 6px; border-radius: 50%; opacity: .85; }
 
@@ -117,26 +123,27 @@
     .stats-icon svg { width: 22px; height: 22px; }
     .stats-icon.purple { background: var(--p1); } .stats-icon.blue { background: var(--p2); }
     .stats-icon.green { background: var(--p3); }  .stats-icon.red { background: var(--p4); }
-    .stat h6 { color: var(--muted); font-weight: 600; font-size: 13px; margin: 0 0 2px; }
-    .stat .num { color: var(--heading); font-weight: 800; font-size: 22px; line-height: 1.1; }
+    .stat h6 { color: var(--muted); font-weight: 600; font-size: 18px; margin: 0 0 2px; }
+    .stat .num { color: var(--heading); font-weight: 800; font-size: 27px; line-height: 1.1; }
 
     /* khóa đang học / chủ đề */
     .lp-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
     .lp-item:first-child { padding-top: 0; }
     .lp-item:last-child { border-bottom: 0; padding-bottom: 0; }
-    .lp-item b { display: block; color: var(--heading); font-size: 14.5px; margin-bottom: 8px; line-height: 1.3; }
+    #goalCourse, #goalTarget { font-size: 17px; }
+    .lp-item b { display: block; color: var(--heading); font-size: 19.5px; margin-bottom: 8px; line-height: 1.3; }
     .rank-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-    .rank-row .name { flex: 1; min-width: 0; color: var(--heading); font-weight: 600; font-size: 14px; line-height: 1.25;
+    .rank-row .name { flex: 1; min-width: 0; color: var(--heading); font-weight: 600; font-size: 19px; line-height: 1.25;
                       overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
                       -webkit-box-orient: vertical; }
 
     /* thẻ sinh viên (cột phải) */
     .student-card { text-align: center; }
     .student-card .avatar { margin: 0 auto 10px; }
-    .student-card h5 { margin: 0; font-size: 18px; }
+    .student-card h5 { margin: 0; font-size: 23px; }
     .student-card select { width: 100%; height: 40px; border: 1px solid var(--border); border-radius: .5rem;
-                           background: var(--card); color: var(--heading); padding: 0 10px; font: inherit; font-size: 14px; }
-    .toggle { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--fg);
+                           background: var(--card); color: var(--heading); padding: 0 10px; font: inherit; font-size: 19px; }
+    .toggle { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 19px; color: var(--fg);
               cursor: pointer; user-select: none; margin: 0; }
     .toggle .form-check-input { margin: 0; }
 
@@ -145,7 +152,7 @@
     .donut::after { content: ""; position: absolute; inset: 36px; border-radius: 50%; background: var(--card); }
     .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
     .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
-    .legend b { display: block; color: var(--heading); font-size: 17px; padding-left: 15px; }
+    .legend b { display: block; color: var(--heading); font-size: 22px; padding-left: 15px; }
 
     /* thẻ gợi ý */
     .rec { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
@@ -153,32 +160,51 @@
     .rec .title { color: var(--heading); font-weight: 700; }
     .rank { width: 36px; height: 36px; border-radius: .5rem; background: var(--primary); color: var(--primary-fg);
             display: grid; place-items: center; font-weight: 800; flex: none; }
-    .why { list-style: none; padding: 0; margin: 12px 0 0; font-size: 14px; }
+    .why { list-style: none; padding: 0; margin: 12px 0 0; font-size: 19px; }
     .why li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px dashed var(--border); }
-    .kind { border-radius: .4rem; padding: 2px 8px; font-size: 11.5px; font-weight: 800; color: var(--on-p); white-space: nowrap;
+    .kind { border-radius: .4rem; padding: 2px 8px; font-size: 16.5px; font-weight: 800; color: var(--on-p); white-space: nowrap;
             margin-top: 1px; }
     .kind-P1_concept { background: var(--p1); }
     .kind-P2_same_course { background: var(--p2); }
     .kind-P3_enrolled { background: var(--p3); }
     .kind-P4_collaborative { background: var(--p4); }
-    .zh { color: var(--muted); font-size: 12.5px; }
-    .hist li { padding: 9px 0; border-bottom: 1px solid var(--border); color: var(--heading); font-weight: 600; font-size: 14px; }
+    .zh { color: var(--muted); font-size: 17.5px; }
+    .why-more summary { cursor: pointer; color: var(--link); font-size: 17.5px; font-weight: 700; padding: 6px 0 0; }
+    .why-more .why { margin-top: 4px; }
+    .reasons { list-style: none; padding: 0; margin: 12px 0 0; font-size: 19px; }
+    .reasons li { padding: 6px 0 6px 22px; position: relative; border-top: 1px dashed var(--border); }
+    .reasons li::before { content: "•"; position: absolute; left: 6px; color: var(--primary); font-weight: 800; }
+    .research { margin-top: 10px; }
+    .research > summary { font-size: 17.5px; color: var(--muted); cursor: pointer; }
+    .scope { font-size: 16px; color: var(--muted); }
+    .kind-next { background: var(--primary); color: var(--primary-fg); }
+    .ctx { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 16.5px; font-weight: 700; margin-top: 4px; }
+    .ctx-skipped { background: #fff3cd; color: #664d03; }
+    .ctx-ahead { background: var(--soft); color: var(--heading); }
+    .ctx-new { background: var(--soft); color: var(--muted); }
+    [data-theme="dark"] .ctx-skipped { background: #4d3d06; color: #ffe08a; }
+    .watch-btn { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
+                 padding: 3px 10px; font: inherit; font-size: 17.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
+    .watch-btn:hover { background: var(--soft); }
+    .watch-btn:disabled { opacity: .5; cursor: wait; }
+    .btn-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+    .hist li { padding: 9px 0; border-bottom: 1px solid var(--border); color: var(--heading); font-weight: 600; font-size: 19px; }
     .hist li .xs { font-weight: 400; }
     .hist li:last-child { border-bottom: 0; }
 
     /* đồ thị giải thích (Cytoscape.js) */
     .graph-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .graph-pick button { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: 999px;
-                         padding: 3px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+                         padding: 3px 12px; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
     .graph-pick button.active { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
     .graph-box { height: 460px; position: relative; overflow: hidden;
                  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
                  display: grid; place-items: center; color: var(--muted); }
-    .graph-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; color: var(--fg); }
+    .graph-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 17.5px; color: var(--fg); }
     .graph-legend .sw { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
     .graph-legend .ln { display: inline-block; width: 18px; height: 4px; margin-right: 6px; vertical-align: 2px; border-radius: 2px; }
     .to-graph { border: 1px solid var(--border); background: var(--card); color: var(--link); border-radius: .5rem;
-                padding: 3px 10px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
+                padding: 3px 10px; font: inherit; font-size: 17.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
     .to-graph:hover { background: var(--soft); }
 
     .alert { border-radius: var(--radius); }
@@ -190,8 +216,8 @@
     }
     @media (min-width: 1200px) and (max-width: 1399px) {  /* cột phải hẹp */
       .student-card { padding: 22px 12px; }
-      .student-card select { font-size: 13px; padding: 0 4px; }
-      .student-card .toggle { font-size: 13px; }
+      .student-card select { font-size: 18px; padding: 0 4px; }
+      .student-card .toggle { font-size: 18px; }
     }
   </style>
 </head>
@@ -211,10 +237,13 @@
   <a class="nav-item active" href="#top">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
     Tổng quan</a>
+  <a class="nav-item" href="#nextCard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    Học tiếp</a>
   <a class="nav-item" href="#recsCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6L3.3 9.2l6.1-.6z"/></svg>
-    Gợi ý cho bạn</a>
-  <a class="nav-item" href="#graphCard">
+    Có thể bạn bỏ lỡ</a>
+  <a class="nav-item admin-only" href="#graphCard">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 6l4 4M18 6l-4 4M6 18l4-4M18 18l-4-4"/></svg>
     Đồ thị giải thích</a>
   <a class="nav-item" href="#goalCard">
@@ -224,24 +253,25 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
     Lịch sử học</a>
 
-  <div class="nav-label">Quản trị</div>
-  <a class="nav-item" href="admin.html#model">
+  <div class="nav-label admin-only">Quản trị</div>
+  <a class="nav-item admin-only" href="admin.html#model">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
     Model &amp; RQ</a>
-  <a class="nav-item" href="admin.html#explain">
+  <a class="nav-item admin-only" href="admin.html#explain">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M7.5 8l9 8"/></svg>
     Explainability</a>
-  <a class="nav-item" href="admin.html#data">
+  <a class="nav-item admin-only" href="admin.html#data">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
     Dữ liệu</a>
-  <a class="nav-item" href="admin.html#students">
+  <a class="nav-item admin-only" href="admin.html#students">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
     Tra cứu sinh viên</a>
 
-  <div class="side-box mt-4">
-    <h6>Research prototype</h6>
-    <p>Dữ liệu MOOCCubeX (CS, thu 2020). Gợi ý từ R-GCN; mỗi lý do là một đường có thật trong lịch sử học.</p>
+  <div class="user-box mt-4">
+    <div><div class="xs muted">Đăng nhập</div><b id="meName">—</b> <span class="xs muted" id="meRole"></span></div>
+    <button class="watch-btn" type="button" id="logoutBtn">Đăng xuất</button>
   </div>
+
 </aside>
 
 <!-- ================= MAIN ================= -->
@@ -277,8 +307,9 @@
         <div style="flex:1;min-width:0">
           <h2 id="hello">Xin chào 👋</h2>
           <h3>Hôm nay bạn muốn học gì tiếp?</h3>
-          <p>Gợi ý dựa trên lịch sử học và đồ thị khóa học – concept. Mỗi gợi ý kèm lý do có thật trong lịch sử của bạn.</p>
-          <a class="btn-primary-x" href="#recsCard">Xem gợi ý</a>
+          <p>"Học tiếp" theo thứ tự khóa bạn đang học; "Có thể bạn bỏ lỡ" do R-GCN chọn từ lịch sử học và đồ thị
+            khóa học – concept, kèm lý do có thật trong lịch sử của bạn.</p>
+          <a class="btn-primary-x" href="#nextCard">Xem gợi ý</a>
         </div>
         <!-- minh họa tự vẽ: chồng sách + mũ tốt nghiệp, tô theo bảng màu -->
         <svg width="180" height="140" viewBox="0 0 170 140" aria-hidden="true">
@@ -312,8 +343,20 @@
         </div></div>
       </div>
 
+      <!-- 1. Học tiếp (Course-order) -->
+      <section class="card-x mb-4" id="nextCard">
+        <div class="card-title-x">Học tiếp <span class="muted xs fw-normal" id="nextMeta"></span></div>
+        <div id="nextItems"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
+      </section>
+
+      <!-- 2. Có thể bạn bỏ lỡ (R-GCN, bỏ video đã có ở Học tiếp) -->
+      <section class="card-x mb-4" id="recsCard">
+        <div class="card-title-x">Có thể bạn bỏ lỡ</div>
+        <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
+      </section>
+
       <!-- đồ thị giải thích -->
-      <section class="card-x mb-4" id="graphCard">
+      <section class="card-x mb-4 admin-only" id="graphCard">
         <div class="card-title-x">Đồ thị giải thích <span class="muted xs fw-normal">đường có thật trong lịch sử của bạn</span></div>
         <div class="graph-pick" id="graphPick"></div>
         <div class="graph-box" id="graph" role="img" aria-label="Đồ thị các đường nối lịch sử học với video gợi ý">Đang tải…</div>
@@ -332,21 +375,11 @@
           <span><span class="ln" style="background:var(--p4)"></span>P4 Cộng tác</span>
         </div>
         <div class="xs mt-2" id="graphInfo" style="color:var(--heading)">Bấm vào một node để xem tên đầy đủ.</div>
-        <div class="xs muted mt-1">Mỗi gợi ý vẽ tối đa 1 đường mỗi loại (chọn ngẫu nhiên, giống thẻ gợi ý bên dưới).
-          Đường cho biết gợi ý <b>nối</b> với lịch sử ra sao; mức ảnh hưởng thật lên model chỉ đo được một phần (W06).</div>
-      </section>
-
-      <!-- top-5 -->
-      <section class="card-x mb-4" id="recsCard">
-        <div class="card-title-x">Top-5 gợi ý cho bạn <span class="muted xs fw-normal" id="meta"></span></div>
-        <div class="xs muted mb-3">Mỗi lý do là một đường có thật trong lịch sử (đã kiểm). Mức trung thành với model
-          (fidelity) đo trên <b>mẫu</b> sinh viên đạt <b>một phần</b>; chưa đo riêng cho từng gợi ý dưới đây.</div>
-        <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
       </section>
 
       <!-- GĐ3: lộ trình theo mục tiêu -->
       <section class="card-x mb-4" id="goalCard">
-        <div class="card-title-x">Lộ trình theo mục tiêu <span class="muted xs fw-normal">thử nghiệm — chưa được đánh giá</span></div>
+        <div class="card-title-x">Lộ trình theo mục tiêu</div>
         <div class="row g-2 mb-2">
           <div class="col-md-7"><label class="xs muted" for="goalCourse">Khóa mục tiêu</label>
             <select id="goalCourse" class="form-select form-select-sm" disabled><option>—</option></select></div>
@@ -356,10 +389,6 @@
         <div class="xs muted mb-2" id="pathMeta"></div>
         <div class="alert alert-warning d-none py-1 xs" id="pathWarn"></div>
         <div id="pathSteps"><div class="muted">Chọn một sinh viên…</div></div>
-        <div class="xs muted mt-2">Lộ trình = các video bạn <b>chưa xem</b> từ vị trí hiện tại (video xem gần nhất trong khóa)
-          đến video đích. Nếu nhiều hơn 10, giữ 10 video R-GCN chấm điểm cao nhất rồi <b>xếp theo thứ tự chương</b>.
-          Thứ tự lấy từ giáo trình, không từ quan hệ tiên quyết (dữ liệu gần như không có). Chưa được đánh giá offline
-          hay với người học (Implemented, chưa Validated).</div>
       </section>
 
       <!-- khóa đang học + chủ đề -->
@@ -385,8 +414,8 @@
         <div class="avatar xl" id="stuAvatar">SV</div>
         <h5 id="stuName">—</h5>
         <div class="xs muted mb-3" id="stuSub">—</div>
-        <select id="student" disabled title="20 sinh viên demo (lấy đều)"><option>Đang tải…</option></select>
-        <label class="toggle form-switch mt-3"><input type="checkbox" role="switch" id="showZh" class="form-check-input"> Tên gốc tiếng Trung</label>
+        <select id="student" hidden disabled title="20 sinh viên demo (lấy đều)"><option>Đang tải…</option></select>
+        <input type="checkbox" id="showZh" hidden> <!-- không còn nút; chỉ bật bằng ?zh=1 khi trình bày / E2E -->
         <hr style="border-color:var(--border);opacity:1">
         <div class="text-start">
           <div class="xs muted mb-2">Hoạt động trước mốc</div>
@@ -395,6 +424,13 @@
           <div class="bar"><span id="bar30" style="background:var(--p3);width:0%"></span></div>
           <div class="xs muted mt-1" id="lbl30">30 ngày: —</div>
         </div>
+      </div>
+
+      <div class="card-x mb-4" id="sessionCard">
+        <div class="card-title-x">Đã xem trong phiên <button class="watch-btn" type="button" id="sessionReset" disabled>Đặt lại</button></div>
+        <div class="xs" id="sessionInfo" style="color:var(--heading)"></div>
+        <ol id="sessionList" class="hist list-unstyled mb-0"></ol>
+        <div class="xs muted mt-2">Bấm "✓ Đã xem" ở một video để giả định bạn vừa xem nó.</div>
       </div>
 
       <div class="card-x mb-4" id="historyCard">
@@ -406,15 +442,10 @@
         <div class="card-title-x">Đường tìm được <span class="muted xs fw-normal">trong top-5</span></div>
         <div class="donut" id="donut" style="background:var(--soft)"></div>
         <div class="legend" id="legend"></div>
-        <div class="xs muted mt-3">Đếm mọi đường nối lịch sử với 5 video gợi ý. Nhiều đường hơn <b>không</b> có nghĩa là
-          ảnh hưởng nhiều hơn đến model.</div>
       </div>
     </div>
   </div>
 
-  <p class="muted xs mt-4 mb-0" id="footer">Research prototype — dữ liệu MOOCCubeX (CS, thu 2020).</p>
-  <p class="muted xs mb-0">Tên hiển thị là <b>bản dịch máy</b>; bật "Tên gốc tiếng Trung" để xem tiếng Trung.
-    Không đo mức hiểu: dữ liệu không có kết quả đúng/sai.</p>
 </div>
 
 <script src="vendor/cytoscape.min.js"></script>
@@ -451,8 +482,11 @@ function named(obj, field, tag = "div", cls = "") {
   return box;
 }
 
+const toLogin = () => location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+
 async function getJSON(url) {
   const r = await fetch(url);
+  if (r.status === 401) { toLogin(); throw new Error("hết phiên đăng nhập"); }  // phiên hết hạn / server khởi động lại
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
   return body;
@@ -520,7 +554,7 @@ function renderTopics(p) {
 function renderStats(rec, p) {
   const n = rec.recommendations.length;
   const k = rec.recommendations.filter((r) => r.explained).length;
-  $("nHist").textContent = p.n_history;
+  $("nHist").textContent = last?.sess?.n ? `${p.n_history} +${last.sess.n}` : p.n_history;
   $("nCourses").textContent = p.enrolled_courses.length;
   $("nExpl").textContent = `${k}/${n}`;
   $("nConcepts").textContent = p.concepts_seen.length;
@@ -553,7 +587,6 @@ function renderStats(rec, p) {
 function renderRecs(rec) {
   const box = $("recs");
   box.replaceChildren();
-  $("meta").textContent = `model ${rec.model} · pool ${rec.pool} · mốc ${fmtTime(rec.as_of.slice(0, 10))}`;
   $("warning").textContent = rec.warning ?? "";
   $("warning").classList.toggle("d-none", !rec.warning);
   for (const r of rec.recommendations) {
@@ -563,39 +596,128 @@ function renderRecs(rec) {
     const head = el("div", "d-flex gap-3 align-items-start");
     head.append(el("span", "rank", r.rank));
     const col = el("div", "flex-grow-1");
-    col.append(named(r, "title", "div", "title"),
-               el("div", "xs muted", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
+    col.append(named(r, "title", "div", "title"), contextTag(r.context),
+               el("div", "xs muted mt-1 admin-only", `điểm ${r.score.toFixed(2)} · ${r.video_id.slice(0, 10)}…`));
     head.append(col);
-    const go = el("button", "to-graph", "Xem trên đồ thị");
+    const go = el("button", "to-graph admin-only", "Xem trên đồ thị");
     go.type = "button";
     go.addEventListener("click", () => {
       selectGraph(r.rank);
       $("graphCard").scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    head.append(go);
-    card.append(head, whyList(r));
+    const btns = el("div", "btn-col");
+    btns.append(go, watchButton(r.video_id));
+    head.append(btns);
+    card.append(head, reasonList(r), researchBox(r));
     box.append(card);
   }
 }
 
-// lý do của một video (dùng chung cho top-K và lộ trình)
+// lý do bằng lời cho SINH VIÊN (API `reasons`): dữ kiện từ lịch sử — vị trí trong khóa · bạn học · chủ đề
+function reasonList(r) {
+  const ul = el("ul", "reasons");
+  const rs = r.reasons ?? [];
+  if (!rs.length) ul.append(el("li", "muted", "Chưa có lý do cụ thể từ lịch sử học của bạn."));
+  for (const x of rs) ul.append(el("li", "", x.text));
+  return ul;
+}
+
+// chi tiết nghiên cứu (đường P1–P4, số đường, phạm vi) — CHỈ quản trị thấy
+function researchBox(r) {
+  const d = el("details", "research admin-only");
+  d.append(el("summary", "", "Chi tiết đường giải thích (quản trị)"), whyList(r));
+  return d;
+}
+
+// một lý do (một đường giải thích)
+function whyLine(e) {
+  const li = el("li");
+  li.append(el("span", `kind kind-${e.kind}`, KIND[e.kind] ?? e.kind));
+  const t = el("div");
+  t.append(el("div", "", e.text));
+  if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
+  t.append(el("div", "xs muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên) · ` +
+    (e.scope === "video" ? "nói vì sao VIDEO này" : "chỉ nói vì sao KHÓA này")));
+  li.append(t);
+  return li;
+}
+
+// lý do của một video (dùng chung cho "bỏ lỡ" và lộ trình): MỘT lý do chính (API đánh dấu primary — ưu tiên đường
+// giải thích video P4/P1 rồi mới đến đường giải thích khóa P3/P2), các lý do còn lại gấp trong "Xem thêm"
 function whyList(r) {
+  const box = el("div");
   const why = el("ul", "why");
+  box.append(why);
   if (!r.explained) {
     why.append(el("li", "muted fst-italic",
       "Không có đường ≤ 3 bước trong lịch sử → gợi ý dựa trên tín hiệu xa hơn, không giải thích được bằng đường."));
+    return box;
   }
-  for (const e of r.explanations) {
+  const [main, ...rest] = r.explanations;
+  why.append(whyLine(main));
+  if (rest.length) {
+    const more = el("details", "why-more");
+    more.append(el("summary", "", `Xem thêm ${rest.length} lý do`));
+    const ul = el("ul", "why");
+    ul.append(...rest.map(whyLine));
+    more.append(ul);
+    box.append(more);
+  }
+  return box;
+}
+
+// nút "✓ Đã xem" (phiên demo)
+function watchButton(videoId) {
+  const b = el("button", "watch-btn", "✓ Đã xem");
+  b.type = "button";
+  b.title = "Giả định bạn vừa xem video này → gợi ý tính lại ngay";
+  b.dataset.watch = videoId;
+  b.addEventListener("click", () => markWatched(videoId, b));
+  return b;
+}
+
+// nhãn vị trí của video "bỏ lỡ" so với chỗ bạn đang học
+function contextTag(c) {
+  if (!c || c.kind === "new") return el("span", "ctx ctx-new", "Khóa bạn chưa học");
+  const course = zhName(c, "course_name");
+  return c.kind === "skipped"
+    ? el("span", "ctx ctx-skipped", `Bạn đã bỏ qua · video ${c.rank_in_course}/${c.n_videos} của «${course}», bạn đang ở ${c.position}`)
+    : el("span", "ctx ctx-ahead", `Phía trước · video ${c.rank_in_course}/${c.n_videos} của «${course}», bạn đang ở ${c.position}`);
+}
+
+// ---------- Học tiếp (Course-order) ----------
+function renderNext(n) {
+  const box = $("nextItems");
+  if (!n.items.length) {
+    $("nextMeta").textContent = "";
+    box.replaceChildren(el("div", "muted", n.note ?? "Chưa có video học tiếp."));
+    return;
+  }
+  $("nextMeta").textContent = `khóa ${zhName(n, "course_name")} · đang ở video ${n.position}/${n.n_videos}`;
+  const partial = n.last_video_coverage != null && n.last_video_coverage < 0.5;  // ngưỡng 0,5 như RQ4
+  const note = partial ? [el("div", "ctx ctx-skipped mb-2",
+    `Bạn mới xem khoảng ${Math.round(n.last_video_coverage * 100)}% bài «${n.last_video.title}» — có thể xem nốt trước.`)] : [];
+  box.replaceChildren(...note, ...n.items.map((it) => {
+    const card = el("div", "rec");
+    card.dataset.nextId = it.video_id;  // E2E test
+    const head = el("div", "d-flex gap-3 align-items-start");
+    head.append(el("span", "rank", it.rank));
+    const col = el("div", "flex-grow-1");
+    col.append(named(it, "title", "div", "title"),
+               el("div", "xs muted", `video ${it.rank_in_course}/${n.n_videos} của khóa`));
+    head.append(col, watchButton(it.video_id));
+    const why = el("ul", "why");
     const li = el("li");
-    li.append(el("span", `kind kind-${e.kind}`, KIND[e.kind] ?? e.kind));
-    const t = el("div");
-    t.append(el("div", "", e.text));
-    if ($("showZh").checked) t.append(el("div", "zh", e.text_zh));
-    t.append(el("div", "xs muted", `${e.n_paths_of_kind} đường loại này trong lịch sử (hiển thị 1, chọn ngẫu nhiên)`));
-    li.append(t);
+    li.append(el("span", "kind kind-next", "Thứ tự khóa"));
+    const lastTitle = $("showZh").checked && n.last_video.title_zh !== n.last_video.title
+      ? `${n.last_video.title} — ${n.last_video.title_zh}` : n.last_video.title;
+    li.append(el("div", "", it.gap === 1
+      ? `Video kế tiếp ngay sau «${lastTitle}» — video bạn xem gần nhất trong khóa.`
+      : `Cách «${lastTitle}» (video bạn xem gần nhất) ${it.gap} bước theo thứ tự khóa.`));
     why.append(li);
-  }
-  return why;
+    card.append(head, why);
+    return card;
+  }));
 }
 
 // ---------- GĐ3: lộ trình theo mục tiêu (khóa + video đích) ----------
@@ -662,10 +784,10 @@ function renderPath(p) {
     head.append(el("span", "rank", s.step));
     const col = el("div", "flex-grow-1");
     col.append(named(s, "title", "div", "title"),
-               el("div", "xs muted", `video ${s.rank_in_course} của khóa · điểm ${s.score.toFixed(2)} · ` +
-                 `hạng ${s.global_rank} trong gợi ý chung`));
-    head.append(col);
-    card.append(head, whyList(s));
+               el("div", "xs muted", `video ${s.rank_in_course} của khóa`),
+               el("div", "xs muted admin-only", `điểm ${s.score.toFixed(2)} · hạng ${s.global_rank} trong gợi ý chung`));
+    head.append(col, watchButton(s.video_id));
+    card.append(head, reasonList(s), researchBox(s));
     return card;
   }));
 }
@@ -687,9 +809,9 @@ async function loadPath() {
   }
 }
 
-async function loadGoal(sid) {
+async function loadGoal(sid, keep) {
   goal = { courses: (await getJSON(`/courses?student_id=${encodeURIComponent(sid)}`)).courses, path: null };
-  renderGoalCourses(goal.courses);
+  renderGoalCourses(goal.courses, keep);  // keep: giữ khóa mục tiêu đang chọn khi tính lại sau "Đã xem"
   await loadPath();
 }
 
@@ -836,25 +958,61 @@ function renderHistory(p) {
   }) : [el("li", "muted", "— chưa có lịch sử trước mốc —")]));
 }
 
-function render() {
-  if (!last) return;
-  const { rec, prof } = last;
-  renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
-  renderStats(rec, prof); renderRecs(rec); renderGraph(rec); renderHistory(prof); renderGoal();
+// ---------- phiên demo: "Đã xem" → tính lại ngay ----------
+function renderSession(s, info) {
+  $("sessionReset").disabled = !s.n;
+  $("sessionInfo").textContent = info ?? (s.n ? `${s.n}/${s.max} video giả định đã xem` : "Chưa đánh dấu video nào.");
+  $("sessionList").replaceChildren(...[...s.watched].reverse().map((v) => named(v, "title", "li", "")));
 }
 
-async function load(sid) {
+async function markWatched(videoId, btn) {
+  if (!last) return;
+  const sid = last.rec.student_id;
+  document.querySelectorAll("button[data-watch]").forEach((b) => { b.disabled = true; });
+  try {
+    const r = await fetch(`/session/watch?student_id=${encodeURIComponent(sid)}&video_id=${encodeURIComponent(videoId)}`,
+                          { method: "POST" });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
+    await load(sid, { keepCourse: $("goalCourse").value,
+                      info: `Đã tính lại gợi ý sau ${(body.recompute_ms / 1000).toFixed(2)} giây (không train lại).` });
+  } catch (err) {
+    showError(`Không đánh dấu được — ${err.message}`);
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function resetSession() {
+  if (!last) return;
+  const sid = last.rec.student_id;
+  await fetch(`/session?student_id=${encodeURIComponent(sid)}`, { method: "DELETE" });
+  await load(sid, { keepCourse: $("goalCourse").value, info: "Đã đặt lại phiên — trở về lịch sử gốc." });
+}
+
+function render() {
+  if (!last) return;
+  const { rec, prof, next, sess } = last;
+  renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
+  renderStats(rec, prof); renderNext(next); renderRecs(rec); renderGraph(rec); renderHistory(prof);
+  renderSession(sess, last.info); renderGoal();
+}
+
+async function load(sid, opts = {}) {
   showError("");
-  $("recs").replaceChildren(el("div", "muted", "Đang tính gợi ý…"));
+  if (!opts.info) $("recs").replaceChildren(el("div", "muted", "Đang tính gợi ý…"));
   try {
     const q = encodeURIComponent(sid);
-    const [rec, prof] = await Promise.all([getJSON(`/recommend?student_id=${q}`),
-                                           getJSON(`/profile?student_id=${q}&limit=200`)]);
-    last = { rec, prof };
+    const [rec, prof, next, sess] = await Promise.all([getJSON(`/recommend?student_id=${q}&exclude_next=true`),
+                                                       getJSON(`/profile?student_id=${q}&limit=200`),
+                                                       getJSON(`/next?student_id=${q}`),
+                                                       getJSON(`/session?student_id=${q}`)]);
+    last = { rec, prof, next, sess, info: opts.info };
     goal = null;
     render();
     document.body.dataset.loaded = sid;  // E2E test: biết trang đã vẽ xong cho sinh viên nào
-    loadGoal(sid).catch((err) => $("pathSteps").replaceChildren(el("div", "text-danger", `Lỗi gọi API — ${err.message}`)));
+    document.body.dataset.session = sess.n;
+    loadGoal(sid, opts.keepCourse).catch((err) =>
+      $("pathSteps").replaceChildren(el("div", "text-danger", `Lỗi gọi API — ${err.message}`)));
   } catch (err) {
     showError(`Lỗi gọi API — ${err.message}`);
   }
@@ -872,6 +1030,18 @@ function choose(sid) {
 
 async function init() {
   try {
+    // Vai trò quyết định giao diện; quyền THẬT do server kiểm (sinh viên gọi API của người khác → 403).
+    const me = await getJSON("/me");
+    $("meName").textContent = me.user;
+    $("meRole").textContent = me.role === "admin" ? "· quản trị" : "· sinh viên";
+    document.body.classList.add(`role-${me.role}`);
+    document.body.dataset.role = me.role;
+    if (me.role === "student") {
+      $("searchInput").closest("label").classList.add("d-none");
+      const qs = new URLSearchParams(location.search);
+      if (qs.get("student") && qs.get("student") !== me.user) qs.delete("student");
+      history.replaceState(null, "", `?student=${encodeURIComponent(me.user)}${qs.get("zh") === "1" ? "&zh=1" : ""}`);
+    }
     const s = await getJSON("/students?limit=20");
     const sel = $("student");
     sel.replaceChildren(...s.students.map((x) => {
@@ -882,9 +1052,7 @@ async function init() {
     // ?student=<id> mở thẳng một sinh viên (kể cả ngoài 20 mẫu) · ?zh=1 bật tên gốc — để trình bày / E2E test
     const qs = new URLSearchParams(location.search);
     if (qs.get("zh") === "1") $("showZh").checked = true;
-    sel.disabled = false;
-    $("footer").textContent = `Research prototype — MOOCCubeX (CS, thu 2020) · ${s.students.length} sinh viên demo ` +
-      `(lấy đều trong ${s.n_with_history}/${s.n_total} sinh viên có lịch sử).`;
+    sel.disabled = me.role === "student";
     sel.addEventListener("change", () => choose(sel.value));
     await choose(qs.get("student") || sel.value);
   } catch (err) {
@@ -906,8 +1074,13 @@ $("themeToggle").addEventListener("change", (e) => {
   try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
 });
 
+$("logoutBtn").addEventListener("click", async () => {
+  await fetch("/logout", { method: "POST" }).catch(() => {});
+  location.replace("/login.html");
+});
 $("showZh").addEventListener("change", render);
 $("goalCourse").addEventListener("change", loadPath);
+$("sessionReset").addEventListener("click", resetSession);
 $("goalTarget").addEventListener("change", loadPath);
 $("searchInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.value.trim()) choose(e.target.value.trim());

@@ -142,7 +142,7 @@ Content-based 0,068 · Course-order 0,171 → trong pool hẹp các GNN sát nha
 Val (pool global): R-GCN 0,1038±0,004 ≈ LightGCN 0,1029±0,003 · chỉ S–V 0,059 · homogeneous 0,053 · Course-order 0,216.
 
 - **RQ1 (5 seed):** concept + course CÓ ÍCH — R-GCN 0,070 vs chỉ S–V 0,039, paired +0,031 [0,024–0,039], cả val
-  lẫn test. Có ích cả ở user không dính cold-item (0,072 vs 0,041). Lưu ý: hard negative vẫn dùng `contains`
+  lẫn test (phần do nội dung quan hệ: xem "Đồ thị xáo trộn" — mới là xu hướng). Có ích cả ở user không dính cold-item (0,072 vs 0,041). Lưu ý: hard negative vẫn dùng `contains`
   khi train (giữ quy trình train) → chỉ ĐẦU VÀO model khác.
 - **RQ2 (5 seed):** tách quan hệ CÓ ÍCH — R-GCN 0,070 vs homogeneous 0,032, paired +0,037 [0,029–0,046].
   Giả thuyết cơ chế: mean gộp chung khiến ~17 concept/video lấn át tín hiệu người xem.
@@ -196,6 +196,9 @@ không phải từ heterogeneity.
 ## Trả lời RQ (L1, 2026-11-15)
 - **RQ1 — CÓ.** Concept + course tăng R@10 từ 0,039 lên 0,070 (5/5 seed, val + test). Cơ chế: video mới được xếp cao hơn
   rõ (median 384 vs 2.878) và GT đã có người xem cũng trúng nhiều hơn.
+  *Bổ sung 2026-12-10 (đối chứng đồ thị xáo trộn):* phần lợi ích do **nội dung** quan hệ (video nào thuộc concept/khóa
+  nào), tách khỏi "có thêm cạnh", mới là xu hướng — CI > 0 val 5/5, test 3/5, chưa đạt tiêu chí. Diễn đạt RQ1 là "thêm
+  quan hệ concept/khóa giúp R-GCN".
 - **RQ2 — CÓ.** Tách quan hệ: 0,070 vs 0,032 (5/5 seed, val + test); gộp chung còn kém graph chỉ S–V.
 - **RQ3 — KHÔNG.** R-GCN thua Course-order ở mọi nhóm (0,070 vs 0,199). Lý do: 71,3% video học tiếp theo nằm phía trước
   trong cùng khóa — tín hiệu "vị trí hiện tại trong khóa" mà Course-order dùng trực tiếp, còn R-GCN (student = trung
@@ -627,6 +630,517 @@ với người học → **Implemented, chưa Validated**. Rút gọn theo đi�
 Test (`tests/test_api.py`): mọi bước thuộc khóa, chưa xem, trong (p, N], đúng thứ tự chương; rút gọn đúng top-L theo
 điểm; p tính lại độc lập khớp; API 404/422; E2E: thẻ hiện đúng các bước của `/path`.
 
+## GĐ4 cổng 0 — hệ hai tầng: thiết kế CHỐT 2026-12-06 (TRƯỚC khi có số)
+
+**Câu hỏi.** Có đáng xây hệ hai tầng (Course-order tạo ứng viên → R-GCN xếp hạng lại, ~3 ngày) không? Cổng 0 đo bằng
+model ĐÃ train, KHÔNG train lại, **chỉ trên VAL** (test không chạm — để dành cho 4.2 nếu đi tiếp).
+
+**Định nghĩa** (`python src/eval/analysis.py --gate0`; graph lịch sử `graphs["val"]`, đáp án `targets["val"]`, warm val):
+- Tầng 1: C_u = **top-100** của Course-order hiện có (pool global, loại đã xem, sort ổn định — đúng `evaluate.py`).
+  N = 100 cố định, không dò.
+- Tầng 2 thử rẻ: xếp C_u theo điểm R-GCN `rgcn_wd0_s*` (5 seed), hòa → video index nhỏ trước.
+- Kiểm nạp đúng: R@10 Course-order và R-GCN (full ranking) tính lại phải khớp `metrics.json` (val).
+
+**Đo:** (1) Recall@100 của Course-order = **trần** của mọi tầng 2 · (2) R@10 Course-order · (3) R@10 xếp lại (TB 5 seed).
+Chỉ mô tả: trần R@10 trong C_u (oracle: min(|GT ∩ C_u|, 10) / |GT|) · số ứng viên thật sự từ thứ tự khóa (điểm > EPS,
+phần còn lại là phá hòa theo độ phổ biến) · paired bootstrap (3) − (2) theo seed.
+
+**Tiêu chí đi tiếp 4.2 ⇔ (1) ≥ 0,5 VÀ TB qua seed của (3) ≥ (2).** Không đạt → dừng, ghi kết quả âm, sang GĐ5; không
+thử biến thể khác (N khác, trộn điểm, …). Đạt → 4.2 có thiết kế + tiêu chí riêng (≥ 4/5 seed, val + test), chốt trước.
+Không thêm vào họ Holm của L1.
+
+### Kết quả cổng 0 (2026-12-06) — KHÔNG ĐẠT
+
+VAL, 689 warm user, R@10 Course-order và R-GCN tính lại khớp `metrics.json` (cả 5 seed):
+
+| đại lượng | giá trị |
+|---|---|
+| (1) Recall@100 Course-order — trần tầng 2 | 0,6436 (≥ 0,5: đạt) |
+| (2) R@10 Course-order | 0,2156 |
+| (3) R@10 Course-order top-100 → xếp lại bằng R-GCN | 0,1760 ± 0,0072 (< (2): **không đạt**) |
+| mô tả: trần R@10 trong C_u (oracle) · R-GCN full ranking R@10 | 0,6326 · 0,1038 |
+| mô tả: ứng viên từ thứ tự khóa / user (TB · trung vị) | 71,6 · 82 |
+
+Chênh (3) − (2) theo seed: −0,028 … −0,048, CI 95% < 0 ở **5/5 seed** (mô tả). **Kết luận theo tiêu chí chốt trước:
+không đi tiếp 4.2.** Diễn giải: lọc theo khóa giúp R-GCN rất nhiều (0,104 → 0,176 — thêm bằng chứng cho RQ3: thiếu thông
+tin vị trí là điểm yếu chính), nhưng **trong** tập ứng viên, thứ tự "video kế tiếp" vẫn tốt hơn thứ tự theo điểm R-GCN.
+Trần oracle 0,63 cho thấy còn khoảng trống lớn, nhưng thứ đóng được khoảng trống đó phải là một tầng 2 *biết vị trí*
+(train trên tập ứng viên, đặc trưng khoảng cách tới video gần nhất) — chưa kiểm, ghi vào **Hướng phát triển**, không
+thử thêm ở đây (tránh dò sau khi thấy số).
+
+## Hướng ứng dụng (2026-12-06): Implemented + Tested, CHƯA Validated với người dùng
+
+Mục tiêu: demo sát cách một sinh viên thật dùng hệ thống, **không đổi model, không train lại, không đổi số liệu L1/L2**.
+Ba thay đổi, đều chỉ ở tầng phục vụ (`src/serving/`, `frontend/index.html`):
+
+1. **Hai thẻ riêng** (dựa trên kết quả RQ3 + cổng 0: mỗi phương pháp làm đúng việc nó mạnh):
+   - **"Học tiếp"** (`GET /next`) = Course-order: các video kế tiếp sau video xem gần nhất trong khóa neo (điểm > EPS,
+     bỏ phần chỉ còn tie-break popularity). Đây là phương pháp mạnh nhất đã đo (test R@10 0,199 — bảng L1).
+   - **"Có thể bạn bỏ lỡ"** (`GET /recommend?exclude_next=true`) = thứ hạng R-GCN như evaluate, **loại** các video đã
+     nằm trong "Học tiếp" (cùng k). Mỗi gợi ý kèm `context`: *skipped* (nằm TRƯỚC vị trí hiện tại trong khóa — video
+     bị bỏ qua), *ahead* (phía sau), *new* (khóa chưa học). Mô tả (test user, gợi ý R-GCN sau khi loại "Học tiếp"): 63,2% gợi ý là
+     *skipped* → tên thẻ phản ánh đúng phần lớn nội dung.
+   - Thẻ "bỏ lỡ" **không có metric offline tương ứng** (ground truth là video xem kế tiếp, không phải video "nên xem
+     lại") → chỉ là Implemented; giá trị thật cần khảo sát người dùng (4.4, chưa quyết). Phân tích "Bài đã bỏ qua"
+     (2026-12-11) đo riêng phần `skipped`: R-GCN không hơn luật gần neo nhất, cả hai ≈ ngẫu nhiên.
+2. **Cập nhật trực tiếp khi bấm "Đã xem"** (`POST/GET/DELETE /session`): lượt xem giả định được thêm vào graph của
+   RIÊNG sinh viên đó (cạnh watched + rev_watched, `edge_time` = mốc graph + i, coverage = 1) rồi tính lại embedding
+   bằng **chính model đã train** (student = aggregate inductive → không cần train lại). Tính lại đầy đủ, chính xác
+   (~0,5 s CPU), không xấp xỉ. Chỉ trong bộ nhớ: graph gốc + sinh viên khác không đổi (test kiểm), tối đa
+   `serving.max_session_watches` lượt, LRU `serving.session_cache` sinh viên. "Học tiếp" và lộ trình GĐ3 cũng dùng
+   graph phiên.
+3. **Một lý do chính mỗi gợi ý**, các lý do còn lại trong "Xem thêm". Thứ tự `PRIMARY_ORDER` lấy từ kết quả W06 (không
+   chọn lại sau khi thấy giao diện): đường cấp VIDEO trước (P4 cộng tác 67,4% faithful / +21,4 điểm so với chưa train,
+   rồi P1 concept 61,9% / +16,1), đường cấp KHÓA sau (P3 70,9%, P2 56,9%) vì P2/P3 giải thích "vì sao khóa này" chứ
+   không phải "vì sao video này". Mỗi lý do ghi rõ phạm vi (video / khóa).
+
+Kiểm chứng (`tests/test_api.py`): "Học tiếp" = tính lại độc lập tiền tố Course-order; "bỏ lỡ" = thứ hạng evaluate trừ
+"Học tiếp"; phiên xem = tính lại độc lập trên `graph.clone()` cho cùng điểm, sinh viên khác không đổi; E2E bấm "Đã xem"
+→ hai thẻ đổi đúng. **Không** khẳng định hai thẻ giúp sinh viên học tốt hơn — chưa đo với người dùng.
+
+## Trang Quản trị — trực quan hóa kết quả (2026-12-09): Implemented + Tested, chỉ MÔ TẢ
+
+Không đổi model, không thêm thí nghiệm; mọi số tính lại từ artifacts bằng chính hàm của `report.py` / `analysis.py`
+(không gõ tay). Dữ liệu test chỉ được HIỂN THỊ — model và cấu hình đã khóa từ W05, không chọn lại gì sau khi xem.
+
+1. **"So với thực tế"** (`GET /admin/compare?student_id=…`, thẻ trong mục Tra cứu sinh viên, `admin.html?compare=<id>`):
+   với một sinh viên test, đặt cạnh nhau top-10 của Popularity / Course-order / R-GCN và các video sinh viên đó THỰC SỰ
+   xem tiếp (ground truth test), đánh dấu ✓ video trúng, kèm hạng của từng video thật trong mỗi phương pháp. Dùng graph
+   gốc (`rec.base`), không bị phiên "Đã xem" ảnh hưởng. Test: R@10 hiển thị = `per_user_test.parquet` đã lưu; top-10
+   R-GCN = `ranks_and_topk` của evaluate.
+2. **Nhóm theo độ phổ biến lịch sử** (công tắc trong thẻ nhóm sinh viên): chia tứ phân vị theo số người xem trung bình của
+   các video trong lịch sử (như W09 việc 4). Kết quả mô tả: R-GCN cao nhất ở nhóm lịch sử hiếm người xem, nhưng
+   **Course-order vẫn cao hơn R-GCN ở mọi nhóm** → không có nhóm nào R-GCN thắng.
+3. **"Mở rộng đã thử"** (`GET /admin/extensions`): biểu đồ CI từng seed của RQ4 (val + test) và cổng 0 GĐ4 (R-GCN đầy
+   đủ / xếp lại top-100 Course-order / Course-order / trần oracle), cả hai **KHÔNG ĐẠT**. Test: số khớp report_RQ4.md và
+   `analysis.py --gate0`.
+4. **Thử thêm sau RQ3** (2026-12-12, `GET /admin/followups`, tải riêng ~3–4 phút lần đầu): thẻ "Xếp lại có học" (Recall@10
+   test các phương pháp + CI TC1 từng seed + TC2, hệ số điểm R-GCN, nhóm +1 / +2..+5) và thẻ "Bài đã bỏ qua" (Hit@3 val ·
+   test của luật / ngẫu nhiên / R-GCN / Popularity + CI R-GCN − luật từng seed). Gọi CHÍNH `analysis.ltr_compute(test=True)`
+   và `analysis.skipped_compute`; test: số khớp analysis_ltr.md / analysis_skipped.md. Thẻ RQ3 thêm ghi chú tính từ API:
+   tỉ lệ đáp án phía trước gần (≤ 5 bài) / xa (> 5 bài) kèm Recall của Course-order và R-GCN từng nhóm (bảng nhóm vị trí của
+   trộn điểm), và kết quả 3 cách kết hợp với Course-order (hệ hai tầng · trộn điểm · xếp lại có học).
+
+## Trộn điểm Course-order + R-GCN: thiết kế CHỐT 2026-12-10 (TRƯỚC khi có số)
+
+**Câu hỏi:** phần cá nhân hóa theo lịch sử của HGNN có bổ sung được cho Course-order không? Course-order chỉ cá nhân
+hóa theo VỊ TRÍ (hai sinh viên cùng vừa xem bài 3 nhận cùng danh sách); R-GCN theo toàn bộ lịch sử. Bảng A của
+analysis_W05.md cho thấy hai cách mạnh ở hai loại GT khác nhau (Course-order: kế tiếp/gần phía trước; R-GCN: phía
+sau/xem lại, Course-order = 0) → giả thuyết: trộn hơn từng cái riêng.
+
+**Cách tính** (mỗi sinh viên, mỗi video trong pool global): `điểm = s_CO + λ · z(s_RGCN)`.
+- `s_CO`: điểm Course-order giữ nguyên (1/khoảng cách trong khóa neo; ngoài khóa = phá hòa phổ biến ≤ 1e-3).
+- `z(s_RGCN)`: điểm R-GCN chuẩn hóa theo TỪNG sinh viên trên pool (trừ trung bình, chia độ lệch chuẩn) để λ cùng
+  nghĩa với mọi sinh viên.
+- Lưới λ (cố định, không dò thêm): **0⁺, 0,001, 0,003, 0,01, 0,03, 0,1, 0,3, 1, 3**. 0⁺ = thứ tự từ điển: video trong
+  khóa neo theo Course-order trước, phần còn lại xếp theo R-GCN thay cho độ phổ biến.
+- Khác cổng 0: cổng 0 bỏ thứ tự Course-order (chỉ lọc top-100); ở đây thứ tự được GIỮ, R-GCN chỉ cộng thêm.
+
+**Quy trình:** 5 model R-GCN đã train (`rgcn_wd0_s*`), KHÔNG train lại; cùng graph lịch sử, pool global, sort ổn
+định như evaluate.py. Kiểm: λ = 0 phải cho đúng R@10 Course-order và R-GCN riêng phải khớp metrics.json (val + test).
+**λ\* chọn CHỈ trên val** (R@10 TB 5 seed cao nhất; hòa → λ nhỏ hơn), rồi chạy test MỘT lần với λ\*.
+
+**Tiêu chí:** trộn(λ\*) − Course-order, paired bootstrap theo user mỗi seed (BOOT, BOOT_SEED + seed): CI > 0 ở
+≥ 4/5 seed trên CẢ val và test → **ĐẠT** ("R-GCN bổ sung cho Course-order"); CI < 0 ≥ 4/5 cả hai → KÉM; còn lại →
+"không thấy khác biệt ổn định". Val dùng để chọn λ nên lạc quan → test là bằng chứng chính.
+**Mô tả (không dùng kết luận):** tỉ lệ GT trúng top-10 theo nhóm vị trí a–e (bảng A W05) cho Course-order / R-GCN /
+trộn(λ\*) trên test — phần tăng/giảm đến từ đâu.
+Lệnh: `python src/eval/analysis.py --fusion` → artifacts/analysis_fusion.md.
+
+### Kết quả trộn điểm (2026-12-10) — KHÔNG ĐẠT ("không thấy khác biệt ổn định")
+
+| | val R@10 | test R@10 |
+|---|---|---|
+| Course-order | 0,2156 | 0,1992 |
+| R-GCN riêng | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 |
+| trộn λ\* = 0,03 (chọn trên val) | 0,2165 ± 0,0010 | 0,2012 ± 0,0004 |
+
+- Chênh so với Course-order: test +0,0016 → +0,0026, **dương ở cả 5 seed** nhưng CI chứa 0 ở 5/5 (val cũng 0/5)
+  → theo tiêu chí chốt trước: không thấy khác biệt ổn định. Không gọi là "R-GCN bổ sung cho Course-order".
+- λ ≤ 0,01 (kể cả 0⁺) gần như bằng Course-order: top-10 hầu như luôn đầy video trong khóa neo, phần phá hòa ít khi lọt
+  top-10. λ ≥ 0,1 thì tụt (0,207 → 0,114 ở λ = 3): R-GCN đẩy video xuống thay chỗ bài kế tiếp.
+- Mô tả theo vị trí (test, mức cạnh): nhóm d "phía sau / xem lại" — nơi R-GCN riêng đạt 0,105 — trộn chỉ lấy lại
+  0,008; nhóm a/b giữ ≈ Course-order. → Trong top-10, chỗ cho video "quay lại" chỉ có được khi hy sinh bài kế tiếp;
+  bằng chứng này + cổng 0: **trên dữ liệu này, cộng thêm R-GCN vào Course-order không thêm giá trị đo được.**
+- Hệ quả cho hướng "đưa Δrank vào HGNN" (việc 2): tín hiệu chỉ là hướng dương nhỏ (~+0,002), không đạt tiêu chí.
+
+## Đồ thị xáo trộn — đối chứng NỘI DUNG đồ thị: thiết kế CHỐT 2026-12-10 (TRƯỚC khi có số)
+
+**Câu hỏi:** RQ1 (R-GCN đầy đủ 0,0698 > chỉ student–video 0,0388) có thể do **nội dung** quan hệ (video nào thuộc
+concept/khóa nào) HAY chỉ do có **thêm cạnh** để lan truyền (mật độ, phân bố bậc)? RQ2 cân tham số đã loại "do số tham
+số"; thí nghiệm này loại "do số cạnh".
+
+**Cách làm — một biến:** cờ `model.shuffle_static: <seed>` (rgcn.py). Trước message passing, hai quan hệ TRI THỨC TĨNH
+`covers` (video→concept) và `contains` (khóa→video) được **nối lại ngẫu nhiên giữ nguyên bậc** (degree-preserving):
+hoán vị đầu đích giữa các cạnh cùng quan hệ, sửa cạnh trùng bằng hoán đổi ngẫu nhiên → mỗi video/concept/khóa giữ đúng
+số cạnh, không cạnh trùng, nhưng "video nào nối với concept/khóa nào" là ngẫu nhiên. Chiều ngược (rev_*) = lật cạnh đã
+nối lại. Giữ nguyên: `watched`, `enrolled_in`, cấu hình chốt, split, pool, hard negative cùng khóa (sampler vẫn dùng
+`contains` THẬT → chỉ message passing đổi).
+- Vì sao không xáo `enrolled_in`: là hành vi sinh viên có thời gian (cắt theo mốc), xáo trộn nhất quán qua các giai đoạn
+  phức tạp và dễ rò thông tin tương lai; ablation W09 cũng cho thấy nó không có đóng góp riêng.
+- Nhất quán: `covers`/`contains` trùng 100% giữa graph train/val/test (đã kiểm) và cách nối lại xác định theo seed →
+  train và đánh giá thấy CÙNG đồ thị xáo trộn. Không leakage: chỉ dùng cạnh tĩnh.
+- 5 seed {42, 1, 2, 3, 4}; seed xáo trộn = seed train (độ biến thiên của cách xáo nằm trong so sánh — thận trọng hơn).
+  Tag `rgcn_shuffle_wd0_s{seed}`.
+
+**Tiêu chí:** R-GCN thật − R-GCN xáo trộn, paired bootstrap theo user mỗi seed: CI > 0 ở ≥ 4/5 seed trên CẢ val và test →
+**ĐẠT: nội dung đồ thị có ích, không chỉ số cạnh.** Ngược lại: không khẳng định được, RQ1 phải diễn đạt lại ("thêm
+cấu trúc giúp", không phải "thông tin concept/khóa giúp").
+**Mô tả (không kết luận):** R-GCN xáo trộn so với chỉ student–video (RQ1) — xáo trộn ≈ chỉ S–V ⇒ toàn bộ phần tăng
+RQ1 đến từ nội dung; xáo trộn > chỉ S–V ⇒ một phần đến từ cấu trúc thêm vào. Tỉ lệ cạnh trùng với đồ thị thật sau xáo.
+Lệnh: `make -f tasks.mk train-shuffle` → `python src/eval/report.py --shuffle` → artifacts/report_shuffle.md.
+
+### Kết quả đồ thị xáo trộn (2026-12-10) — KHÔNG ĐẠT tiêu chí chốt (test 3/5 seed)
+
+| (5 seed, pool global) | val R@10 | test R@10 |
+|---|---|---|
+| R-GCN đồ thị thật | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 |
+| R-GCN đồ thị xáo trộn | 0,0790 ± 0,0058 | 0,0497 ± 0,0058 |
+| R-GCN chỉ student–video | 0,0594 ± 0,0087 | 0,0388 ± 0,0088 |
+
+- **Tiêu chí** thật − xáo trộn: val +0,0248, CI > 0 **5/5** seed; test +0,0201, CI > 0 **3/5** (CI < 0: 0/5) → chưa đủ
+  ≥ 4/5 ở test → theo luật chốt: **"không thấy khác biệt ổn định"**, KHÔNG được viết "nội dung đồ thị có ích" như kết
+  luận đã kiểm chứng. Hướng nhất quán (dương ở mọi seed, cả hai giai đoạn) — nêu như bằng chứng gợi ý, không hơn.
+- Mô tả: xáo trộn − chỉ S–V val +0,0196 (2/5), test +0,0109 (2/5) → xáo trộn nằm GIỮA: một phần mức tăng RQ1 có thể chỉ
+  do có thêm cạnh/cấu trúc. Mức xáo: chỉ ~0,7% cạnh covers và ~10% cạnh contains trùng đồ thị thật.
+- Hệ quả cho báo cáo: RQ1 diễn đạt là "thêm quan hệ concept/khóa giúp R-GCN (5/5 seed)"; phần "do NỘI DUNG quan hệ"
+  chỉ được nói là có xu hướng (val 5/5, test 3/5), chưa đạt tiêu chí.
+
+## Tầng 2 biết vị trí — xếp lại có học (learning-to-rank): thiết kế CHỐT 2026-12-11 (TRƯỚC khi có số)
+
+Trạng thái: **Tested — KHÔNG ĐẠT** (kết quả bên dưới). Lệnh: `python src/eval/analysis.py --ltr` → artifacts/analysis_ltr.md
+(~3 phút CPU). Không train lại GNN.
+
+**Minh bạch về thời điểm.** Cổng 0 (2026-12-06) đã ghi "tầng 2 biết vị trí → Hướng phát triển, không thử thêm ở đây".
+Thí nghiệm này được quyết định SAU khi thấy kết quả cổng 0 và trộn điểm → nó là lần thử thứ **3** trong cùng họ "kết hợp
+Course-order với R-GCN" (cổng 0, trộn điểm, xếp lại có học). Để bù việc thử nhiều lần: tiêu chí 1 dùng **CI 98,3%**
+(Bonferroni 0,05/3) thay vì 95%. Báo cáo kết quả phải nêu cả ba lần thử, không chỉ lần này.
+
+**Câu hỏi.** (1) Một tầng 2 *có học*, biết vị trí trong khóa, có hơn Course-order không? (2) Khi đã có đặc trưng vị trí,
+điểm R-GCN (đồ thị) có còn đóng góp không? — câu (2) là câu trả lời trực tiếp cho "HGNN để làm gì".
+
+**Tập ứng viên** (cố định, không dò): C_u = top-100 Course-order ∪ top-100 R-GCN (`rgcn_wd0_s{seed}`), pool global, loại
+đã xem — như `evaluate.py`. Thêm top-100 R-GCN vì nhóm "phía sau / xem lại" (R-GCN 0,105, Course-order 0) phần lớn không
+nằm trong top-100 Course-order. Top-10 cuối cùng lấy trong C_u.
+
+**Đặc trưng cho mỗi cặp (u, v ∈ C_u)** — chỉ từ graph lịch sử của giai đoạn; "video neo" = video xem gần nhất, đúng định
+nghĩa Course-order:
+- F1 vị trí: cùng khóa với video neo (0/1) · Δ = chapter_rank(v) − rank(video neo) (0 nếu khác khóa) · 5 cờ nhóm Δ:
+  +1 · +2..+5 · +6..+20 · > +20 · ≤ 0 · điểm Course-order.
+- F2 khóa: v thuộc khóa đã đăng ký (0/1) · v thuộc khóa sinh viên từng xem (0/1).
+- F3 phổ biến: log(1 + số lượt xem v trong graph lịch sử).
+- F4 đồ thị (biến của tiêu chí 2): điểm R-GCN chuẩn hóa z theo từng sinh viên trên pool (như trộn điểm) · log(hạng R-GCN).
+
+**Mô hình** (cố định): hồi quy logistic L2 (scikit-learn, `StandardScaler` fit trên phần học), nhãn = v ∈ đáp án. Xếp C_u
+theo xác suất giảm dần, hòa → thứ tự Course-order. Tham số duy nhất C ∈ {0,01; 0,1; 1; 10}.
+
+**Chống leakage / chọn tham số.**
+- KHÔNG học trên train: R-GCN đã học thuộc cạnh train → điểm R-GCN ở đó lệch.
+- Học trên **VAL**: 5 phần chia theo sinh viên (`GroupKFold`); chọn C theo R@10 trung bình ngoài-phần (out-of-fold), hòa →
+  C nhỏ hơn. Số val báo cáo = dự đoán out-of-fold.
+- Rồi fit trên toàn val với C đã chọn → chấm **test đúng một lần** (đặc trưng trên graph lịch sử test).
+- Một mô hình riêng cho mỗi seed R-GCN (5 seed) — cùng cách đếm seed như các thí nghiệm trước.
+- Lưu ý đã biết: R-GCN dùng val để dừng sớm → số val hơi lạc quan; vì vậy tiêu chí bắt buộc CẢ test.
+
+**Tiêu chí** (paired bootstrap theo user, 2000 lần, mỗi seed; R@10, pool global, warm user):
+- **TC1 — hơn Course-order:** xếp lại − Course-order, **CI 98,3%** > 0 ở ≥ 4/5 seed trên CẢ val (out-of-fold) và test
+  → "ĐẠT: hệ hai tầng có học hơn Course-order".
+- **TC2 — đồ thị đóng góp khi đã có vị trí:** xếp lại đầy đủ − xếp lại bỏ F4 (cùng C_u; C chọn lại bằng CV riêng),
+  CI 95% > 0 ở ≥ 4/5 seed trên CẢ val và test → "ĐẠT: điểm R-GCN bổ sung cho thông tin vị trí". Bản bỏ F4 vẫn dùng C_u có
+  top-100 R-GCN → TC2 *đánh giá thấp* đóng góp của đồ thị (thận trọng).
+- Không đạt → ghi kết quả âm, **không** thử biến thể khác (đặc trưng khác, MLP, N khác, thêm seed).
+
+**Mô tả (không kết luận):** Recall@|C_u| (trần) · bảng nhóm vị trí a–e (test, mức cạnh) cho Course-order / R-GCN /
+xếp lại / xếp lại bỏ F4 · hệ số logistic (đã chuẩn hóa, TB 5 seed) · C được chọn theo seed.
+
+### Kết quả xếp lại có học (2026-12-11) — KHÔNG ĐẠT cả TC1 và TC2
+
+Ghi chú hiện thực: 5 phần theo sinh viên = hoán vị user theo seed rồi chia lấy dư 5 (mỗi sinh viên nằm trọn một phần —
+cùng tính chất "theo nhóm" như `GroupKFold`). C chọn trên val trước; test chấm một lần (chạy lại script lần 2 chỉ để sửa
+tiêu đề bảng — tất định, mọi số trùng).
+
+| (5 seed, pool global) | val R@10 | test R@10 |
+|---|---|---|
+| Course-order | 0,2156 | 0,1992 |
+| R-GCN riêng | 0,1038 ± 0,0037 | 0,0698 ± 0,0105 |
+| xếp lại đầy đủ | 0,2102 ± 0,0078 (out-of-fold) | 0,1984 ± 0,0031 |
+| xếp lại bỏ F4 (không R-GCN) | 0,2151 ± 0,0006 (out-of-fold) | 0,1997 ± 0,0007 |
+| trần: Recall trong C_u (mô tả) | 0,719 | 0,691 |
+
+- **TC1** xếp lại − Course-order (CI 98,3%): CI > 0 ở **0/5** seed cả val lẫn test (CI < 0: 0/5) → "không thấy khác biệt
+  ổn định". Chênh val −0,011 → +0,008 (dương 1/5), test −0,005 → +0,002 (dương 3/5).
+- **TC2** đầy đủ − bỏ F4 (CI 95%): **0/5** cả val lẫn test → không đạt; trên val hướng còn hơi âm (4/5 seed).
+- C chọn: đầy đủ C = 0,01 ở 4/5 seed (seed 42: C = 1) · bỏ F4 C = 0,1 hoặc 1 (CV gần như phẳng theo C).
+- Mô tả — hệ số (đã chuẩn hóa, TB 5 seed): lớn nhất `in_watched_course` +0,65 · `d_6_20` +0,33 · `same_course` +0,33 ·
+  **`rgcn_z` +0,26 ± 0,07** · `d_behind` −0,21 · `in_enrolled` −0,20. R-GCN được trọng số dương rõ.
+- Mô tả — nhóm vị trí (test, mức cạnh): a (+1) Course-order 1,000 · đầy đủ 0,987 · bỏ F4 1,000; b (+2..+5) 0,953 · 0,925 ·
+  0,953; c (> +5) 0,088 · 0,090 · 0,088; d (phía sau / xem lại) 0 · 0,008 · 0,003; e (khác khóa) 0 · 0,0002 · 0.
+  → Thêm R-GCN lấy lại rất ít ở c/d nhưng làm rơi bài kế tiếp ở a/b; hai phần gần như triệt tiêu. Bỏ F4 thì mô hình học
+  lại đúng Course-order (a/b trùng từng chữ số).
+- Diễn giải (giả thuyết, chưa kiểm định): hồi quy logistic tối ưu log-loss trên mọi cặp (u, v) — ở đó điểm R-GCN tách được
+  "khóa đang học" với "khóa khác" nên có trọng số dương — còn R@10 chỉ phụ thuộc thứ tự vài video kế tiếp, nơi R-GCN không
+  phân biệt được (không biết vị trí).
+- **Tổng hợp cả họ "kết hợp Course-order với R-GCN" (3 lần, đều chốt trước):** cổng 0 (R-GCN xếp lại top-100: KÉM, val
+  0,176 < 0,216) · trộn điểm (+0,002, CI chứa 0 5/5) · xếp lại có học (≈ Course-order, CI chứa 0 5/5). → **Trên dữ liệu
+  này, khi đã biết vị trí trong khóa, điểm R-GCN không thêm giá trị đo được cho dự đoán video kế tiếp.** Theo luật chốt
+  trước: không thử biến thể khác (MLP, LambdaMART, đặc trưng khác…) — để ở Hướng phát triển, cần dữ liệu/thiết kế mới.
+
+## Bài đã bỏ qua — R-GCN có đoán được video sinh viên quay lại không: thiết kế CHỐT 2026-12-11 (TRƯỚC khi có số)
+
+Trạng thái: **Tested — không thấy khác biệt ổn định** (kết quả bên dưới). Lệnh: `python src/eval/analysis.py --skipped`
+→ artifacts/analysis_skipped.md (~10 giây). Không train lại GNN; bảng L1 giữ nguyên.
+
+**Câu hỏi.** Trong các video cùng khóa mà sinh viên đã bỏ qua *trước* vị trí đang học, R-GCN có xếp video họ thực sự quay
+lại xem lên đầu tốt hơn luật đơn giản không? Đây là tác vụ HẸP của thẻ "Có thể bạn bỏ lỡ" (nhãn `skipped`), khác con số
+10,5% nhóm d (mức cạnh, xếp hạng TOÀN CỤC rồi mới nhìn nhóm) → báo cáo riêng, không thay số cũ.
+**Phạm vi diễn giải:** dữ liệu xem chỉ cho biết sinh viên *đã* quay lại xem gì ("sẽ quay lại"), KHÔNG cho biết bài nào
+*đáng* quay lại (cần phép đo sư phạm riêng — ngoài phạm vi).
+
+**Minh bạch.** Ý tưởng xuất hiện SAU khi đã thấy nhóm d trên test (W05, fusion, xếp lại có học) → test KHÔNG còn mù; đây là
+*phân tích bổ sung trên test L1 đã dùng*. Không có cửa sổ thời gian độc lập để xác nhận (chỉ học kỳ thu 2020; xuân chỉ 114
+video CS) → tiêu chí bắt buộc CẢ val và test. Cỡ mẫu đã đếm trước trên VAL (chưa chấm phương pháp nào): 689 warm user ·
+0 thiếu khóa neo · 647 có ứng viên (median 34) · 64 có ≤ 3 ứng viên · **91 có ≥ 1 nhãn** (median 2) → CI sẽ rộng; kết quả
+"không thấy khác biệt ổn định" là khả năng đã biết trước, chấp nhận.
+
+**Sinh viên:** warm user của giai đoạn như L1 (không đổi ngưỡng ≥ 5 video — một biến mỗi lần; giới hạn "ngưỡng đếm trên cả
+cửa sổ" đã ghi ở Giới hạn).
+
+**Tập ứng viên** (cùng cho mọi phương pháp, chốt tại mốc, chỉ từ graph lịch sử của giai đoạn):
+- Khóa neo + vị trí neo = đúng `CourseOrderRecommender.anchor()` (video xem gần nhất; khóa: đăng ký > xem nhiều nhất >
+  index nhỏ).
+- S_u = video thuộc khóa neo, `chapter_rank` < vị trí neo, chưa xem trong graph lịch sử.
+- Lọc S_u TRƯỚC, rồi mới xếp hạng trong S_u (không lấy top-K toàn cục rồi lọc).
+
+**Nhãn:** S_u ∩ cạnh đáp án của giai đoạn (lượt xem trong cửa sổ sau mốc; S_u đã loại video đã xem → là lượt xem lần đầu).
+
+**Phương pháp xếp hạng trong S_u** — phá hòa chung, xác định: điểm → khoảng cách tới neo nhỏ hơn → video index nhỏ hơn.
+- **Gần neo nhất (lùi)** — đối chứng chính: điểm = −(vị trí neo − chapter_rank), tức bài bỏ qua sát chỗ đang học nhất lên đầu.
+- **Popularity** (mô tả): số lượt xem trong graph lịch sử.
+- **Ngẫu nhiên** (mô tả): giá trị KỲ VỌNG giải tích, không bốc mẫu — Hit@3 = 1 − C(n−L, 3)/C(n, 3), Recall@3 = min(3, n)/n
+  (n = |S_u|, L = số nhãn).
+- **R-GCN**: checkpoint `rgcn_wd0_s{seed}` (5 seed {42, 1, 2, 3, 4}), `prepare(graph lịch sử)` → `score_batch` như
+  evaluate.py; kiểm R@10 toàn cục khớp metrics.json trước khi dùng.
+
+**Chỉ số** (trên sinh viên có S_u ≠ ∅ và ≥ 1 nhãn; mọi phương pháp chấm trên CÙNG nhóm): **Hit@3 — chỉ số chính**;
+Recall@3 (`metrics.recall_at_k`, mẫu số = số nhãn) — mô tả. Độ phủ: số sinh viên có ứng viên, có ≥ 1 nhãn, tỉ lệ.
+
+**Tiêu chí (một so sánh chính):** R-GCN − Gần neo nhất, Hit@3, paired bootstrap theo sinh viên (2000 lần, seed 42 + seed
+R-GCN), mỗi seed:
+- CI 95% > 0 ở ≥ 4/5 seed trên CẢ val và test → **"ĐẠT: R-GCN đoán lượt quay lại tốt hơn luật gần neo nhất"** → có bằng
+  chứng dùng R-GCN cho thẻ "Có thể bạn bỏ lỡ" (phần `skipped`).
+- CI 95% < 0 ở ≥ 4/5 seed trên cả hai → "luật gần neo nhất tốt hơn".
+- Còn lại → "không thấy khác biệt ổn định" → khuyến nghị sản phẩm: dùng luật gần neo nhất (đơn giản, dễ giải thích).
+- R-GCN vs Popularity / ngẫu nhiên, Recall@3, dòng riêng nhóm |S_u| > 3: CHỈ mô tả, không kết luận.
+- Không đạt → ghi kết quả âm, không đổi K, chỉ số, tập ứng viên hay thêm seed.
+
+### Kết quả bài đã bỏ qua (2026-12-11) — không thấy khác biệt ổn định → khuyến nghị luật gần neo nhất
+
+Chạy một lần trên val + test (chạy lại lần 2 chỉ để sửa tiêu đề bảng — tất định, mọi số trùng). Độ phủ: val 689 warm user
+· 647 có ứng viên · **91** có ≥ 1 nhãn (14%, median 39 ứng viên, 2 nhãn) · test 841 · 807 · **91** (11%, median 68, 2).
+Không sinh viên nào thiếu khóa neo. Đếm val khớp lần đếm trước khi chốt.
+
+| Hit@3 (cùng 91 sinh viên mỗi giai đoạn) | val | test |
+|---|---|---|
+| Gần neo nhất (lùi) — đối chứng chính | 0,275 | 0,187 |
+| R-GCN (TB ± std 5 seed) | 0,246 ± 0,021 | 0,180 ± 0,023 |
+| Ngẫu nhiên (kỳ vọng giải tích) | 0,272 | 0,171 |
+| Popularity | 0,154 | 0,121 |
+
+- **Tiêu chí** R-GCN − gần neo nhất (CI 95%): CI > 0 ở **0/5** seed cả val lẫn test (CI < 0: 0/5); chênh −0,055 → +0,022,
+  CI rộng ~±0,11 (91 sinh viên) → **không thấy khác biệt ổn định** → khuyến nghị sản phẩm: luật gần neo nhất.
+- Mô tả: R-GCN > Popularity ở 10/10 (seed × giai đoạn) nhưng CI > 0 chỉ 1/5 mỗi giai đoạn. Recall@3: gần neo nhất 0,191 /
+  0,139 · R-GCN 0,132 / 0,120 · ngẫu nhiên 0,133 / 0,104 (val / test).
+- Mô tả — điều đáng chú ý nhất: **không phương pháp nào vượt rõ mức ngẫu nhiên** (val: luật 0,275 ≈ ngẫu nhiên 0,272;
+  R-GCN thấp hơn ngẫu nhiên một chút; Popularity thấp hẳn). Với dữ liệu xem hiện có, bài bỏ qua nào sẽ được quay lại gần
+  như không đoán được bằng vị trí, độ phổ biến hay đồ thị. Lý do chọn luật là **dễ giải thích**, không phải chính xác hơn.
+- Không thử luật khác (vd "bài đầu khóa trước") — ý tưởng nảy ra sau khi thấy số → vi phạm chốt trước; để Hướng phát triển.
+- **Quyết định demo (2026-12-12): giữ nguyên** thẻ "Có thể bạn bỏ lỡ" (R-GCN trừ "Học tiếp"), chỉ sửa lời mô tả: nhãn
+  `skipped` chỉ mô tả vị trí, không phải dự đoán nên quay lại. Lý do: thí nghiệm không cho thấy thẻ hiện tại sai mà cho
+  thấy không phương pháp nào đoán được việc quay lại (kể cả luật gần neo nhất ≈ ngẫu nhiên) → thêm khối riêng theo luật
+  cũng không có giá trị dự đoán.
+
+## SASRec — mô hình biết thứ tự xem: thiết kế CHỐT 2026-12-18 (TRƯỚC khi có số)
+
+Trạng thái: **Designed** (chưa code, chưa có số). Lệnh dự kiến: `python src/train/run.py --model sasrec --config
+configs/model_sasrec.yaml --seed <s> --tag s<s>` → `python src/eval/report.py --sasrec` → artifacts/report_sasrec.md.
+
+**Minh bạch về thời điểm.** Quyết định SAU khi đã thấy L1, cổng 0, trộn điểm và xếp lại có học → đây là lần thử thứ **4**
+nhằm vượt Course-order trên cùng tập test. Khác ba lần trước: SASRec là một **mô hình mới** (không kết hợp Course-order
+với R-GCN), nên không trái luật "không thử biến thể" của mục Xếp lại có học. Bù việc thử nhiều lần: TC1 dùng **CI 98,75%**
+(Bonferroni 0,05/4). Báo cáo phải nêu cả bốn lần thử.
+
+**Câu hỏi.** (1) Một mô hình *học* thứ tự xem (thay vì luật cứng theo chương) có hơn Course-order không? (2) Thứ tự xem có
+phải là thông tin R-GCN còn thiếu không, tức SASRec có hơn R-GCN không? Câu (2) kiểm tra trực tiếp giải thích cho RQ3
+("R-GCN không biết vị trí").
+
+**Dữ liệu chuỗi (đo 2026-12-18, trước khi có số).** Độ dài lịch sử của warm user: val trung vị 6 (p25 3 · p75 13 · p90 26),
+47,6% ≤ 5 video; test trung vị 6 (p90 23), 48,6% ≤ 5. Chuỗi ngắn là rủi ro đã biết cho SASRec.
+
+**Mô hình** (Kang & McAuley 2018, cấu hình cố định, `configs/model_sasrec.yaml`):
+- Chuỗi = video đã xem trong graph LỊCH SỬ của giai đoạn, xếp theo `edge_time` (hòa → index video), giữ 50 video cuối.
+- Embedding video d = 64 + embedding vị trí học được · 2 khối self-attention nhân quả, 1 head · LayerNorm, dropout.
+- Điểm(u, v) = h_cuối(u) · e_v trên MỌI video; pool, loại đã xem, chấm điểm: dùng CHUNG `evaluate.py`.
+- Loss: **cross-entropy trên toàn bộ video** ở mọi vị trí của chuỗi (thay vì BCE 1 âm của bài gốc). Lý do: chỉ 4.098 video
+  nên tính được softmax đầy đủ; cross-entropy được báo cáo là cải thiện SASRec rõ rệt (Klenitskiy & Vasilev 2023). Chọn
+  cách mạnh hơn để không thua vì thiết lập yếu.
+- Train: chuỗi từ graph train ĐẦY ĐỦ (cạnh message + nhãn = mọi lượt xem trước mốc val). Adam lr 0,001, weight_decay 0, lô
+  128 sinh viên, trần 100 epoch, early stopping val R@10 (patience 10, cùng `evaluate_model`), CPU 1 luồng.
+- Tham số duy nhất được chọn: **dropout ∈ {0,2; 0,5}** theo val R@10, seed 42. Rồi chạy 5 seed (42, 1, 2, 3, 4).
+- Giới hạn đã biết: video chưa từng xem trong train (cold, ~14% video test) có embedding không được học, giống LightGCN.
+
+**Chống leakage.** Chuỗi lúc chấm chỉ lấy từ graph lịch sử được truyền vào `prepare()` (val: train · test: train + val).
+Test tự động: (a) mọi lượt xem trong chuỗi có thời điểm < mốc của giai đoạn, (b) thêm một cạnh "tương lai" vào graph khác
+thì điểm không đổi. Test KHÔNG vào `fit()`.
+
+**Tiêu chí** (paired bootstrap theo user, 2000 lần, mỗi seed; R@10, pool global, warm user; R-GCN = `rgcn_wd0_s{seed}`):
+- **TC1 — hơn Course-order:** SASRec − Course-order, **CI 98,75%** > 0 ở ≥ 4/5 seed trên CẢ val và test → "ĐẠT: mô hình
+  học thứ tự hơn luật theo chương".
+- **TC2 — thứ tự là thông tin R-GCN thiếu:** SASRec − R-GCN, CI 95% > 0 ở ≥ 4/5 seed trên CẢ val và test → "ĐẠT". CI < 0
+  ở ≥ 4/5 cả hai → "SASRec KÉM R-GCN". Còn lại → "không thấy khác biệt ổn định".
+- Không đạt → ghi kết quả âm, **không** thử biến thể (bản lai R-GCN + SASRec, BERT4Rec, loss khác, max_len khác, thêm seed).
+  Bản lai chỉ được làm nếu khai báo lại từ đầu như một thí nghiệm mới.
+- Lưu ý: SASRec và R-GCN đều dừng sớm theo val → số val hơi lạc quan cho cả hai; vì vậy tiêu chí bắt buộc CẢ test.
+
+**Mô tả (không kết luận):** bảng nhóm vị trí a–e (như mục Xếp lại có học) và nhóm độ dài lịch sử (≤ 5 · 6–20 · > 20) cho
+Course-order / R-GCN / SASRec.
+
+### Kết quả SASRec (2026-12-18) — TC1 KHÔNG ĐẠT · TC2 ĐẠT — `python src/eval/report.py --sasrec` → `artifacts/report_sasrec.md`
+- Dropout chọn trên val (seed 42): 0,2 → val R@10 0,1641 · **0,5 → 0,1762** → chọn 0,5. Dừng sớm ở epoch 29–77, ~17–33 s/epoch
+  (4 run song song), CPU.
+- Test R@10: **Course-order 0,1992 · SASRec 0,1617 ± 0,0033 · R-GCN 0,0698 ± 0,0105** (val: 0,2156 · 0,1794 · 0,1038).
+- **TC1 (SASRec − Course-order, CI 98,75%): KHÔNG ĐẠT** — chênh −0,036 (val) / −0,038 (test), CI < 0 ở 5/5 seed cả hai →
+  SASRec **KÉM** Course-order rõ ràng. Lần thử thứ 4 vẫn không vượt được; theo luật chốt: không thử biến thể.
+- **TC2 (SASRec − R-GCN, CI 95%): ĐẠT** — +0,076 (val) / +0,092 (test), CI > 0 ở 5/5 seed cả hai → câu hỏi 2: **phù hợp giả
+  thuyết "R-GCN thiếu thứ tự xem"** (cùng lịch sử, R@10 test gấp ~2,3 lần). Không tách riêng được: SASRec khác cả kiến
+  trúc lẫn loss (CE thay BPR) và không dùng concept/khóa.
+- Mô tả (không kết luận), tỉ lệ cạnh GT test trúng top-10: nhóm a kế tiếp Course-order 1,00 · SASRec 0,86 · R-GCN 0,21;
+  nhóm b (+2..+5) 0,95 · 0,78 · 0,20; nhóm d (phía sau/xem lại) 0 · 0,05 · 0,105 (R-GCN vẫn hơn ở đây). SASRec học được
+  "bài kế tiếp" từ dữ liệu nhưng chưa chắc bằng luật biết thứ tự chương có sẵn.
+- Theo độ dài lịch sử (R@10 test): ≤ 5 video (409 SV) 0,233 · 0,181 · 0,097; 6–20 (328) 0,185 · 0,156 · 0,053;
+  > 20 (104) 0,113 · 0,104 · 0,016 — SASRec gần Course-order nhất khi lịch sử dài; R-GCN tụt mạnh (như W05 `recent_k`).
+- Demo KHÔNG đổi (không có tiêu chí nào cho việc đưa SASRec vào demo; Course-order vẫn tốt nhất cho "Học tiếp").
+
+## Ngoài 10 bài kế tiếp — cá nhân hóa có giá trị ở đâu: thiết kế CHỐT 2026-12-18 (TRƯỚC khi có số)
+**Câu hỏi:** khi "Học tiếp" đã là 10 bài của Course-order, danh sách THỨ HAI (như thẻ "Có thể bạn bỏ lỡ") do R-GCN đưa ra có
+trúng những video sinh viên thật sự xem tiếp mà 10 bài kia bỏ sót hơn các cách không học không?
+
+**Minh bạch về thời điểm.** Câu hỏi đặt ra SAU khi đã thấy các bảng mô tả theo vị trí (L1, trộn điểm, SASRec): đã biết
+Course-order top-10 trúng 0 ở nhóm d/e, R-GCN 0,105 ở nhóm d. Vì vậy (1) mốc chính KHÔNG phải Course-order top-10 (trúng 0
+theo định nghĩa) mà là **Course-order tiếp tục** (bài 11–20 của chính luật: các bài xa hơn trong khóa neo, hết thì theo độ
+phổ biến), (2) chấm cả val lẫn test, (3) câu hỏi khác các lần trước — Course-order GIỮ NGUYÊN danh sách chính, không bị thay
+— nên dùng CI 95%; người đọc có thể tự áp ngưỡng chặt hơn từ bảng từng seed.
+
+**Thiết lập** (model đã train, KHÔNG train lại; pool global, warm user, graph lịch sử của giai đoạn):
+- N_u = top-10 Course-order. GT'_u = GT_u \ N_u. Chỉ giữ user có |GT'_u| ≥ 1 (báo số user).
+- Mỗi phương pháp xếp hạng pool \ N_u (loại thêm 10 bài kia, như `exclude_next` ở demo) → L_u = top-10.
+- Chỉ số: Recall'@10 = |L_u ∩ GT'_u| / |GT'_u|, trung bình theo user; paired bootstrap 2000 lần theo user, từng seed.
+- Phương pháp: **R-GCN** (5 seed, model chính) · **Course-order tiếp tục** (mốc chính) · **Popularity** (không cá nhân hóa)
+  · SASRec (5 seed) + Content-based chỉ MÔ TẢ.
+- Kiểm tính đúng: Course-order top-10 và R-GCN top-10 trên pool đầy đủ phải ra đúng R@10 trong metrics.json.
+
+**Tiêu chí** (mỗi tiêu chí: CI 95% > 0 ở ≥ 4/5 seed trên CẢ val lẫn test → ĐẠT; CI < 0 ≥ 4/5 cả hai → KÉM; còn lại →
+"không thấy khác biệt ổn định"):
+- **TC1:** R-GCN − Course-order tiếp tục.
+- **TC2:** R-GCN − Popularity (cá nhân hóa có hơn danh sách chung không).
+- Không đạt → ghi kết quả, KHÔNG thử biến thể (K khác, loại N_u kiểu khác, bản lai).
+
+**Mô tả (không kết luận):** Recall' theo nhóm vị trí của cạnh GT' (c xa phía trước · d phía sau/xem lại · e khác khóa,
+mức cạnh, test). Lệnh: `python src/eval/analysis.py --beyond` → `artifacts/analysis_beyond.md`.
+
+### Kết quả ngoài 10 bài kế tiếp (2026-12-18) — TC1 KÉM · TC2 ĐẠT (~25 giây, không train lại)
+- 86% cạnh GT nằm ngoài top-10 Course-order (test 3.400/3.951; 731/841 user có GT'; val 3.315/3.879, 591/689 user).
+- Recall'@10 test (val): **Course-order tiếp tục 0,166 (0,213)** · SASRec 0,100 ± 0,004 (0,153) · **R-GCN 0,062 ± 0,008
+  (0,088)** · Content-based 0,034 (0,042) · **Popularity 0,007 (0,014)**.
+- **TC1 R-GCN − Course-order tiếp tục: KÉM** — CI < 0 ở 5/5 seed cả val lẫn test (chênh ≈ −0,10 đến −0,13). Kể cả cho
+  danh sách thứ hai, "đi tiếp trong khóa" vẫn tốt hơn R-GCN: phần lớn GT' (66%) vẫn là bài xa phía trước trong khóa neo.
+- **TC2 R-GCN − Popularity: ĐẠT** — CI > 0 ở 5/5 seed cả hai → cá nhân hóa bằng đồ thị hơn rõ danh sách chung.
+- Mô tả (mức cạnh, test): nhóm d (xem lại) R-GCN 0,121 — cao nhất, Course-order 0 · nhóm e (khác khóa, 26% GT') mọi
+  phương pháp ≤ 0,011 → **chưa phương pháp nào gợi ý được nội dung ngoài khóa đang học**.
+- Kết luận cho báo cáo: giá trị riêng của R-GCN chỉ thấy ở nhóm "xem lại bài cũ" (mô tả, không phải tiêu chí); với câu
+  hỏi chính, cấu trúc khóa vẫn thắng. Không thử biến thể.
+
+## Video mới không cần train lại: thiết kế CHỐT 2026-12-18 (TRƯỚC khi có số)
+**Câu hỏi:** khi trường thêm video mới (đã biết khóa + concept, chưa ai xem), có cần train lại R-GCN không? R-GCN cho mỗi
+video một hàng embedding đầu vào riêng; video mới chưa có hàng đã học → cần một cách **khởi tạo** rồi để message passing
+(contains/covers, sau này watched) làm phần còn lại.
+
+**Mô phỏng.** C = video KHÔNG có cạnh watched nào trong train (message ∪ supervision) — model chưa từng thấy ai xem.
+Tập node cố định nên hàng của C vẫn tồn tại và nhận gradient khi làm mẫu âm; mô phỏng "video mới" = **thay** hàng của C bằng
+giá trị khởi tạo, giữ nguyên mọi tham số khác, rồi chấm như cũ (pool global, warm user, graph lịch sử, val + test). C chỉ suy
+từ cạnh train → không dùng thông tin val/test. Ở test, một số video C đã có lượt xem trong val → message passing dùng được
+(đúng như video mới đã có người xem, vẫn không train lại).
+
+**Ba cách (cố định, không dò):**
+- **Đã học** (mốc = model như đã báo cáo, R@10 test 0,0698).
+- **Khởi tạo từ khóa** (đề xuất): trung bình hàng đã học của các video KHÔNG thuộc C cùng khóa (qua contains); không có →
+  trung bình mọi video không thuộc C (báo số video dùng fallback).
+- **Khởi tạo ngẫu nhiên** (cách thêm node ngây thơ): N(0; 0,1²) như lúc khởi tạo model, seed = seed model.
+
+**Tiêu chí** (từng seed, paired bootstrap 2000 lần theo user, CI 95%, cả val lẫn test, ≥ 4/5 seed):
+- **TC1 không kém hơn (non-inferiority):** khởi tạo từ khóa − đã học, cận dưới CI > −0,005 → "thêm video mới không cần
+  train lại: ĐẠT". Lề 0,005 ≈ một nửa độ lệch chuẩn R@10 test giữa các seed (0,0105) — chốt trước, không đổi.
+- **TC2:** khởi tạo từ khóa − ngẫu nhiên: CI > 0 → cách khởi tạo có ích; CI < 0 → kém; còn lại → "không thấy khác biệt ổn định".
+- Không đạt → ghi kết quả, không thử cách khởi tạo khác (concept, trọng số, …).
+
+**Mô tả:** số video C, % cạnh GT thuộc C, tỉ lệ cạnh GT thuộc C lọt top-10 và hạng trung vị của chúng theo từng cách.
+Lệnh: `python src/eval/analysis.py --newvideo` → `artifacts/analysis_newvideo.md`. Hàm khởi tạo đặt trong `rgcn.py`
+(`init_new_videos`) để serving dùng lại; unit test thêm vào `tests/test_rgcn.py`.
+
+### Kết quả video mới (2026-12-18) — TC1 KHÔNG ĐẠT (val 3/5) · TC2 không thấy khác biệt ổn định (~16 giây)
+- C = **554/4.098 video** chưa ai xem trong train (86 video dùng fallback); 192/3.951 cạnh GT test thuộc C.
+- R@10 test (val): đã học 0,0698 (0,1038) · **khởi tạo từ khóa 0,0703 (0,1044)** · ngẫu nhiên 0,0699 (0,1044).
+- **TC1 (không kém hơn, lề 0,005): KHÔNG ĐẠT** — test 5/5 seed đạt nhưng val chỉ 3/5 (seed 1 cận dưới −0,0050 — hụt
+  sát lề; seed 3 −0,0076). Chênh TB gần 0 và dương (val +0,0006, test +0,0006): KHÔNG thấy kém đi, nhưng CI val quá rộng
+  để chứng minh "không kém" trong lề đã chốt. Theo luật: không nới lề, không thử cách khác.
+- **TC2 (khóa − ngẫu nhiên): không thấy khác biệt ổn định** (0/5 cả hai hướng) — trên R@10 toàn bộ, cách khởi tạo không
+  tạo khác biệt đo được (C chỉ chiếm ~5% cạnh GT test).
+- Mô tả (cạnh GT test thuộc C, TB 5 seed): hạng trung vị đã học 427 · **khởi tạo từ khóa 178** · ngẫu nhiên 258; lọt
+  top-100 0,149 · 0,330 · 0,245; top-10 0,007 · 0,015 · 0,007. Khởi tạo từ khóa đẩy video mới lên gần hơn rõ (mô tả,
+  không phải tiêu chí) — hàng "đã học" của C thực ra bị train đẩy xuống vì chỉ xuất hiện làm mẫu âm.
+- Kết luận cho báo cáo: thêm video mới bằng `init_new_videos` **không làm hệ tệ đi** ở mức đo được, nhưng chưa đủ bằng
+  chứng thống kê cho tuyên bố "không kém" theo lề chốt trước → trạng thái **Implemented + Tested**, chưa Validated.
+
+## Đăng nhập + phân quyền (2026-12-12): Implemented + Tested, CHỈ phục vụ demo
+Không đóng góp vào RQ; thêm để demo có hai tác nhân rõ ràng (sơ đồ use case) và để trang Quản trị — có R@10 từng sinh
+viên — không mở cho mọi người. Chọn bản tối giản (B): **đăng nhập + phân quyền, KHÔNG có đăng ký** — tài khoản mới không
+có lịch sử lẫn khóa đăng ký nên chỉ nhận Popularity (Kết quả A), không có gì để minh họa; đăng ký/quản lý tài khoản là
+tính năng LMS (ngoài phạm vi).
+- Tài khoản cố định `configs/auth.yaml`: `admin` + 20 sinh viên demo (tên = student_id). Chỉ lưu mã băm **scrypt** (n=2^14,
+  r=8, p=1) + salt 16 byte riêng từng tài khoản; so sánh thời gian hằng; tên không tồn tại vẫn tốn một lần scrypt và trả
+  CÙNG thông báo lỗi (không lộ tên nào có thật).
+- Phiên: cookie HttpOnly, SameSite=Lax, 8 giờ = base64url(JSON {u, r, exp}) + HMAC-SHA256. Đọc được, không sửa được.
+- Phân quyền ở **middleware** cho MỌI request (API + file tĩnh), mặc định cấm (`auth.decide`): công khai `/health`,
+  `/login`, `/logout`, `/login.html`, `/vendor/` · sinh viên: danh sách API của trang sinh viên, MỌI giá trị `student_id`
+  trong query phải là chính mình (`?student_id=a&student_id=b` cũng bị chặn) · quản trị: tất cả. Đường dẫn có `..` → 400.
+- Chỉ thư viện chuẩn (hashlib, hmac, secrets) — không thêm phụ thuộc. E2E chuyển từ `--dump-dom` sang điều khiển
+  Chromium qua DevTools Protocol (cần giữ cookie), đăng nhập qua form thật.
+- Hạn chế: không chống dò mật khẩu (rate limit), không HTTPS, không đổi mật khẩu/thu hồi phiên, mật khẩu demo chung.
+
+## Lý do cho sinh viên — lời giải thích dễ hiểu (2026-12-18): Implemented + Tested, CHƯA Validated với người dùng
+Giải thích kiểu nghiên cứu (đường P1–P4, Δscore, fidelity) dành cho thầy/cô ở trang Quản trị. Sinh viên thấy tối đa 3 câu
+**sự thật kiểm chứng được** trên graph lịch sử của chính họ (trước mốc phục vụ) — đây là **correctness** (câu nào cũng đúng
+với dữ liệu), KHÔNG phải tuyên bố fidelity (câu đó không nói R-GCN "nghĩ" gì). `recommender.reasons`, theo thứ tự:
+1. **Vị trí trong khóa** (chỉ thẻ "Có thể bạn bỏ lỡ"): bài r/n của khóa K, đang học tới bài p, đã xem w/n bài; hoặc khóa đã
+   đăng ký chưa xem bài nào; hoặc khóa chưa học ("mở rộng sang nội dung mới").
+2. **Bạn học có lịch sử chung:** số sinh viên khác đã xem ≥ 1 bài chung với bạn rồi xem bài này SAU đó (lần xem đầu), kèm
+   một bài chung ví dụ (bài chung phổ biến nhất, hòa → index nhỏ). Đếm = 0 → không hiện câu này.
+3. **Cùng chủ đề:** lấy từ đường P1 đang hiển thị ("cùng chủ đề «c» với bài «A» bạn đã xem").
+- Thẻ "Học tiếp": nếu mức phủ bài gần nhất < 0,5 → ghi chú "bạn mới xem khoảng X% bài …" (không thể là lý do gợi ý vì
+  video đã xem bị loại khỏi pool).
+- Sinh viên KHÔNG thấy điểm, hạng, P1–P4, thẻ đồ thị; quản trị thấy thêm hộp "Chi tiết (nghiên cứu)".
+- Test (`test_api.py`): mọi số trong câu khớp đếm brute-force trên lịch sử; không có từ chuyên môn (P1–P4, concept, node,
+  R-GCN, điểm…); E2E: sinh viên thấy lý do, không thấy hộp nghiên cứu + đồ thị.
+- Chưa đo sinh viên có hiểu/tin hơn không (không làm khảo sát — quyết định 2026-12-18).
+
+## Hướng phát triển (cập nhật 2026-12-18)
+- **Áp dụng với CSDL trường:** lịch sử xem + đăng ký + chương trình học từ LMS/CSDL thật thay MOOCCubeX; cùng khung
+  đánh giá theo thời gian, cùng kiểm leakage.
+- **Điểm bài tập theo chương:** MOOCCubeX có `problem.json` (exercise_id, vị trí) và `exercise-problem.txt`, nhưng điểm
+  từng sinh viên chỉ nằm ở `user-problem.json` (21 GB) — vượt giới hạn máy/thời gian, chưa dùng. Với CSDL trường, lý do
+  "bạn làm sai bài tập chương X" là hướng tự nhiên nhất.
+- **Quan hệ tiên quyết:** nhãn prerequisite chỉ phủ 0,31% → chưa đủ làm lý do; cần nhãn từ giảng viên.
+- **Tầng 2 biết vị trí** (mô hình khác LTR tuyến tính), **khảo sát người dùng** về lý do — chưa làm.
+
 ## Giới hạn đã biết (nêu rõ trong báo cáo)
 - **Explainability đo trên 100 user × top-5 (seed 42) + 50 user × top-5 cho seed 1–4** (cùng một mẫu user → biến
   thiên giữa seed là do MODEL, không đo biến thiên do chọn user; chỉ giai đoạn test). Giải thích là
@@ -644,8 +1158,9 @@ Test (`tests/test_api.py`): mọi bước thuộc khóa, chưa xem, trong (p, N]
 - **Múi giờ:** ranh giới cửa sổ cắt theo giờ người học (Asia/Shanghai, `configs/data.yaml`).
   `ts` lưu Unix giây nên split không phụ thuộc múi giờ.
 
-- **Tên hiển thị ở demo là BẢN DỊCH MÁY** (Claude, 468 đoạn, `src/serving/translations_vi.csv`) — chỉ cho tên
-  xuất hiện với 20 sinh viên demo + mọi khóa; có thể sai ở thuật ngữ / concept nhiễu (đánh dấu `[mảnh]`). Chỉ đổi
+- **Tên hiển thị ở demo là BẢN DỊCH MÁY** (Claude, 3.768 đoạn, `src/serving/translations_vi.csv`) — MỌI tên video
+  (2026-12-14, 4.098 video) + mọi khóa + concept của 20 sinh viên demo; concept khác (~23 nghìn đoạn) vẫn hiện tiếng
+  Trung trong lý do P1. Có thể sai ở thuật ngữ / concept nhiễu (đánh dấu `[mảnh]`). Chỉ đổi
   hiển thị: graph, model, thứ hạng, mọi số đo KHÔNG phụ thuộc bản dịch.
 
 ## Ngoài phạm vi
