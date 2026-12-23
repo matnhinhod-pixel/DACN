@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from src.serving.api import app
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO_PW = "demo123"  # mật khẩu demo chung (README); configs/auth.yaml chỉ chứa mã băm
+DEMO_PW = "a"  # mật khẩu demo chung (README, đổi 2026-12-23); configs/auth.yaml chỉ chứa mã băm
+SID_LOGIN = "15"  # tài khoản sinh viên demo 15 → U_11810580 (tên đăng nhập 1–20 theo số video, configs/auth.yaml)
 client = TestClient(app)  # các test cũ chạy với quyền QUẢN TRỊ (xem mọi sinh viên + /admin/*)
 assert client.post("/login", json={"username": "admin", "password": DEMO_PW}).status_code == 200
 needs_model = pytest.mark.skipif(
@@ -36,7 +37,7 @@ def test_auth_config_stores_only_salted_hashes():
     """Không có mật khẩu gốc trong file; mỗi tài khoản một salt (cùng mật khẩu → mã băm KHÁC nhau)."""
     from src.serving import auth
     text = (ROOT / "configs/auth.yaml").read_text(encoding="utf-8")
-    assert DEMO_PW not in text
+    assert "password:" not in text  # chỉ có password_hash, không có trường mật khẩu gốc
     acc = auth.load_config()["accounts"]
     hashes = [a["password_hash"] for a in acc.values()]
     assert all(h.startswith("scrypt$") for h in hashes) and len(set(hashes)) == len(hashes)
@@ -52,7 +53,7 @@ def test_auth_token_tamper_and_expiry_rejected():
     import json as _json
 
     from src.serving import auth
-    tok = auth.make_token({"user": "U_11810580", "role": "student"})
+    tok = auth.make_token({"user": "U_11810580", "role": "student", "login": SID_LOGIN})
     assert auth.read_token(tok) == {"user": "U_11810580", "role": "student"}
     body, sig = tok.split(".")
     d = _json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
@@ -92,7 +93,7 @@ def test_anonymous_blocked_except_public():
 @needs_model
 def test_student_sees_only_own_data_and_no_admin():
     sid, other = "U_11810580", "U_100203"
-    s = login_as(sid)
+    s = login_as(SID_LOGIN)
     for p in ("/recommend", "/next", "/profile", "/courses", "/session"):
         assert s.get(p, params={"student_id": sid}).status_code == 200, p
         assert s.get(p, params={"student_id": other}).status_code == 403, p
@@ -1071,9 +1072,9 @@ def test_e2e_login_form_roles_and_logout(live_server):
     sid = "U_11810580"
     b = Chrome()
     try:
-        assert b.login_form(live_server, sid, "sai-mat-khau") == "/login.html"
+        assert b.login_form(live_server, SID_LOGIN, "sai-mat-khau") == "/login.html"
         assert "sai tên đăng nhập hoặc mật khẩu" in b.js("document.getElementById('error').textContent")
-        assert b.login_form(live_server, sid, DEMO_PW, start="/admin.html") == "/"  # sinh viên xin trang quản trị → về "/"
+        assert b.login_form(live_server, SID_LOGIN, DEMO_PW, start="/admin.html") == "/"  # sinh viên xin trang quản trị → về "/"
         b.goto(f"{live_server}/?student=U_100203")  # tự sửa URL sang người khác → vẫn là chính mình
         dom = b.dom()
         assert f'data-loaded="{sid}"' in dom and 'data-role="student"' in dom

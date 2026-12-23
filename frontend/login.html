@@ -23,17 +23,17 @@
             --primary: #435ebe; --shadow: -8px 12px 18px 0 rgba(25, 42, 70, .13); --radius: .7rem; }
     [data-theme="dark"] { --bg: #151521; --card: #1e1e2d; --heading: #e6e8f5; --fg: #c2c2d9; --muted: #9a9ab8;
                           --border: #2e2e45; --shadow: none; }
-    body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, sans-serif; font-size: 15px;
+    body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, sans-serif; font-size: 20px;
            min-height: 100vh; display: grid; place-items: center; margin: 0; }
     .box { width: 380px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 32px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; color: var(--heading);
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 27px; color: var(--heading);
              margin-bottom: 6px; }
     .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
-                  display: grid; place-items: center; font-size: 16px; }
-    label { color: var(--heading); font-weight: 600; font-size: 14px; }
+                  display: grid; place-items: center; font-size: 21px; }
+    label { color: var(--heading); font-weight: 600; font-size: 19px; }
     .form-control { background: var(--card); color: var(--heading); border-color: var(--border); }
     .btn-primary { background: var(--primary); border-color: var(--primary); font-weight: 700; }
-    .xs { font-size: 12.5px; color: var(--muted); }
+    .xs { font-size: 17.5px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -50,8 +50,7 @@
   </div>
   <div id="error" class="alert alert-danger py-2 d-none" role="alert"></div>
   <button id="submit" class="btn btn-primary w-100" type="submit">Đăng nhập</button>
-  <p class="xs mt-3 mb-0">Bản demo: tài khoản cố định, không có đăng ký. Sinh viên chỉ xem được dữ liệu của chính mình;
-    trang Quản trị chỉ dành cho quản trị.</p>
+  
 </form>
 <script>
 "use strict";

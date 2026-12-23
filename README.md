@@ -80,8 +80,9 @@ với số đã báo cáo (CPU 1 luồng, `train.deterministic: true`).
 
 ## Giao diện
 **Đăng nhập (2026-12-12, chỉ phục vụ demo):** mở trang nào cũng phải đăng nhập ở `/login.html`. Mật khẩu demo chung
-**`demo123`** cho mọi tài khoản: `admin` (quản trị) và 20 sinh viên demo (tên đăng nhập = mã sinh viên, vd `U_11810580`;
-danh sách trong `configs/auth.yaml`, file chỉ chứa mã băm scrypt). Không có đăng ký: sinh viên mới chỉ nhận Popularity
+**`a`** cho mọi tài khoản (đổi 2026-12-23): `admin` (quản trị) và 20 sinh viên demo, tên đăng nhập **`1` … `20`** xếp theo
+số video đã xem TĂNG dần (`1` = U_13450354, 3 video · `20` = U_997506, 27 video); bảng tên ↔ mã sinh viên trong
+`configs/auth.yaml` (file chỉ chứa mã băm scrypt). Không có đăng ký: sinh viên mới chỉ nhận Popularity
 (Kết quả A) nên tài khoản mới không có gì để minh họa.
 
 | | Sinh viên | Quản trị |

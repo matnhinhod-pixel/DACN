@@ -40,23 +40,23 @@
     }
     * { box-sizing: border-box; }
     body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
-           font-size: 15px; margin: 0; }
+           font-size: 20px; margin: 0; }
     a { color: var(--link); text-decoration: none; }
     h1, h2, h3, h4, h5, h6 { color: var(--heading); font-weight: 700; }
 
     /* sidebar (như index.html) */
-    .sidebar { position: fixed; inset: 0 auto 0 0; width: 300px; background: var(--card); overflow-y: auto;
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: 340px; background: var(--card); overflow-y: auto; overflow-x: hidden;
                display: flex; flex-direction: column; padding: 28px 24px 20px; z-index: 20;
                transition: transform .5s cubic-bezier(.22,1,.36,1); }
     .side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; color: var(--heading); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 27px; color: var(--heading); }
     .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
-                  display: grid; place-items: center; font-size: 16px; }
+                  display: grid; place-items: center; font-size: 21px; }
     .theme-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 0; }
     .theme-switch svg { width: 16px; height: 16px; }
     .theme-switch .form-check-input { margin: 0; cursor: pointer; }
     .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
-    .nav-label { font-size: 15px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
+    .nav-label { font-size: 20px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
     .nav-item { display: flex; align-items: center; gap: 12px; padding: .7rem 1rem; border-radius: .5rem;
                 color: var(--heading); font-weight: 600; margin-bottom: 4px; transition: background .3s; }
     .nav-item:hover { background: var(--soft); color: var(--heading); }
@@ -64,47 +64,47 @@
     .nav-item.disabled { color: var(--muted); font-weight: 500; cursor: default; }
     .nav-item.disabled:hover { background: transparent; }
     .nav-item svg { width: 19px; height: 19px; flex: none; opacity: .85; }
-    .soon { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+    .soon { margin-left: auto; font-size: 16px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
     .user-box { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
                 border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; color: var(--heading); }
     .user-box + .side-box { margin-top: 0; }
     .logout-btn { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
-                  font-size: 12.5px; font-weight: 600; padding: 2px 10px; }
+                  font-size: 17.5px; font-weight: 600; padding: 2px 10px; }
     .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
-    .side-box h6 { font-size: 14px; margin: 0 0 4px; }
-    .side-box p { font-size: 12.5px; color: var(--muted); margin: 0; }
+    .side-box h6 { font-size: 19px; margin: 0 0 4px; }
+    .side-box p { font-size: 17.5px; color: var(--muted); margin: 0; }
 
     /* vùng chính */
-    .main { margin-left: 300px; min-height: 100vh; padding: 28px 32px 40px; }
+    .main { margin-left: 340px; min-height: 100vh; padding: 28px 32px 40px; }
     .page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-    .page-head h1 { font-size: 26px; margin: 0 0 2px; }
+    .page-head h1 { font-size: 31px; margin: 0 0 2px; }
     .page-head p { margin: 0; color: var(--muted); }
     .icon-btn { width: 40px; height: 40px; border: 0; background: var(--card); border-radius: .5rem; box-shadow: var(--shadow);
                 display: none; place-items: center; color: var(--heading); cursor: pointer; flex: none; }
     .icon-btn svg { width: 19px; height: 19px; }
-    h2.section { font-size: 21px; margin: 8px 0 4px; scroll-margin-top: 16px; }
+    h2.section { font-size: 26px; margin: 8px 0 4px; scroll-margin-top: 16px; }
     p.section-sub { color: var(--muted); margin: 0 0 18px; }
     .card-x { background: var(--card); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
-    .card-title-x { color: var(--heading); font-weight: 700; font-size: 17px; margin: 0 0 6px; display: flex;
+    .card-title-x { color: var(--heading); font-weight: 700; font-size: 22px; margin: 0 0 6px; display: flex;
                     align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .card-sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+    .card-sub { color: var(--muted); font-size: 18px; margin: 0 0 16px; }
     .muted { color: var(--muted); }
-    .xs { font-size: 12.5px; }
+    .xs { font-size: 17.5px; }
     .num { color: var(--heading); font-weight: 800; }
     .seg { display: inline-flex; background: var(--soft); border-radius: .5rem; padding: 3px; gap: 2px; }
-    .seg button { border: 0; background: transparent; color: var(--heading); font: inherit; font-size: 13px; font-weight: 700;
+    .seg button { border: 0; background: transparent; color: var(--heading); font: inherit; font-size: 18px; font-weight: 700;
                   padding: 3px 12px; border-radius: .4rem; cursor: pointer; }
     .seg button.active { background: var(--primary); color: var(--primary-fg); }
 
     /* thẻ RQ */
-    .rq-tag { display: inline-block; background: var(--soft); color: var(--heading); font-weight: 800; font-size: 12px;
+    .rq-tag { display: inline-block; background: var(--soft); color: var(--heading); font-weight: 800; font-size: 17px;
               border-radius: .4rem; padding: 2px 8px; }
-    .verdict { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; font-weight: 800; color: #fff;
+    .verdict { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 17.5px; font-weight: 800; color: #fff;
                white-space: nowrap; }
     .verdict.good { background: var(--good); } .verdict.bad { background: var(--bad); } .verdict.neutral { background: var(--neutral); }
-    .rq h5 { font-size: 16px; margin: 10px 0 12px; line-height: 1.35; }
+    .rq h5 { font-size: 21px; margin: 10px 0 12px; line-height: 1.35; }
     .rq .vs { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    .rq .vs .num { font-size: 24px; }
+    .rq .vs .num { font-size: 29px; }
 
     /* sơ đồ kiến trúc (SVG inline, màu theo biến CSS) */
     .arch { width: 100%; height: auto; display: block; }
@@ -118,14 +118,14 @@
     .arch .rel { font-family: inherit; font-size: 10.5px; font-weight: 700; }
 
     /* biểu đồ thanh ngang (div) */
-    .bars { display: grid; grid-template-columns: minmax(130px, 210px) 1fr 64px; gap: 10px 12px; align-items: center; }
-    .bars .lab { color: var(--heading); font-weight: 600; font-size: 13.5px; line-height: 1.25; }
+    .bars { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr) minmax(64px, max-content); gap: 10px 12px; align-items: center; }
+    .bars .lab { color: var(--heading); font-weight: 600; font-size: 18.5px; line-height: 1.25; }
     .bars .track { position: relative; height: 18px; background: var(--soft); border-radius: .35rem; }
     .bars .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: .35rem; background: var(--bar); }
     .bars .err { position: absolute; top: 50%; height: 2px; background: var(--heading); opacity: .7; }
     .bars .err::before, .bars .err::after { content: ""; position: absolute; top: -5px; width: 2px; height: 12px; background: inherit; }
     .bars .err::before { left: 0; } .bars .err::after { right: 0; }
-    .bars .val { color: var(--heading); font-weight: 800; font-size: 13.5px; text-align: right; }
+    .bars .val { color: var(--heading); font-weight: 800; font-size: 18.5px; text-align: right; }
     .bars .zero { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--muted); }
     .bars .mark { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--muted); }
 
@@ -133,29 +133,29 @@
     .pair .track { height: 12px; }
     .pair .fill.trained { background: var(--primary); }
     .pair .fill.untrained { background: var(--bar); }
-    .legend-inline { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--fg); }
+    .legend-inline { display: flex; gap: 16px; flex-wrap: wrap; font-size: 17.5px; color: var(--fg); }
     .legend-inline .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
     /* forest plot qua seed */
-    .bars.forest { grid-template-columns: minmax(70px, 110px) 1fr 104px; }
+    .bars.forest { grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) max-content; }
     .forest .val { white-space: nowrap; }
     .forest .dot { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; }
     .forest .ci { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
 
     /* thẻ số */
     .tile { display: flex; flex-direction: column; gap: 2px; }
-    .tile .num { font-size: 24px; line-height: 1.15; }
-    .tile .lbl { color: var(--muted); font-size: 13px; font-weight: 600; }
+    .tile .num { font-size: 29px; line-height: 1.15; }
+    .tile .lbl { color: var(--muted); font-size: 18px; font-weight: 600; }
 
     /* bảng */
     .table-wrap { overflow-x: auto; }
-    table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 18.5px; }
     table.tbl th { color: var(--muted); font-weight: 700; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border);
                    white-space: nowrap; }
     table.tbl td { color: var(--heading); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     table.tbl tr.ref td { background: var(--soft); font-weight: 800; }
-    table.tbl .sd { color: var(--muted); font-size: 11.5px; font-weight: 500; }
-    table.tbl .ci { display: block; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+    table.tbl .sd { color: var(--muted); font-size: 16.5px; font-weight: 500; }
+    table.tbl .ci { display: block; color: var(--muted); font-size: 16.5px; font-weight: 500; }
 
     /* Dữ liệu: sơ đồ quan hệ, dòng thời gian, kiểm tra */
     .schema .nd { fill: var(--soft); stroke-width: 2.5; }
@@ -165,43 +165,43 @@
     .schema .elab { font-family: inherit; font-size: 12.5px; font-weight: 800; }
     .schema .ecnt { fill: var(--fg); font-family: inherit; font-size: 12px; }
     .timeline { display: flex; height: 34px; border-radius: .5rem; overflow: hidden; }
-    .timeline > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12.5px;
+    .timeline > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 17.5px;
                       font-weight: 800; white-space: nowrap; overflow: hidden; }
-    .tl-dates { position: relative; height: 38px; margin-top: 6px; font-size: 12px; color: var(--heading); }
+    .tl-dates { position: relative; height: 38px; margin-top: 6px; font-size: 17px; color: var(--heading); }
     .tl-dates span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; text-align: center; }
     .tl-dates span:first-child { transform: none; } .tl-dates span:last-child { transform: translateX(-100%); text-align: right; }
     .check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .check:last-child { border-bottom: 0; }
     .check .ok, .check .ko { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-                             font-weight: 900; flex: none; font-size: 13px; }
+                             font-weight: 900; flex: none; font-size: 18px; }
     .check .ok { background: var(--good); } .check .ko { background: var(--bad); }
     .check .cnt { margin-left: auto; font-weight: 800; white-space: nowrap; }
     /* Tra cứu sinh viên */
     .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .controls input, .controls select { height: 38px; border: 1px solid var(--border); border-radius: .5rem; background: var(--card);
-                                        color: var(--heading); padding: 0 10px; font: inherit; font-size: 14px; }
+                                        color: var(--heading); padding: 0 10px; font: inherit; font-size: 19px; }
     .controls input { flex: 1 1 200px; min-width: 0; }
-    .pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 12px; font-size: 13.5px; }
+    .pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 12px; font-size: 18.5px; }
     .pager button { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
                     padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; }
     .pager button:disabled { opacity: .4; cursor: default; }
     .pos { color: var(--good) !important; font-weight: 800; } .neg { color: var(--bad) !important; font-weight: 800; }
-    #grpBars { grid-template-columns: minmax(110px, 160px) 1fr 110px; }
-    .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 11px; font-weight: 800;
+    #grpBars { grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) max-content; }
+    .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 16px; font-weight: 800;
                 margin-left: 6px; }
 
     /* So với thực tế (2026-12-09) */
     .cmp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     @media (max-width: 1399px) { .cmp-grid { grid-template-columns: 1fr; } }
-    .cmp-col h6 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 15px; }
+    .cmp-col h6 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 20px; }
     .cmp-col ol { margin: 0; padding-left: 22px; }
-    .cmp-col li { padding: 3px 4px; border-radius: .35rem; font-size: 13px; color: var(--heading); line-height: 1.3; }
+    .cmp-col li { padding: 3px 4px; border-radius: .35rem; font-size: 18px; color: var(--heading); line-height: 1.3; }
     .cmp-col li.hit { background: color-mix(in srgb, var(--good) 18%, transparent); font-weight: 800; }
     .cmp-col li.hit::after { content: " ✓"; color: var(--good); }
     .rk { display: inline-block; min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
     .rk.top { color: var(--good); font-weight: 800; }
     .stu-btn { border: 1px solid var(--border); background: var(--card); color: var(--link); border-radius: .4rem; padding: 1px 8px;
-               font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+               font: inherit; font-size: 17.5px; font-weight: 700; cursor: pointer; }
 
     .alert { border-radius: var(--radius); }
     .loading { display: flex; align-items: center; gap: 12px; }
@@ -257,11 +257,6 @@
   <div class="user-box mt-4">
     <div><div class="xs muted">Đăng nhập</div><b id="meName">—</b> <span class="xs muted">· quản trị</span></div>
     <button class="logout-btn" type="button" id="logoutBtn">Đăng xuất</button>
-  </div>
-
-  <div class="side-box mt-3">
-    <h6>Không gõ tay số nào</h6>
-    <p>Mọi số trên trang được tính lại từ artifacts lúc mở trang, bằng chính code đã sinh báo cáo (report.py, explain.py).</p>
   </div>
 </aside>
 
@@ -379,7 +374,7 @@
     <div class="row g-4 mb-4" id="exTiles"></div>
 
     <div class="row g-4 mb-4">
-      <div class="col-xxl-6">
+      <div class="col-12">
         <div class="card-x h-100">
           <div class="card-title-x">Fidelity: đã train so với chưa train
             <span class="seg" id="ctrlSeg"><button type="button" data-ctrl="CHÍNH" class="active">đối chứng chính</button><button type="button" data-ctrl="CHẶT">chặt</button></span></div>
@@ -390,7 +385,7 @@
           <div class="bars pair" id="fidBars"></div>
         </div>
       </div>
-      <div class="col-xxl-6">
+      <div class="col-12">
         <div class="card-x h-100">
           <div class="card-title-x">Độ vững qua 5 seed</div>
           <p class="card-sub">Phần chênh "đã train − chưa train" (điểm %), chấm tròn = giá trị, thanh ngang = khoảng tin cậy 95%.
@@ -401,11 +396,6 @@
           <div class="xs mt-3" id="seedNote" style="color:var(--heading)"></div>
         </div>
       </div>
-    </div>
-
-    <div class="card-x mb-4">
-      <div class="card-title-x">Kết luận <span class="verdict neutral" id="exVerdict">—</span></div>
-      <ul class="mb-0" id="exConclusion" style="color:var(--heading)"></ul>
     </div>
 
     <!-- ================= MỞ RỘNG ĐÃ THỬ (2026-12-09) ================= -->
@@ -562,9 +552,6 @@
     <!-- ================= TRA CỨU SINH VIÊN ================= -->
     <h2 class="section" id="students">Tra cứu sinh viên</h2>
     <p class="section-sub" id="stuSub"></p>
-    <div class="alert alert-warning xs">Phân tích này dùng kết quả trên <b>tập test</b>, làm <b>sau</b> khi đã chốt mô hình — không dùng để chọn
-      mô hình hay tham số. R@10 của R-GCN là trung bình 5 seed; trang Tổng quan phục vụ seed 42 nên top-5 ở đó có thể khác.</div>
-
     <div class="card-x mb-4">
       <div class="card-title-x"><span id="grpTitle">Recall@10 theo độ dài lịch sử</span>
         <span class="seg" id="grpSeg"><button type="button" data-grp="len" class="active">độ dài lịch sử</button><button type="button" data-grp="pop">độ phổ biến lịch sử</button></span></div>
@@ -606,8 +593,6 @@
       <div class="xs muted mt-2">Bấm "Mở" để xem gợi ý của sinh viên đó ở trang Tổng quan. Tên video chỉ được dịch sẵn cho 20 sinh viên
         demo; sinh viên khác có thể hiện tên tiếng Trung.</div>
     </div>
-
-    <p class="muted xs mb-0" id="footer"></p>
   </div>
 </div>
 
@@ -803,22 +788,6 @@ function renderExplain() {
   }));
   renderFidelity();
   renderSeeds();
-
-  const all = E.sanity.find((x) => x.control === "CHÍNH" && x.kind === "TẤT CẢ");
-  const strict = E.sanity.find((x) => x.control === "CHẶT" && x.kind === "TẤT CẢ");
-  const n = E.seeds.length;
-  const okMain = E.seeds.filter((s) => s.main_ci_low > 0).length, okStrict = E.seeds.filter((s) => s.strict_ci_low > 0).length;
-  const partial = okMain >= n - 1 && okStrict >= n - 1 && all.untrained > 0.1;
-  $("exVerdict").textContent = partial ? "partial fidelity" : "xem số liệu";
-  $("exVerdict").className = `verdict ${partial ? "neutral" : "bad"}`;
-  $("exConclusion").replaceChildren(
-    el("li", "", `Đường giải thích có thật: 0 đường sai trên ${E.demo_paths_checked} đường demo (kiểm độc lập trên đồ thị).`),
-    el("li", "", `Xóa đường làm điểm giảm mạnh hơn xóa cạnh ngẫu nhiên ở ${pp(all.trained)} số đường — nhưng model CHƯA train ` +
-                 `cũng đạt ${pp(all.untrained)}, vì cấu trúc đồ thị tự tạo ra phần lớn hiệu ứng.`),
-    el("li", "", `Phần thật sự do model học được: ${dpp(all.diff)} điểm % (đối chứng chính) và ${dpp(strict.diff)} điểm % (chặt); ` +
-                 `khoảng tin cậy dương ở ${okMain}/${n} và ${okStrict}/${n} seed.`),
-    el("li", "", "Vì vậy chỉ được nói: giải thích phản ánh MỘT PHẦN cách model chấm điểm — không được nói \"đây chính là lý do của model\"."),
-  );
 }
 
 function renderFidelity() {
@@ -1317,8 +1286,6 @@ function render() {
   $("modelSub").textContent = `Model phục vụ: ${D.model_run} · ${D.seeds.length} seed {${D.seeds.join(", ")}} · Recall@10 = phần video ` +
     "sinh viên thật sự xem sau mốc mà top-10 bắt được (xếp hạng trên TOÀN BỘ video).";
   renderRQ(); renderL1(); renderAblation(); renderTests(); renderExplain(); renderData(); renderStudents();
-  $("footer").textContent = `Nguồn: ${D.sources.join(" · ")} · data/processed/hetero_graph.pt · splits/split.pt — tính bằng src/eval/report.py (summary_table, final_tests) và ` +
-    "src/eval/explain.py (compare_with_sanity, seed_table). Không train lại.";
 }
 
 async function init() {

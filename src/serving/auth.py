@@ -72,22 +72,32 @@ _DUMMY = hash_password("không-phải-mật-khẩu-nào")  # tài khoản không
 def load_config(path: str = "configs/auth.yaml") -> dict:
     import yaml
     cfg = yaml.safe_load(open(ROOT / path, encoding="utf-8"))
+    cfg["accounts"] = {str(k): v for k, v in cfg["accounts"].items()}  # tên "1".."20" (YAML có thể đọc thành số)
     for name, a in cfg["accounts"].items():
         if a["role"] not in ("admin", "student"):
             raise ValueError(f"vai trò không hợp lệ cho '{name}': {a['role']}")
     return cfg
 
 
+def _user(login: str, role: str) -> dict:
+    """Phiên mang `user` = MÃ SINH VIÊN được xem (student_id trong config, 2026-12-23: tên đăng nhập 1–20 khác mã) —
+    phân quyền (`decide`) + API so với mã này. Tài khoản không có student_id (admin) → user = tên đăng nhập."""
+    acc = load_config()["accounts"][login]
+    return {"user": acc.get("student_id", login), "role": role}
+
+
 def authenticate(username: str, password: str) -> dict | None:
-    """{user, role} nếu đúng, None nếu sai tên HOẶC sai mật khẩu (không nói là sai cái nào)."""
+    """{user, role, login} nếu đúng, None nếu sai tên HOẶC sai mật khẩu (không nói là sai cái nào)."""
     acc = load_config()["accounts"].get(username)
     ok = verify_password(password, acc["password_hash"] if acc else _DUMMY)
-    return {"user": username, "role": acc["role"]} if acc and ok else None
+    return {**_user(username, acc["role"]), "login": username} if acc and ok else None
 
 
 def make_token(user: dict, now: float | None = None) -> str:
+    """Cookie lưu TÊN ĐĂNG NHẬP (`login`, mặc định = user) — đọc lại thì tra config ra mã sinh viên."""
     exp = int((now or time.time()) + 3600 * float(load_config()["session_hours"]))
-    body = _b64(json.dumps({"u": user["user"], "r": user["role"], "exp": exp}, separators=(",", ":")).encode())
+    body = _b64(json.dumps({"u": user.get("login", user["user"]), "r": user["role"], "exp": exp},
+                           separators=(",", ":")).encode())
     return body + "." + _b64(hmac.new(SECRET, body.encode(), hashlib.sha256).digest())
 
 
@@ -105,7 +115,7 @@ def read_token(token: str | None, now: float | None = None) -> dict | None:
         return None
     if d.get("exp", 0) <= (now or time.time()) or d.get("u") not in load_config()["accounts"]:
         return None
-    return {"user": d["u"], "role": d["r"]}
+    return _user(d["u"], d["r"])
 
 
 def decide(user: dict | None, path: str, student_ids: list[str]) -> str:
