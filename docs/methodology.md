@@ -517,7 +517,8 @@ ghi kết quả mới cạnh nó. hidden_dim (64) không tune cho model nào.
 - **Không có gì:** R-GCN trả **một** danh sách cho mọi người (vector student chung) và danh sách này **kém Popularity
   ~3 lần**. → Hệ thống thật nên dùng Popularity (hoặc phổ biến trong khóa đăng ký) cho sinh viên chưa có lịch sử.
   **Đã áp dụng ở demo (2026-12-06):** không xem + không đăng ký → Popularity (`strategy="popularity"`, 379 sinh viên);
-  có đăng ký mà chưa xem → vẫn R-GCN. Sinh viên có lịch sử không đổi (top-K vẫn = evaluate).
+  có đăng ký mà chưa xem → vẫn R-GCN (**đổi 2026-12-24** → Popularity trong khóa đăng ký, mục "Sinh viên mới do quản trị
+  thêm"). Sinh viên có lịch sử không đổi (top-K vẫn = evaluate).
 - Kết luận: tính inductive của R-GCN giúp sinh viên có lịch sử MỚI (W05 E), nhưng **chưa đủ cho sinh viên hoàn toàn mới**.
 
 ### Kết quả B — RQ2 cân tham số (2026-12-03) — `python src/eval/report.py --extra`
@@ -1114,7 +1115,43 @@ tính năng LMS (ngoài phạm vi).
   trong query phải là chính mình (`?student_id=a&student_id=b` cũng bị chặn) · quản trị: tất cả. Đường dẫn có `..` → 400.
 - Chỉ thư viện chuẩn (hashlib, hmac, secrets) — không thêm phụ thuộc. E2E chuyển từ `--dump-dom` sang điều khiển
   Chromium qua DevTools Protocol (cần giữ cookie), đăng nhập qua form thật.
-- Hạn chế: không chống dò mật khẩu (rate limit), không HTTPS, không đổi mật khẩu/thu hồi phiên, mật khẩu demo chung.
+- Hạn chế: không chống dò mật khẩu (rate limit), không HTTPS, sinh viên không tự đổi mật khẩu, mật khẩu demo chung
+  (2026-12-24: quản trị đặt lại mật khẩu được — mục "Quản trị vận hành" bên dưới).
+
+## Sinh viên mới do quản trị thêm (2026-12-24): Implemented + Tested, CHƯA Validated
+Mở rộng bản B ở trên (vẫn KHÔNG có tự đăng ký): **quản trị** tạo tài khoản + gán ≥ 1 khóa đăng ký (như phòng đào tạo ghi
+danh vào lớp) → sinh viên đăng nhập, nhận gợi ý ngay từ đồ thị + model đã train. Không có đánh giá offline mới — căn cứ
+là **Kết quả A** (sinh viên chưa có lịch sử, có đăng ký): R-GCN không hơn Popularity vững; trong pool khóa đăng ký
+Popularity 0,074 > R-GCN 0,059. Chốt với sinh viên: dùng Kết quả A, không chạy đánh giá thêm.
+- **Đồ thị:** node student MỚI (chỉ số ≥ 4.845) + cạnh `enrolled_in` (+ ngược) tới các khóa, thời điểm = mốc − 1, trong
+  khung nhìn RIÊNG của sinh viên đó (`recommender.with_enrollments`) → embedding = vector student chung + message passing
+  từ khóa (cùng cơ chế inductive như phiên "Đã xem"); KHÔNG train lại. Graph gốc + sinh viên khác không đổi (test).
+- **Chiến lược** (`recommender.strategy`, áp dụng cho MỌI sinh viên chưa xem gì, kể cả trong dữ liệu):
+  chưa xem + có đăng ký → `popularity_enrolled` = video xem nhiều nhất trong các khóa đã đăng ký (thẻ "Được xem nhiều trong
+  khóa bạn đăng ký", lý do "N lượt xem của sinh viên khác") · "Học tiếp" = **bài mở đầu** các khóa (`course_start`, xen kẽ
+  bài 1, bài 2… theo thứ tự quản trị chọn) — luật giáo trình, chưa đo · sau lượt "Đã xem" đầu tiên → Course-order + R-GCN.
+  Thay quyết định 2026-12-06 ("có đăng ký mà chưa xem → vẫn R-GCN", lúc đó so với Popularity TOÀN CỤC).
+- **Lưu trữ:** `data/accounts.json` (gitignored; chỉ mã băm scrypt, ghi nguyên tử; trước 2026-12-24 tên `new_students.json`).
+  Mã NEW_001, NEW_002… **Không xóa, chỉ khóa**: tài khoản khóa không đăng nhập được, cookie đang mở bị từ chối ở request kế
+  tiếp; quản trị vẫn xem được trang của sinh viên đó. Lượt "Đã xem" vẫn chỉ trong bộ nhớ.
+- **API** (chỉ quản trị): `POST /admin/new_students` (thêm). Quản lý chung ở mục dưới.
+
+### Quản trị vận hành: Tài khoản + Sinh viên (2026-12-24): Implemented + Tested
+Trang Quản trị tách menu **Quản trị** (vận hành) và **Nghiên cứu** (Model & RQ, Explainability, Mở rộng đã thử, Dữ liệu,
+Tra cứu R@10 — giữ nguyên số liệu tính từ artifacts). Không đổi model hay kết quả nào.
+- **Tài khoản** (`GET /admin/accounts`): mọi tài khoản (quản trị, 20 sinh viên demo, sinh viên mới). Khóa / mở khóa MỌI
+  tài khoản sinh viên (`POST /admin/accounts/{login}/lock`; quản trị không khóa được → không tự khóa mình khỏi hệ thống) ·
+  đặt lại mật khẩu mọi tài khoản (`POST /admin/accounts/{login}/password`). Thay đổi trên tài khoản của `configs/auth.yaml`
+  ghi vào `overrides` của `data/accounts.json` — file yaml (được commit) KHÔNG bị sửa. Cookie mang dấu 12 ký tự của mã băm
+  mật khẩu → đặt lại mật khẩu thì phiên cũ hết hiệu lực ngay.
+- **Sinh viên** (`GET /admin/roster`): toàn bộ 4.845 sinh viên của dữ liệu + sinh viên mới; số video đã xem, số khóa đăng
+  ký, lần xem gần nhất tính trên graph phục vụ (TRƯỚC mốc — không lộ tương lai) + lượt "Đã xem" trong phiên; cách gợi ý =
+  `recommender.strategy`; tài khoản gắn với mã (nếu có). Chỉ mã + số liệu học tập, KHÔNG dùng trường cá nhân của user.json.
+  "Xem" mở trang sinh viên (`index.html?student=…`). Không cấp tài khoản cho sinh viên có sẵn (chốt với sinh viên).
+- Trang "Bằng chứng nghiên cứu" `/admin/followups` lưu đệm ở `artifacts/admin_followups.json` (gitignored): đầu vào
+  không đổi (mtime + cỡ của split, metrics/model 5 seed, config, analysis.py) → đọc file; đổi → tính lại ~2,5 phút.
+- **Hạn chế:** hai sinh viên mới cùng khóa nhận CÙNG gợi ý tới khi xem video đầu tiên; không có sở thích/trình độ đầu vào
+  (thêm loại quan hệ mới = phải train lại).
 
 ## Lý do cho sinh viên — lời giải thích dễ hiểu (2026-12-18): Implemented + Tested, CHƯA Validated với người dùng
 Giải thích kiểu nghiên cứu (đường P1–P4, Δscore, fidelity) dành cho thầy/cô ở trang Quản trị. Sinh viên thấy tối đa 3 câu

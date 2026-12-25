@@ -237,7 +237,8 @@ def test_recommend_errors_and_cold_student_warning(rec):
 
 @needs_model
 def test_cold_fallback_popularity_only_without_history_and_enrollment(rec):
-    """Kết quả A: không xem + không đăng ký → Popularity; có đăng ký hoặc có lịch sử → vẫn R-GCN."""
+    """Kết quả A: không xem + không đăng ký → Popularity; có đăng ký mà chưa xem → Popularity TRONG khóa đã đăng ký
+    (2026-12-24, pool khóa đăng ký: Popularity 0,074 > R-GCN 0,059); có lịch sử → R-GCN."""
     import torch
     nothing = ((rec.n_history == 0) & (rec.n_enrolled == 0)).nonzero().flatten()
     enroll_only = ((rec.n_history == 0) & (rec.n_enrolled > 0)).nonzero().flatten()
@@ -252,9 +253,193 @@ def test_cold_fallback_popularity_only_without_history_and_enrollment(rec):
     expect = torch.sort(pop, descending=True, stable=True).indices[:10].tolist()
     assert [r["video_idx"] for r in body["recommendations"]] == expect
 
-    for u in (int(enroll_only[0]), int(warm[0])):
-        body = client.get("/recommend", params={"student_id": rec.student_ids[u]}).json()
-        assert body["strategy"] == "rgcn" and body["model"] == rec.cfg["model_run"]
+    u = int(enroll_only[0])
+    body = client.get("/recommend", params={"student_id": rec.student_ids[u], "k": 10}).json()
+    assert body["strategy"] == "popularity_enrolled" and body["pool"] == "enrolled_courses" and "warning" in body
+    mask = rec.pools.pool_mask(torch.tensor([u]), "enrolled_courses")[0]
+    pop = rec.popularity.score_batch(torch.tensor([u]))[0].float().masked_fill(~mask, float("-inf"))
+    expect = torch.sort(pop, descending=True, stable=True).indices[:min(10, int(mask.sum()))].tolist()
+    assert [r["video_idx"] for r in body["recommendations"]] == expect
+
+    body = client.get("/recommend", params={"student_id": rec.student_ids[int(warm[0])]}).json()
+    assert body["strategy"] == "rgcn" and body["model"] == rec.cfg["model_run"]
+
+
+# ---------- quản lý tài khoản + sinh viên mới (2026-12-24) ----------
+@pytest.fixture
+def new_file(tmp_path, monkeypatch):
+    """data/accounts.json THẬT không bị đụng: mọi test ghi vào thư mục tạm (bỏ đi sau test → mọi thay đổi mất)."""
+    from src.serving import auth
+    monkeypatch.setattr(auth, "ACCOUNTS_FILE", tmp_path / "accounts.json")
+    return auth.ACCOUNTS_FILE
+
+
+def test_new_student_account_lock_and_validation(new_file):
+    """Tạo → đăng nhập được, chỉ lưu mã băm; khóa → không đăng nhập, cookie cũ bị từ chối; mở khóa → lại được.
+    Tên trùng (kể cả tài khoản config) / sai định dạng / thiếu khóa → ValueError. Tài khoản config không khóa được."""
+    import json as _json
+
+    from src.serving import auth
+    acc = auth.add_new_student("sv_moi", "mk1", ["C_1"])
+    assert acc["student_id"] == "NEW_001" and "password_hash" not in acc and acc["locked"] is False
+    raw = new_file.read_text(encoding="utf-8")
+    assert "mk1" not in raw and _json.loads(raw)["students"]["sv_moi"]["password_hash"].startswith("scrypt$")
+    user = auth.authenticate("sv_moi", "mk1")
+    assert user == {"user": "NEW_001", "role": "student", "login": "sv_moi"}
+    tok = auth.make_token(user)
+    assert auth.read_token(tok) == {"user": "NEW_001", "role": "student"}
+    assert auth.add_new_student("sv2", "x", ["C_2", "C_2"])["course_ids"] == ["C_2"]  # bỏ trùng; mã kế tiếp
+    assert auth.load_new()["sv2"]["student_id"] == "NEW_002"
+
+    assert auth.set_locked("sv_moi", True)["locked"] is True
+    assert auth.authenticate("sv_moi", "mk1") is None and auth.read_token(tok) is None
+    auth.set_locked("sv_moi", False)
+    assert auth.authenticate("sv_moi", "mk1") is not None and auth.read_token(tok) is not None
+
+    for login, courses in (("sv_moi", ["C_1"]), ("admin", ["C_1"]), (SID_LOGIN, ["C_1"]), ("có dấu", ["C_1"]),
+                           ("", ["C_1"]), ("sv3", [])):
+        with pytest.raises(ValueError):
+            auth.add_new_student(login, "x", courses)
+    with pytest.raises(ValueError):
+        auth.set_locked("admin", True)  # quản trị không khóa được (không tự khóa mình khỏi hệ thống)
+    with pytest.raises(KeyError):
+        auth.set_locked("khong_co", True)
+
+
+def test_account_lock_and_password_reset_any_account(new_file):
+    """Tài khoản config (sinh viên demo + quản trị): khóa / đặt lại mật khẩu ghi vào "overrides" của data/accounts.json,
+    configs/auth.yaml KHÔNG đổi. Đặt lại mật khẩu → mật khẩu cũ sai, cookie cũ hết hiệu lực."""
+    import json as _json
+
+    from src.serving import auth
+    yaml_before = (auth.ROOT / "configs/auth.yaml").read_bytes()
+    old = auth.authenticate(SID_LOGIN, DEMO_PW)
+    tok = auth.make_token(old)
+    assert auth.read_token(tok) is not None
+
+    assert auth.set_locked(SID_LOGIN, True)["locked"] is True
+    assert auth.authenticate(SID_LOGIN, DEMO_PW) is None and auth.read_token(tok) is None
+    auth.set_locked(SID_LOGIN, False)
+    assert auth.read_token(tok) is not None
+
+    acc = auth.reset_password(SID_LOGIN, "mk_moi")
+    assert "password_hash" not in acc and acc["source"] == "config"
+    assert auth.authenticate(SID_LOGIN, DEMO_PW) is None and auth.read_token(tok) is None
+    new = auth.authenticate(SID_LOGIN, "mk_moi")
+    assert new == {**old} and auth.read_token(auth.make_token(new)) is not None
+    st = _json.loads(new_file.read_text(encoding="utf-8"))
+    assert st["students"] == {} and set(st["overrides"][SID_LOGIN]) == {"locked", "password_hash"}
+    assert "mk_moi" not in new_file.read_text(encoding="utf-8")
+
+    adm = auth.make_token(auth.authenticate("admin", DEMO_PW))
+    auth.reset_password("admin", "qt_moi")  # quản trị đặt lại được (kể cả của mình) → phải đăng nhập lại
+    assert auth.read_token(adm) is None and auth.authenticate("admin", "qt_moi")["role"] == "admin"
+    for bad in ((SID_LOGIN, ""), ("khong_co", "x")):
+        with pytest.raises((ValueError, KeyError)):
+            auth.reset_password(*bad)
+    assert (auth.ROOT / "configs/auth.yaml").read_bytes() == yaml_before
+
+
+@needs_model
+def test_new_student_recommendations_and_isolation(rec, new_file):
+    """Quản trị thêm → sinh viên đăng nhập thấy: Popularity trong khóa đăng ký + "Học tiếp" = bài mở đầu từng khóa;
+    sinh viên khác + graph gốc KHÔNG đổi; "Đã xem" → có lịch sử → R-GCN + Course-order; khóa → 401."""
+    import torch
+    other = rec.student_ids[int((rec.n_history > 0).nonzero()[0])]
+    before = client.get("/recommend", params={"student_id": other}).json()["recommendations"]
+    n_nodes, n_enr = rec.graph["student"].num_nodes, rec.graph[("student", "enrolled_in", "course")].edge_index.shape[1]
+
+    courses = client.get("/admin/accounts").json()["courses"]
+    assert len(courses) == len(rec.course_ids)
+    cids = [courses[0]["course_id"], courses[1]["course_id"]]
+    assert client.post("/admin/new_students", json={"username": "sv_moi", "password": "mk", "course_ids": []}).status_code == 422
+    assert client.post("/admin/new_students",
+                       json={"username": "sv_moi", "password": "mk", "course_ids": ["C_khong_co"]}).status_code == 404
+    assert not new_file.exists()  # khóa sai → không ghi file
+    r = client.post("/admin/new_students", json={"username": "sv_moi", "password": "mk", "course_ids": cids})
+    assert r.status_code == 200
+    sid = r.json()["student_id"]
+    assert client.post("/admin/new_students", json={"username": "sv_moi", "password": "mk", "course_ids": cids}).status_code == 422
+    s = rec.index_of(sid)
+    assert s >= len(rec.student_ids)
+    try:
+        me = login_as("sv_moi", "mk")
+        assert me.get("/me").json() == {"user": sid, "role": "student"}
+        for path in ("/admin/accounts", "/admin/roster"):
+            assert me.get(path).status_code == 403
+        assert me.post(f"/admin/accounts/{SID_LOGIN}/lock", json={"locked": True}).status_code == 403
+        assert me.post("/admin/accounts/admin/password", json={"password": "x"}).status_code == 403
+        assert me.get("/recommend", params={"student_id": other}).status_code == 403
+
+        body = me.get("/recommend", params={"student_id": sid, "exclude_next": True}).json()
+        assert body["strategy"] == "popularity_enrolled" and body["new_student"] is True and body["n_enrolled"] == 2
+        in_courses = {v for c in cids for v in rec.course_seq[rec.course_of(c)][0]}
+        assert body["recommendations"] and all(x["video_idx"] in in_courses for x in body["recommendations"])
+        assert all(x["reasons"][0]["kind"] == "popular" for x in body["recommendations"])
+
+        nxt = me.get("/next", params={"student_id": sid}).json()
+        assert nxt["method"] == "course_start" and nxt["n_courses"] == 2
+        firsts = [rec.course_seq[rec.course_of(c)][0][0] for c in cids]
+        assert [x["video_idx"] for x in nxt["items"][:2]] == firsts
+        assert not {x["video_idx"] for x in nxt["items"]} & {x["video_idx"] for x in body["recommendations"]}
+
+        prof = me.get("/profile", params={"student_id": sid}).json()
+        assert prof["n_history"] == 0 and [c["course_id"] for c in prof["enrolled_courses"]] == cids
+        assert me.get("/students").json()["students"] == [{"student_id": sid, "n_history": 0}]
+        assert me.get("/path", params={"student_id": sid, "course_id": cids[0]}).status_code == 200
+
+        # graph gốc + sinh viên khác không đổi
+        assert rec.graph["student"].num_nodes == n_nodes
+        assert rec.graph[("student", "enrolled_in", "course")].edge_index.shape[1] == n_enr
+        assert client.get("/recommend", params={"student_id": other}).json()["recommendations"] == before
+
+        # "Đã xem" bài mở đầu → có lịch sử → R-GCN + Course-order (không train lại)
+        assert me.post("/session/watch", params={"student_id": sid, "video_id": nxt["items"][0]["video_id"]}).status_code == 200
+        body = me.get("/recommend", params={"student_id": sid}).json()
+        assert body["strategy"] == "rgcn" and body["n_history"] == 1
+        nxt2 = me.get("/next", params={"student_id": sid}).json()
+        assert nxt2["method"] == "course_order" and nxt2["position"] == 1
+        # embedding của sinh viên mới đến từ message passing (vector chung + khóa) → khác sinh viên không có gì
+        V = rec._view(s)
+        assert not torch.equal(V.model.score_batch(torch.tensor([s]))[0], rec.base.model.score_batch(
+            torch.tensor([int(((rec.n_history == 0) & (rec.n_enrolled == 0)).nonzero()[0])]))[0])
+
+        rows = client.get("/admin/accounts").json()["accounts"]
+        assert [(x["login"], x["n_session"], x["locked"]) for x in rows if x["source"] == "new"] == [("sv_moi", 1, False)]
+        assert rows[0]["login"] == "admin" and "password_hash" not in str(rows)
+        assert client.post("/admin/accounts/sv_moi/lock", json={"locked": True}).json()["locked"] is True
+        assert me.get("/me").status_code == 401
+        assert TestClient(app).post("/login", json={"username": "sv_moi", "password": "mk"}).status_code == 401
+        assert client.post("/admin/accounts/khong_co/lock", json={"locked": True}).status_code == 404
+        assert client.post("/admin/accounts/admin/lock", json={"locked": True}).status_code == 422
+        assert client.post("/admin/accounts/sv_moi/password", json={"password": ""}).status_code == 422
+        assert client.get("/recommend", params={"student_id": sid}).status_code == 200  # quản trị vẫn xem được
+    finally:
+        rec.reset_session(sid)
+
+
+@needs_model
+def test_admin_roster_all_students(rec, new_file):
+    """Quản trị › Sinh viên: MỌI sinh viên của dữ liệu (+ sinh viên mới); số video / khóa = graph phục vụ (trước mốc);
+    cách gợi ý = recommender.strategy; tài khoản demo gắn đúng mã; chỉ mã + số liệu (không trường cá nhân)."""
+    from src.serving import auth
+    out = client.get("/admin/roster").json()
+    rows = {x["student_id"]: x for x in out["students"]}
+    assert out["n_total"] == len(rows) == len(rec.student_ids) + len(rec.new_idx)
+    assert set(next(iter(rows.values()))) == {"student_id", "n_history", "n_enrolled", "last_watch", "n_session",
+                                              "strategy", "new", "login", "locked"}
+    for i in list(range(0, len(rec.student_ids), 97)):
+        x = rows[rec.student_ids[i]]
+        assert (x["n_history"], x["n_enrolled"]) == (int(rec.n_history[i]), int(rec.n_enrolled[i]))
+        assert x["strategy"] == rec.strategy(i) and x["new"] is False
+        assert (x["last_watch"] is None) == (x["n_history"] == 0)
+        if x["last_watch"]:
+            assert x["last_watch"] < out["as_of"]  # không có lượt xem sau mốc
+    assert {s: rows[s]["strategy"] for s in rows if s.startswith("NEW_")} == \
+        {s: "popularity_enrolled" for s in rec.new_idx if not rec.session.get(rec.new_idx[s])}
+    demo = {a["student_id"]: login for login, a in auth.accounts().items() if a.get("student_id")}
+    assert {s: x["login"] for s, x in rows.items() if x["login"]} == demo
+    assert rows[auth.accounts()[SID_LOGIN]["student_id"]]["login"] == SID_LOGIN
 
 
 @needs_model
@@ -729,9 +914,9 @@ def test_admin_extensions_same_as_reports():
 @needs_model
 def test_admin_followups_same_as_artifacts():
     """Thử thêm sau RQ3: xếp lại có học = analysis.py --ltr · bài đã bỏ qua = analysis.py --skipped (khớp artifacts)."""
-    from src.serving.api import admin_followups
+    from src.serving.api import _followups_compute
 
-    W = admin_followups()
+    W = _followups_compute()  # tính thật, không qua file đệm artifacts/admin_followups.json
     n = len(W["seeds"])
     L = W["ltr"]  # artifacts/analysis_ltr.md "So sánh" + TC1/TC2 + hệ số
     assert (f"{L['co']['val']:.4f}", f"{L['co']['test']:.4f}") == ("0.2156", "0.1992")
@@ -751,6 +936,44 @@ def test_admin_followups_same_as_artifacts():
     assert [f"{S['rgcn'][ph][0]:.4f}" for ph in ("val", "test")] == ["0.2462", "0.1802"]
     assert [list(S["main"][ph]) for ph in ("val", "test")] == [[0, 0], [0, 0]] and len(S["per_seed"]) == n
     assert S["verdict"] == "không thấy khác biệt ổn định → khuyến nghị dùng luật gần neo nhất"
+
+
+def test_admin_followups_file_cache(tmp_path, monkeypatch):
+    """File đệm followups: lần đầu tính + ghi file; khởi động lại (xóa lru_cache) → đọc file, KHÔNG tính;
+    một đầu vào đổi → tính lại; file hỏng → tính lại."""
+    import os
+
+    import numpy as np
+
+    from src.serving import api
+
+    inp = tmp_path / "metrics.json"
+    inp.write_text("{}")
+    monkeypatch.setattr(api, "FOLLOWUPS_CACHE", tmp_path / "artifacts" / "admin_followups.json")
+    (tmp_path / "artifacts").mkdir()
+    monkeypatch.setattr(api, "_followups_inputs", lambda: [inp])
+    calls = []
+    monkeypatch.setattr(api, "_followups_compute",
+                        lambda: calls.append(1) or {"seeds": [42], "x": np.float64(0.5), "t": (1, 2)})
+
+    def fresh():
+        api.admin_followups.cache_clear()
+        return api.admin_followups()
+
+    try:
+        first = fresh()
+        assert len(calls) == 1 and api.FOLLOWUPS_CACHE.exists()
+        assert not api.FOLLOWUPS_CACHE.with_suffix(".tmp").exists()
+        assert first == {"seeds": [42], "x": 0.5, "t": [1, 2]}  # dạng JSON, giống hệt khi đọc file
+        assert fresh() == first and len(calls) == 1             # khởi động lại → đọc file
+        st = inp.stat()
+        os.utime(inp, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))  # đầu vào đổi (vd train lại)
+        assert fresh() == first and len(calls) == 2
+        api.FOLLOWUPS_CACHE.write_text("{hỏng", encoding="utf-8")
+        assert fresh() == first and len(calls) == 3
+        assert fresh() == first and len(calls) == 3
+    finally:
+        api.admin_followups.cache_clear()
 
 
 @needs_model
@@ -1062,6 +1285,12 @@ def test_e2e_admin_compare_and_extensions(rec, live_server):
     assert part.count("<li") == sum(len(m["items"]) for m in c["methods"]) and "✓ khớp" in part
     assert 'id="g0Verdict">không đạt' in dom and 'id="rq4Verdict">không đạt' in dom
     assert 'id="shVerdict">không đạt' in dom and 'id="fuVerdict">không đạt' in dom and "CI &gt; 0 ở 5/5 seed (val), 3/5" in dom
+    # Quản trị › Tài khoản + Sinh viên (2026-12-24): vẽ xong, số trang = API, trang đầu 25 dòng
+    n = live_call(f"{live_server}/admin/roster")["n_total"]
+    assert 'data-acc="loaded"' in dom and 'data-roster="loaded"' in dom and '<tr data-login="admin">' in dom
+    assert f"Trang 1 / {-(-n // 25)}" in dom
+    roster = dom.split('id="rsTable"', 1)[1].split("</table>", 1)[0]
+    assert roster.count("<tr>") == 1 + 25 and roster.count(">Xem</a>") == 25
 
 
 @needs_model

@@ -9,7 +9,8 @@ Thiết kế (W07 việc 1, 2026-11-25):
   không có lịch sử → `has_history=False` (gợi ý gần như KHÔNG cá nhân hóa — API phải nói rõ).
 - Dự phòng (2026-12-06, theo Kết quả A trong methodology.md): student KHÔNG có lượt xem lẫn khóa đăng ký nào
   → R-GCN chỉ trả một danh sách chung, kém Popularity ~3 lần → phục vụ bằng Popularity (`strategy="popularity"`).
-  Có đăng ký mà chưa xem → vẫn R-GCN (nhỉnh hơn Popularity, chưa vững). Student có lịch sử: giữ nguyên = evaluate.
+  Có đăng ký mà chưa xem → Popularity TRONG khóa đã đăng ký (đổi 2026-12-24, xem "Sinh viên mới" bên dưới).
+  Student có lịch sử: giữ nguyên = evaluate.
 - Giải thích: ≤ `serving.paths_per_type` đường mỗi loại, chọn NGẪU NHIÊN xác định theo (student, video) — không
   chọn đường "đẹp" (như W06). Mọi đường qua `verify_path` (correctness). Fidelity CHƯA đo ở đây → gắn nhãn rõ.
 - Lộ trình theo mục tiêu (GĐ3, 2026-12-06 — docs/methodology.md "GĐ3"): mục tiêu = khóa X (+ video đích N).
@@ -24,6 +25,12 @@ Thiết kế (W07 việc 1, 2026-11-25):
      và graph gốc không đổi.
   3. Một câu giải thích chính mỗi gợi ý (`primary`): ưu tiên đường giải thích VIDEO (P4 > P1) rồi mới đến đường
      giải thích KHÓA (P3 > P2) — thứ tự theo fidelity W06.
+- Sinh viên mới (2026-12-24, Implemented + Tested, CHƯA Validated): quản trị thêm tài khoản + khóa đăng ký
+  (`register_new`) → node student MỚI (chỉ số ≥ 4.845) + cạnh enrolled_in (thời điểm = mốc − 1) trong khung nhìn RIÊNG
+  của sinh viên đó — KHÔNG train lại; graph gốc + sinh viên khác không đổi (top-K của họ vẫn = evaluate).
+  Chưa xem gì + có đăng ký → `strategy="popularity_enrolled"`: video xem nhiều nhất trong các khóa đã đăng ký (theo Kết
+  quả A, methodology.md: trong pool khóa đăng ký Popularity 0,074 > R-GCN 0,059). "Học tiếp" = bài mở đầu các khóa đã
+  đăng ký (`method="course_start"`). Bấm "Đã xem" → có lịch sử → trở lại Course-order + R-GCN như mọi sinh viên.
 """
 
 from __future__ import annotations
@@ -50,6 +57,8 @@ from src.graph.schema import COURSE_CONTAINS_VIDEO, ENROLLED_IN, WATCHED  # noqa
 from src.models.course_order import EPS, CourseOrderRecommender  # noqa: E402
 from src.models.popularity import PopularityRecommender  # noqa: E402
 from src.models.rgcn import REV_WATCHED  # noqa: E402
+
+REV_ENROLLED_IN = ("course", "rev_enrolled_in", "student")  # tên do ToUndirected sinh ở split.py
 from src.serving.translate import SOURCE, Translator  # noqa: E402
 
 # Câu giải thích CHÍNH: đường giải thích VIDEO trước (P4, P1), đường giải thích KHÓA sau (P3, P2) — W06: P2/P3 làm điểm
@@ -80,6 +89,30 @@ class View:
     finder: PathFinder
     course_order: CourseOrderRecommender
     n_history: torch.Tensor
+    n_enrolled: torch.Tensor
+
+
+def with_enrollments(graph, n_students: int, s: int, courses: list[int], t: int):
+    """Bản sao NÔNG của graph có `n_students` node student (thêm node mới, chưa có cạnh) + cạnh enrolled_in (và
+    rev_enrolled_in) s → courses, thời điểm t (< mốc: như cạnh đăng ký thật đã cắt ở split). Graph gốc không đổi."""
+    g = copy.copy(graph)
+    g["student"].num_nodes = n_students
+    if "node_id" in graph["student"]:
+        g["student"].node_id = torch.arange(n_students)
+    n = len(courses)
+    c = torch.tensor(courses, dtype=torch.long)
+    u = torch.full((n,), s, dtype=torch.long)
+    extra = {"edge_time": torch.full((n,), t, dtype=torch.long)}
+    for et, pair in ((ENROLLED_IN, (u, c)), (REV_ENROLLED_IN, (c, u))):
+        store = g[et]
+        for key in list(store.keys()):
+            if key == "edge_index":
+                store[key] = torch.cat([store[key], torch.stack(pair).to(store[key].dtype)], 1)
+            elif key in extra:
+                store[key] = torch.cat([store[key], extra[key].to(store[key].dtype)])
+            else:
+                raise ValueError(f"không biết cách thêm thuộc tính cạnh '{key}' của {et}")
+    return g
 
 
 def with_watches(graph, s: int, videos: list[int], t0: int):
@@ -139,11 +172,16 @@ class ServingRecommender:
         for c, (vids, _) in self.course_seq.items():
             for v in vids:
                 self.video_courses.setdefault(v, []).append(c)
+        # số chương mục THẬT của video trong từng khóa ("9.3.1") — chỉ để hiển thị; thứ tự vẫn theo chapter_rank
+        import duckdb
+        rows = duckdb.execute("SELECT course_id, ccid, chapter FROM read_parquet(?)",
+                              [str(self.root / "data/interim/edges/contains.parquet")]).fetchall()
+        self.chapter = {(self.course_idx.get(c), self.video_idx.get(v)): ch for c, v, ch in rows}
         # tên GỐC (tiếng Trung) + tên HIỂN THỊ (đã dịch nếu có trong translations_vi.csv, thiếu → giữ gốc)
         self.names_zh = load_names(self.root)
         self.tr = Translator.load()
         self.names = {k: [self.tr(x)[0] for x in v] for k, v in self.names_zh.items()}
-        self.n_enrolled = torch.bincount(self.graph[ENROLLED_IN].edge_index[0], minlength=len(self.student_ids))
+        self.n_enrolled = self.base.n_enrolled
         self.popularity = PopularityRecommender()
         self.popularity.prepare(self.graph)  # đếm trên CÙNG graph lịch sử phục vụ (như khung đánh giá)
 
@@ -151,6 +189,10 @@ class ServingRecommender:
         self.session: dict[int, list[int]] = {}
         self._views: OrderedDict[int, View] = OrderedDict()
         self._lock = threading.RLock()
+        # sinh viên mới do quản trị thêm: mã → chỉ số (≥ số sinh viên của dữ liệu) + khóa đăng ký (course index)
+        self.n_base = len(self.student_ids)
+        self.new_idx: dict[str, int] = {}
+        self.new_courses: dict[int, list[int]] = {}
 
     # ---------- khung nhìn (graph lịch sử + mọi thứ suy ra từ nó) ----------
     def _build_view(self, graph, model=None) -> View:
@@ -159,18 +201,23 @@ class ServingRecommender:
         model.prepare(graph)
         co = CourseOrderRecommender()
         co.prepare(graph)
-        n_hist = torch.bincount(graph[WATCHED].edge_index[0], minlength=graph["student"].num_nodes)
-        return View(graph, model, CandidatePools(graph), PathFinder(graph), co, n_hist)
+        n = graph["student"].num_nodes
+        n_hist = torch.bincount(graph[WATCHED].edge_index[0], minlength=n)
+        n_enr = torch.bincount(graph[ENROLLED_IN].edge_index[0], minlength=n)
+        return View(graph, model, CandidatePools(graph), PathFinder(graph), co, n_hist, n_enr)
 
     def _view(self, s: int) -> View:
         with self._lock:
             extra = self.session.get(s)
-            if not extra:
+            if not extra and s not in self.new_courses:
                 return self.base
             if s in self._views:
                 self._views.move_to_end(s)
                 return self._views[s]
-            view = self._build_view(with_watches(self.graph, s, extra, self.cutoff))
+            g = self.graph
+            if s in self.new_courses:
+                g = with_enrollments(g, self.n_base + len(self.new_idx), s, self.new_courses[s], self.cutoff - 1)
+            view = self._build_view(with_watches(g, s, extra, self.cutoff) if extra else g)
             self._views[s] = view
             while len(self._views) > int(self.cfg.get("session_cache", 4)):
                 self._views.popitem(last=False)  # bỏ khung nhìn cũ; lượt xem vẫn giữ → dựng lại khi cần
@@ -181,7 +228,32 @@ class ServingRecommender:
         try:
             return self.student_idx[student_id]
         except KeyError:
+            pass
+        try:
+            return self.new_idx[student_id]
+        except KeyError:
             raise UnknownStudent(student_id) from None
+
+    def register_new(self, student_id: str, course_ids: list[str]) -> int:
+        """Thêm sinh viên mới (đã tạo tài khoản ở auth.py) vào phục vụ; trả chỉ số node. Gọi lại cùng mã → giữ chỉ số,
+        cập nhật khóa. Không train lại, không đổi graph gốc."""
+        courses = [self.course_of(c) for c in course_ids]
+        if not courses:
+            raise ValueError("sinh viên mới phải có ít nhất 1 khóa đăng ký")
+        if student_id in self.student_idx:
+            raise ValueError(f"'{student_id}' trùng mã sinh viên của dữ liệu")
+        with self._lock:
+            s = self.new_idx.setdefault(student_id, self.n_base + len(self.new_idx))
+            self.new_courses[s] = list(dict.fromkeys(courses))
+            self._views.pop(s, None)
+        return s
+
+    def is_new(self, s: int) -> bool:
+        return s >= self.n_base
+
+    def n_history_of(self, s: int) -> int:
+        """Số video đã xem (trước mốc + phiên demo) — dùng được cả cho sinh viên mới."""
+        return int(self._view(s).n_history[s])
 
     def video_of(self, video_id: str) -> int:
         try:
@@ -195,17 +267,23 @@ class ServingRecommender:
 
     # ---------- xếp hạng ----------
     def strategy(self, s: int, view: View | None = None) -> str:
-        """'popularity' nếu student không có lượt xem lẫn khóa đăng ký nào trước mốc, ngược lại 'rgcn'."""
+        """Chưa có lượt xem nào: 'popularity' (không đăng ký khóa nào) | 'popularity_enrolled' (có đăng ký — phổ biến
+        TRONG các khóa đã đăng ký, theo Kết quả A). Có lượt xem → 'rgcn'."""
         V = view or self._view(s)
-        return "popularity" if int(V.n_history[s]) == 0 and int(self.n_enrolled[s]) == 0 else "rgcn"
+        if int(V.n_history[s]) > 0:
+            return "rgcn"
+        return "popularity_enrolled" if int(V.n_enrolled[s]) > 0 else "popularity"
 
     def ranked(self, s: int, k: int, strategy: str = "rgcn", view: View | None = None) -> tuple[list[int], list[float]]:
         """Top-k video index + điểm cho student index s (cùng quy tắc evaluate.py).
-        strategy: 'rgcn' | 'popularity' | 'course_order' (cái cuối chỉ cho trang Quản trị · So với thực tế)."""
+        strategy: 'rgcn' | 'popularity' | 'popularity_enrolled' (pool = khóa đã đăng ký) | 'course_order' (cái cuối
+        chỉ cho trang Quản trị · So với thực tế)."""
         V = view or self._view(s)
         users = torch.tensor([s])
-        mask = V.pools.pool_mask(users, self.cfg["pool"])
-        model = {"popularity": self.popularity, "course_order": V.course_order}.get(strategy, V.model)
+        pool = "enrolled_courses" if strategy == "popularity_enrolled" else self.cfg["pool"]
+        mask = V.pools.pool_mask(users, pool)
+        model = {"popularity": self.popularity, "popularity_enrolled": self.popularity,
+                 "course_order": V.course_order}.get(strategy, V.model)
         score = model.score_batch(users).float().masked_fill(~mask, float("-inf"))
         order = torch.sort(score, dim=1, descending=True, stable=True).indices[0]
         n_ok = int(mask.sum())
@@ -245,7 +323,8 @@ class ServingRecommender:
                             "fidelity": "chưa đo (W06: partial fidelity — xem docs/methodology.md)"})
         return out
 
-    def course_context(self, s: int, v: int, positions: dict[int, int], prefer: int = -1) -> dict:
+    def course_context(self, s: int, v: int, positions: dict[int, int], prefer: int = -1,
+                       only: int | None = None) -> dict:
         """Vị trí của video v so với chỗ sinh viên đang học: 'skipped' (trước vị trí trong một khóa đang học),
         'ahead' (sau vị trí), 'new' (chỉ thuộc khóa chưa xem video nào). positions = {khóa: vị trí} của sinh viên;
         nhiều khóa chứa v → ưu tiên `prefer` (khóa của "Học tiếp"), rồi course index nhỏ. Kèm số video đã xem trong
@@ -258,19 +337,21 @@ class ServingRecommender:
             vids = self.course_seq[c][0]
             return {"course_id": self.course_ids[c], "course_name": self.names["course"][c],
                     "course_name_zh": self.names_zh["course"][c], "rank_in_course": self.rank_of[c][v],
-                    "n_videos": len(vids), "n_watched": sum(x in seen for x in vids), "enrolled": c in enrolled}
+                    "n_videos": len(vids), "n_watched": sum(x in seen for x in vids), "enrolled": c in enrolled,
+                    "chapter": self.chapter.get((c, v))}
 
-        cs = sorted((c for c in self.video_courses.get(v, []) if positions.get(c)), key=lambda c: (c != prefer, c))
+        in_courses = self.video_courses.get(v, []) if only is None else [only]  # only: khóa sinh viên đang chọn
+        cs = sorted((c for c in in_courses if positions.get(c)), key=lambda c: (c != prefer, c))
         for kind, ok in (("skipped", lambda c: self.rank_of[c][v] < positions[c]), ("ahead", lambda c: True)):
             hit = next((c for c in cs if ok(c)), None)
             if hit is not None:
                 return {"kind": kind, **info(hit), "position": positions[hit]}
-        new = sorted(self.video_courses.get(v, []), key=lambda c: (c not in enrolled, c))
+        new = sorted(in_courses, key=lambda c: (c not in enrolled, c))
         return {"kind": "new", **info(new[0])} if new else {"kind": "new"}
 
     def enrolled_of(self, s: int) -> set[int]:
-        """Khóa sinh viên đã đăng ký trước mốc (graph phục vụ; phiên demo không thêm đăng ký)."""
-        e = self.graph[ENROLLED_IN].edge_index
+        """Khóa sinh viên đã đăng ký trước mốc (graph phục vụ + khóa của sinh viên mới; phiên demo không thêm đăng ký)."""
+        e = self._view(s).graph[ENROLLED_IN].edge_index
         return set(e[1][e[0] == s].tolist())
 
     # ---------- lý do bằng lời cho SINH VIÊN (2026-12-18) ----------
@@ -298,10 +379,16 @@ class ServingRecommender:
         return n, example
 
     def reasons(self, s: int, v: int, context: dict | None, explanations: list[dict],
-                view: View | None = None) -> list[dict]:
-        """Tối đa 3 câu ngắn, thứ tự cố định: vị trí trong khóa · bạn học · chủ đề. Không dùng thuật ngữ nghiên cứu."""
+                view: View | None = None, popular: str | None = None) -> list[dict]:
+        """Tối đa 3 câu ngắn, thứ tự cố định: (phổ biến) · vị trí trong khóa · bạn học · chủ đề. Không dùng thuật ngữ
+        nghiên cứu. `popular` = strategy Popularity đang dùng (sinh viên chưa xem gì) → thêm câu "được xem nhiều"."""
         V = view or self._view(s)
         out = []
+        if popular:
+            n = int(self.popularity._pop[v])
+            where = "trong các khóa bạn đã đăng ký" if popular == "popularity_enrolled" else "trong toàn bộ dữ liệu"
+            out.append({"kind": "popular", "n": n,
+                        "text": f"Một trong những bài được xem nhiều nhất {where} ({n} lượt xem của sinh viên khác)."})
         c = context or {}
         if c.get("course_id"):
             k, r, n, w = f"«{c['course_name']}»", c["rank_in_course"], c["n_videos"], c["n_watched"]
@@ -319,13 +406,14 @@ class ServingRecommender:
             out.append({"kind": "position", "text": text, "course_id": c["course_id"]})
         n_peers, ex = self.peers_after(s, v, V)
         if n_peers:
-            out.append({"kind": "peers", "n": n_peers, "example_video_idx": ex,
+            out.append({"kind": "peers", "n": n_peers, "example_video_idx": ex, "video": self.names["video"][ex],
                         "text": f"{n_peers} bạn khác từng xem chung bài với bạn (ví dụ «{self.names['video'][ex]}») "
                                 f"đã xem tiếp bài này."})
         topic = next((e for e in explanations if e["kind"] == "P1_concept"), None)
-        if topic:
+        if topic and self.names_zh["concept"][topic["via"]["concept"]].strip() not in self.tr.noisy:
             ci, vi = topic["via"]["concept"], topic["via"]["video"]
             out.append({"kind": "topic", "concept_idx": ci, "video_idx": vi,
+                        "concept": self.names["concept"][ci], "video": self.names["video"][vi],
                         "text": f"Cùng chủ đề «{self.names['concept'][ci]}» với bài «{self.names['video'][vi]}» "
                                 f"bạn đã xem."})
         return out
@@ -341,36 +429,43 @@ class ServingRecommender:
             raise ValueError(f"k phải trong [1, {self.cfg['max_k']}]")
         return k
 
-    def top_k(self, student_id: str, k: int | None = None, exclude_next: bool = False) -> dict:
+    def top_k(self, student_id: str, k: int | None = None, exclude_next: bool = False,
+              course_id: str | None = None) -> dict:
         """Top-K R-GCN (= evaluate). exclude_next=True: bỏ các video đã có trong "Học tiếp" (cùng k) — thẻ
-        "Có thể bạn bỏ lỡ"; thứ tự còn lại giữ nguyên."""
+        "Có thể bạn bỏ lỡ"; thứ tự còn lại giữ nguyên.
+        course_id: chỉ giữ video của khóa đó (lọc danh sách đã xếp hạng, KHÔNG đổi điểm/thứ tự)."""
         k = self._check_k(k)
         s = self.index_of(student_id)
         V = self._view(s)
         strategy = self.strategy(s, V)
-        excl = {x["video_idx"] for x in self.next_up(student_id, k)["items"]} if exclude_next else set()
-        top, scores = self.ranked(s, k + len(excl), strategy, V)
-        pairs = [(v, sc) for v, sc in zip(top, scores) if v not in excl][:k]
-        pos, prefer = self.positions(s), V.course_order.anchor(s)[0]
+        excl = {x["video_idx"] for x in self.next_up(student_id, k, course_id)["items"]} if exclude_next else set()
+        only = None if course_id is None else set(self.course_seq[self.course_of(course_id)][0])
+        top, scores = self.ranked(s, k + len(excl) if only is None else len(self.video_ids), strategy, V)
+        pairs = [(v, sc) for v, sc in zip(top, scores) if v not in excl and (only is None or v in only)][:k]
+        pos = self.positions(s)
+        prefer = V.course_order.anchor(s)[0] if course_id is None else self.course_of(course_id)
         recs = []
         for i, (v, sc) in enumerate(pairs, start=1):
             ex = self.explanations(s, v)
-            ctx = self.course_context(s, v, pos, prefer)
+            ctx = self.course_context(s, v, pos, prefer, None if course_id is None else prefer)
+            popular = strategy if strategy != "rgcn" else None
             recs.append({"rank": i, **self._video(v), "score": sc, "explanations": ex, "explained": bool(ex),
-                         "context": ctx, "reasons": self.reasons(s, v, ctx, ex, V)})
+                         "context": ctx, "reasons": self.reasons(s, v, ctx, ex, V, popular)})
         n_hist = int(V.n_history[s])
         return {"student_id": student_id, "phase": self.cfg["phase"],
                 "model": self.cfg["model_run"] if strategy == "rgcn" else "popularity", "strategy": strategy,
-                "pool": self.cfg["pool"], "k": k, "has_history": n_hist > 0, "n_history": n_hist,
-                "n_enrolled": int(self.n_enrolled[s]), "exclude_next": exclude_next, "n_excluded": len(excl),
+                "pool": "enrolled_courses" if strategy == "popularity_enrolled" else self.cfg["pool"], "k": k,
+                "has_history": n_hist > 0, "n_history": n_hist, "new_student": self.is_new(s),
+                "n_enrolled": int(V.n_enrolled[s]), "exclude_next": exclude_next, "n_excluded": len(excl),
                 "session_watches": len(self.session.get(s, [])),
                 "translation": SOURCE,
                 "recommendations": recs}
 
-    def next_up(self, student_id: str, k: int | None = None) -> dict:
+    def next_up(self, student_id: str, k: int | None = None, course_id: str | None = None) -> dict:
         """"Học tiếp" = baseline Course-order (bảng L1) trên khung nhìn của sinh viên: video ĐỨNG SAU video xem gần nhất
         trong khóa được chọn, gần trước. CHỈ giữ phần thứ tự khóa (điểm > EPS) — phần phá hòa bằng độ phổ biến bị bỏ, nên
-        danh sách = tiền tố đúng thứ tự evaluate.py và có thể ngắn hơn k (hết khóa / chưa xem gì)."""
+        danh sách = tiền tố đúng thứ tự evaluate.py và có thể ngắn hơn k (hết khóa / chưa xem gì).
+        course_id: sinh viên TỰ chọn khóa → các video chưa xem sau vị trí trong khóa đó (chưa xem bài nào → từ đầu)."""
         k = self._check_k(k)
         s = self.index_of(student_id)
         V = self._view(s)
@@ -380,8 +475,17 @@ class ServingRecommender:
         order = torch.sort(score, descending=True, stable=True).indices[:k].tolist()
         items_v = [v for v in order if score[v] > EPS]
         c, last_rank = V.course_order.anchor(s)
+        if course_id is not None:
+            c = self.course_of(course_id)
+            last_rank = self.position(s, c)
+            seen = set(self._watched(s)[0].tolist())
+            items_v = [v for v, r in zip(*self.course_seq[c]) if r > last_rank and v not in seen][:k]
         out = {"student_id": student_id, "phase": self.cfg["phase"], "method": "course_order", "k": k,
                "session_watches": len(self.session.get(s, [])), "translation": SOURCE, "items": []}
+        if course_id is not None and not last_rank:
+            return self._course_start(s, k, out, [c])
+        if c < 0 and int(V.n_history[s]) == 0 and int(V.n_enrolled[s]) > 0:
+            return self._course_start(s, k, out)
         if c < 0:
             out["note"] = "Chưa có video nào đã xem thuộc một khóa → chưa có 'học tiếp'."
             return out
@@ -393,12 +497,40 @@ class ServingRecommender:
         cov = float(w.coverage[m].max()) if "coverage" in w and m.any() else None
         out.update({"course_id": self.course_ids[c], "course_name": self.names["course"][c],
                     "course_name_zh": self.names_zh["course"][c], "n_videos": len(vids), "position": last_rank,
-                    "last_video": self._video(last_v), "last_video_coverage": cov})
+                    "last_video": {**self._video(last_v), "chapter": self.chapter.get((c, last_v))}, "last_video_coverage": cov})
         for i, v in enumerate(items_v, start=1):
             gap = self.rank_of[c][v] - last_rank
-            out["items"].append({"rank": i, **self._video(v), "rank_in_course": self.rank_of[c][v], "gap": gap})
+            out["items"].append({"rank": i, **self._video(v), "rank_in_course": self.rank_of[c][v], "gap": gap,
+                                 "chapter": self.chapter.get((c, v))})
         if not out["items"]:
             out["note"] = "Đã xem hết các video phía sau trong khóa này."
+        return out
+
+    def _course_start(self, s: int, k: int, out: dict, only: list[int] | None = None) -> dict:
+        """"Học tiếp" cho sinh viên CHƯA xem gì nhưng đã đăng ký: bài mở đầu của các khóa đã đăng ký — xen kẽ theo thứ
+        tự chương (bài 1 mỗi khóa, rồi bài 2…). Khóa theo thứ tự quản trị chọn (sinh viên mới) / course index (dữ liệu).
+        Luật theo giáo trình, KHÔNG phải baseline đã đo (Course-order cần video neo) → Implemented, chưa Validated."""
+        courses = only or self.new_courses.get(s) or sorted(self.enrolled_of(s))
+        seqs = [list(zip(*self.course_seq[c])) for c in courses]
+        picked, seen = [], set()
+        for depth in range(max((len(q) for q in seqs), default=0)):
+            for c, q in zip(courses, seqs):
+                if depth < len(q) and q[depth][0] not in seen and len(picked) < k:
+                    seen.add(q[depth][0])
+                    picked.append((c, *q[depth]))
+        first = courses[0]
+        out.update({"method": "course_start", "course_id": self.course_ids[first],
+                    "course_name": self.names["course"][first], "course_name_zh": self.names_zh["course"][first],
+                    "n_videos": len(self.course_seq[first][0]), "position": 0, "last_video": None,
+                    "last_video_coverage": None, "n_courses": len(courses)})
+        for i, (c, v, r) in enumerate(picked, start=1):
+            out["items"].append({"rank": i, **self._video(v), "rank_in_course": r, "gap": None,
+                                 "chapter": self.chapter.get((c, v)),
+                                 "course_id": self.course_ids[c], "course_name": self.names["course"][c],
+                                 "course_name_zh": self.names_zh["course"][c],
+                                 "n_videos_course": len(self.course_seq[c][0])})
+        if not out["items"]:
+            out["note"] = "Các khóa đã đăng ký chưa có video trong đồ thị."
         return out
 
     # ---------- phiên demo: cập nhật tức thì (không train lại) ----------
@@ -463,8 +595,7 @@ class ServingRecommender:
     def courses(self, student_id: str) -> list[dict]:
         """122 khóa để chọn mục tiêu: khóa đã đăng ký trước, rồi khóa có nhiều video đã xem, rồi theo tên."""
         s = self.index_of(student_id)
-        e = self.graph[ENROLLED_IN].edge_index
-        enrolled = set(e[1][e[0] == s].tolist())
+        enrolled = self.enrolled_of(s)
         seen = set(self._watched(s)[0].tolist())
         out = []
         for c, (vids, _) in self.course_seq.items():
@@ -495,7 +626,7 @@ class ServingRecommender:
         n_skipped = sum(1 for v, r in zip(vids, ranks) if r <= min(pos, target) and v not in seen)
 
         strategy = self.strategy(s, V)
-        model = self.popularity if strategy == "popularity" else V.model
+        model = self.popularity if strategy.startswith("popularity") else V.model
         score = model.score_batch(torch.tensor([s]))[0].float()
         # hạng trong gợi ý CHUNG (cùng quy tắc top-K) — để thấy bước nào cũng nằm trong top-K
         order, _ = self.ranked(s, len(self.video_ids), strategy, V)

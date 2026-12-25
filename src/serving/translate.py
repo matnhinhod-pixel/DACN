@@ -38,6 +38,7 @@ def split_prefix(seg: str) -> tuple[str, str]:
 class Translator:
     def __init__(self, table: dict[str, str] | None = None):
         self.table = {k: v for k, v in (table or {}).items() if v and v.strip()}
+        self.noisy = {k for k, v in self.table.items() if v.startswith("[mảnh]")}  # concept nhiễu
 
     @classmethod
     def load(cls, path: Path = CSV_PATH) -> "Translator":
@@ -50,7 +51,8 @@ class Translator:
         pre, body = split_prefix(seg)
         if not CJK.search(body):
             return seg, True  # không có chữ Hán → không cần dịch
-        vi = self.table.get(body.strip())
+        # "[mảnh]" = đánh dấu concept nhiễu trong bảng dịch (giữ trong CSV), không hiển thị
+        vi = self.table.get(body.strip(), "").removeprefix("[mảnh]").lstrip()
         if not vi:
             return seg, False
         # Tiếng Trung viết liền "1-2互联网…" → tiếng Việt cần dấu cách "1-2 Lịch sử…". KHÔNG chèn khi bản dịch

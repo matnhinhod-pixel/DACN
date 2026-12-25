@@ -33,11 +33,6 @@
       --p1: #9694ff; --p2: #57caeb; --p3: #5ddab4; --p4: #ff7976; --on-p: #1b2240;
       --bar: #b9c4e6; --good: #1f9d6f; --bad: #d9534f; --neutral: #8a94a6;
     }
-    [data-theme="dark"] {
-      --bg: #151521; --card: #1e1e2d; --heading: #e6e8f5; --fg: #c2c2d9; --muted: #9a9ab8;
-      --border: #2e2e45; --soft: #2a2a3d; --link: #8e9ed8; --shadow: none; --bar: #4a5277;
-      --good: #4cc79a; --bad: #ff8a85; --neutral: #9a9ab8;
-    }
     * { box-sizing: border-box; }
     body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
            font-size: 20px; margin: 0; }
@@ -52,9 +47,6 @@
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 27px; color: var(--heading); }
     .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
                   display: grid; place-items: center; font-size: 21px; }
-    .theme-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 0; }
-    .theme-switch svg { width: 16px; height: 16px; }
-    .theme-switch .form-check-input { margin: 0; cursor: pointer; }
     .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
     .nav-label { font-size: 20px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
     .nav-item { display: flex; align-items: center; gap: 12px; padding: .7rem 1rem; border-radius: .5rem;
@@ -190,6 +182,16 @@
     .tag-demo { background: var(--soft); color: var(--heading); border-radius: .4rem; padding: 0 6px; font-size: 16px; font-weight: 800;
                 margin-left: 6px; }
 
+    /* Tài khoản + Sinh viên (2026-12-24) */
+    .ns-courses { width: 100%; border: 1px solid var(--border); border-radius: .5rem; background: var(--card); color: var(--heading);
+                  font: inherit; font-size: 18px; padding: 4px; max-height: 280px; overflow-y: auto; }
+    .ns-courses label { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-radius: .375rem; cursor: pointer; }
+    .ns-courses label:hover { background: var(--soft); }
+    .ns-courses input { width: 18px; height: 18px; flex: none; accent-color: var(--primary); }
+    .ns-lock { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
+               padding: 2px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+    .acc-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
     /* So với thực tế (2026-12-09) */
     .cmp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     @media (max-width: 1399px) { .cmp-grid { grid-template-columns: 1fr; } }
@@ -222,11 +224,6 @@
 <aside class="sidebar" id="sidebar">
   <div class="side-head">
     <div class="brand"><div class="brand-logo">◆</div>EduGraph</div>
-    <label class="theme-switch form-switch" title="Sáng / tối">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-      <input class="form-check-input" type="checkbox" role="switch" id="themeToggle" aria-label="chế độ tối">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-    </label>
   </div>
 
   <div class="nav-label">Sinh viên</div>
@@ -238,7 +235,15 @@
     Đồ thị giải thích</a>
 
   <div class="nav-label">Quản trị</div>
-  <a class="nav-item active" href="#model">
+  <a class="nav-item active" href="#accounts">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    Tài khoản</a>
+  <a class="nav-item" href="#roster">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-5.7"/></svg>
+    Sinh viên</a>
+
+  <div class="nav-label">Nghiên cứu</div>
+  <a class="nav-item" href="#model">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
     Model &amp; RQ</a>
   <a class="nav-item" href="#explain">
@@ -252,7 +257,7 @@
     Dữ liệu</a>
   <a class="nav-item" href="#students">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11l2 2 4-4"/></svg>
-    Tra cứu sinh viên</a>
+    Tra cứu R@10</a>
 
   <div class="user-box mt-4">
     <div><div class="xs muted">Đăng nhập</div><b id="meName">—</b> <span class="xs muted">· quản trị</span></div>
@@ -267,10 +272,60 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <div>
-      <h1>Bằng chứng nghiên cứu</h1>
-      <p id="subtitle">R-GCN có tốt hơn không, so với cái gì, và lời giải thích đáng tin đến đâu.</p>
+      <h1>Quản trị</h1>
+      <p>Quản lý tài khoản và sinh viên; phần Nghiên cứu bên dưới là bằng chứng của model.</p>
     </div>
   </div>
+
+  <!-- ================= TÀI KHOẢN (2026-12-24) — tải riêng, không phụ thuộc số liệu nghiên cứu ================= -->
+  <h2 class="section" id="accounts">Tài khoản</h2>
+  <div class="card-x mb-4">
+    <div class="card-title-x">Thêm sinh viên mới</div>
+    <form id="nsForm" autocomplete="off">
+      <div class="controls">
+        <input id="nsUser" placeholder="Tên đăng nhập (vd 21)" aria-label="Tên đăng nhập" required>
+        <input id="nsPass" type="password" placeholder="Mật khẩu" aria-label="Mật khẩu" required autocomplete="new-password">
+      </div>
+      <div class="controls">
+        <input id="nsFilter" placeholder="Lọc khóa theo tên…" aria-label="Lọc khóa">
+      </div>
+      <div class="xs muted mb-1">Chọn ít nhất 1 khóa đăng ký. Đã chọn: <b id="nsCount">0</b></div>
+      <div id="nsCourses" role="group" aria-label="Khóa đăng ký" class="ns-courses"></div>
+      <div class="controls mt-3">
+        <button type="submit" class="stu-btn" style="height:38px;padding:0 16px">Thêm sinh viên</button>
+        <span id="nsMsg" class="xs"></span>
+      </div>
+    </form>
+  </div>
+  <div class="card-x mb-5">
+    <div class="card-title-x">Danh sách tài khoản</div>
+    <p class="card-sub" id="accSub"></p>
+    <div class="table-wrap"><table class="tbl" id="accTable"></table></div>
+  </div>
+
+  <!-- ================= SINH VIÊN (2026-12-24): toàn bộ sinh viên của dữ liệu + sinh viên mới ================= -->
+  <h2 class="section" id="roster">Sinh viên</h2>
+  <div class="card-x mb-5">
+    <div class="controls">
+      <input id="rsSearch" placeholder="Tìm mã sinh viên / tên đăng nhập…" aria-label="Tìm sinh viên">
+      <select id="rsFilter" aria-label="Lọc">
+        <option value="all">Tất cả</option><option value="rgcn">Có lịch sử xem</option>
+        <option value="popularity_enrolled">Chỉ có đăng ký khóa</option><option value="popularity">Chưa có gì</option>
+        <option value="account">Có tài khoản</option><option value="new">Sinh viên mới</option>
+      </select>
+      <select id="rsSort" aria-label="Sắp xếp">
+        <option value="hist_desc">Số video đã xem giảm dần</option><option value="last_desc">Xem gần nhất</option>
+        <option value="enr_desc">Số khóa đăng ký giảm dần</option><option value="id">Mã sinh viên</option>
+      </select>
+    </div>
+    <div class="xs mb-2" id="rsCount" style="color:var(--heading)"></div>
+    <div class="table-wrap"><table class="tbl" id="rsTable"></table></div>
+    <div class="pager"><button type="button" id="rsPrev">‹ Trước</button><span id="rsPage"></span>
+      <button type="button" id="rsNext">Sau ›</button></div>
+  </div>
+
+  <h2 class="section">Nghiên cứu</h2>
+  <p class="section-sub" id="subtitle">R-GCN có tốt hơn không, so với cái gì, và lời giải thích đáng tin đến đâu.</p>
 
   <div id="error" class="alert alert-danger d-none"></div>
   <div id="loading" class="card-x loading mb-4"><div class="spin"></div>
@@ -594,7 +649,8 @@
         demo; sinh viên khác có thể hiện tên tiếng Trung.</div>
     </div>
   </div>
-</div>
+
+  </div>
 
 <script>
 "use strict";
@@ -1288,9 +1344,153 @@ function render() {
   renderRQ(); renderL1(); renderAblation(); renderTests(); renderExplain(); renderData(); renderStudents();
 }
 
-async function init() {
+// ---------- Tài khoản (2026-12-24): thêm sinh viên mới, khóa / mở khóa (không xóa), đặt lại mật khẩu ----------
+let ACC = null, ME = null;
+async function sendJSON(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof out.detail === "string" ? out.detail : `${r.status} ${r.statusText}`);
+  return out;
+}
+const nsPicked = () => [...$("nsCourses").querySelectorAll("input:checked")].map((i) => i.value);
+function renderNsCourses() {
+  const keep = new Set(nsPicked());  // khóa đã đánh dấu vẫn hiện dù đang lọc
+  const q = $("nsFilter").value.trim().toLowerCase();
+  $("nsCourses").replaceChildren(...ACC.courses.filter((c) => !q || keep.has(c.course_id) || c.name.toLowerCase().includes(q)).map((c) => {
+    const row = el("label"), box = el("input");
+    box.type = "checkbox"; box.value = c.course_id; box.checked = keep.has(c.course_id);
+    row.append(box, el("span", "", `${c.name} · ${c.n_videos} video`));
+    return row;
+  }));
+  $("nsCount").textContent = keep.size;
+}
+function accActions(a) {
+  const td = el("td"), box = el("div", "acc-act");
+  if (a.student_id) {
+    const open = el("a", "", "Mở"); open.href = `index.html?student=${encodeURIComponent(a.student_id)}`;
+    box.append(open);
+  }
+  if (a.role === "student") {
+    const lock = el("button", "ns-lock", a.locked ? "Mở khóa" : "Khóa"); lock.type = "button";
+    lock.dataset.lock = a.login; lock.dataset.locked = a.locked;
+    box.append(lock);
+  }
+  td.append(box);
+  return td;
+}
+function renderAccTable() {
+  $("accSub").textContent = "";  // chỉ dùng để báo kết quả / lỗi thao tác
+  const head = el("tr");
+  for (const h of ["Tên đăng nhập", "Vai trò", "Mã sinh viên", "Khóa đăng ký", "Đã xem (phiên)", "Trạng thái", ""]) {
+    head.append(el("th", "", h));
+  }
+  $("accTable").replaceChildren(head, ...ACC.accounts.map((a) => {
+    const tr = el("tr");
+    tr.dataset.login = a.login;
+    const courses = el("td"); courses.style.whiteSpace = "normal";
+    courses.textContent = a.courses ? a.courses.map((c) => c.name).join(" · ") : "—";
+    tr.append(el("td", "", a.login), el("td", "", a.role === "admin" ? "quản trị" : "sinh viên"),
+              el("td", "", a.student_id || "—"), courses,
+              el("td", "", a.role === "student" ? a.n_session : "—"),
+              el("td", a.locked ? "neg" : "pos", a.locked ? "đã khóa" : "hoạt động"), accActions(a));
+    return tr;
+  }));
+}
+async function loadAccounts() {
   try {
-    $("meName").textContent = (await getJSON("/me")).user;  // tới được trang này = server đã xác nhận quyền quản trị
+    ACC = await getJSON("/admin/accounts");
+    if (!$("nsCourses").children.length) renderNsCourses();
+    renderAccTable();
+    document.body.dataset.acc = "loaded";  // E2E
+  } catch (err) {
+    $("accSub").textContent = `Không tải được — ${err.message}`;
+  }
+}
+$("nsFilter").addEventListener("input", renderNsCourses);
+$("nsCourses").addEventListener("change", () => { $("nsCount").textContent = nsPicked().length; });
+$("nsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("nsMsg");
+  try {
+    const s = await sendJSON("/admin/new_students", { username: $("nsUser").value.trim(), password: $("nsPass").value,
+                                                      course_ids: nsPicked() });
+    msg.className = "xs pos";
+    msg.textContent = `Đã thêm ${s.login} (mã ${s.student_id}) — sinh viên đăng nhập bằng tên + mật khẩu vừa đặt.`;
+    $("nsUser").value = ""; $("nsPass").value = "";
+    $("nsCourses").querySelectorAll("input").forEach((i) => { i.checked = false; });
+    $("nsCount").textContent = 0;
+    await Promise.all([loadAccounts(), loadRoster()]);
+  } catch (err) {
+    msg.className = "xs neg";
+    msg.textContent = `Không thêm được — ${err.message}`;
+  }
+});
+$("accTable").addEventListener("click", async (e) => {
+  const t = e.target;
+  try {
+    if (t.dataset.lock) {
+      await sendJSON(`/admin/accounts/${encodeURIComponent(t.dataset.lock)}/lock`, { locked: t.dataset.locked !== "true" });
+      await Promise.all([loadAccounts(), loadRoster()]);
+    }
+  } catch (err) {
+    $("accSub").textContent = `Không thực hiện được — ${err.message}`;
+  }
+});
+
+// ---------- Sinh viên (2026-12-24): toàn bộ sinh viên của dữ liệu + sinh viên mới; lọc / tìm / phân trang ở đây ----------
+let RS = null, rsPage = 0;
+const RS_PER = 25;
+const STRATEGY_VI = { rgcn: "Course-order + R-GCN", popularity_enrolled: "Phổ biến trong khóa", popularity: "Phổ biến (chưa cá nhân hóa)" };
+function rsRows() {
+  const q = $("rsSearch").value.trim().toLowerCase(), f = $("rsFilter").value, sort = $("rsSort").value;
+  let rows = RS.students.filter((x) => (!q || x.student_id.toLowerCase().includes(q) || (x.login || "").toLowerCase().includes(q)) &&
+    (f === "all" || (f === "account" ? x.login : f === "new" ? x.new : x.strategy === f)));
+  const by = { hist_desc: (a, b) => b.n_history - a.n_history, enr_desc: (a, b) => b.n_enrolled - a.n_enrolled,
+               last_desc: (a, b) => (b.last_watch || "").localeCompare(a.last_watch || ""), id: () => 0 }[sort];
+  return [...rows].sort((a, b) => by(a, b) || (a.student_id < b.student_id ? -1 : 1));
+}
+function renderRoster() {
+  const rows = rsRows(), pages = Math.max(1, Math.ceil(rows.length / RS_PER));
+  rsPage = Math.min(Math.max(rsPage, 0), pages - 1);
+  $("rsCount").textContent = "";  // chỉ dùng để báo lỗi tải
+  const head = el("tr");
+  for (const h of ["Mã sinh viên", "Tài khoản", "Số video đã xem", "Số khóa đăng ký", "Xem gần nhất", "Cách gợi ý", ""]) head.append(el("th", "", h));
+  $("rsTable").replaceChildren(head, ...rows.slice(rsPage * RS_PER, (rsPage + 1) * RS_PER).map((x) => {
+    const tr = el("tr");
+    const open = el("a", "", "Xem"); open.href = `index.html?student=${encodeURIComponent(x.student_id)}`;
+    const acc = x.login ? `${x.login}${x.locked ? " (đã khóa)" : ""}` : "—";
+    const hist = x.n_session ? `${x.n_history} (+${x.n_session} trong phiên)` : String(x.n_history);
+    const td = el("td"); td.append(open);
+    tr.append(el("td", "", x.student_id + (x.new ? " · mới" : "")), el("td", x.locked ? "neg" : "", acc), el("td", "", hist),
+              el("td", "", x.n_enrolled), el("td", "", x.last_watch ? x.last_watch.slice(0, 10) : "—"),
+              el("td", "", STRATEGY_VI[x.strategy]), td);
+    return tr;
+  }));
+  $("rsPage").textContent = `Trang ${rsPage + 1} / ${pages}`;
+  $("rsPrev").disabled = rsPage === 0;
+  $("rsNext").disabled = rsPage >= pages - 1;
+}
+async function loadRoster() {
+  try {
+    RS = await getJSON("/admin/roster");
+    renderRoster();
+    document.body.dataset.roster = "loaded";  // E2E
+  } catch (err) {
+    $("rsCount").textContent = `Không tải được — ${err.message}`;
+  }
+}
+$("rsSearch").addEventListener("input", () => { rsPage = 0; renderRoster(); });
+$("rsFilter").addEventListener("change", () => { rsPage = 0; renderRoster(); });
+$("rsSort").addEventListener("change", () => { rsPage = 0; renderRoster(); });
+$("rsPrev").addEventListener("click", () => { rsPage -= 1; renderRoster(); });
+$("rsNext").addEventListener("click", () => { rsPage += 1; renderRoster(); });
+
+async function init() {
+  loadAccounts();  // phần quản trị không chờ số liệu nghiên cứu (~10–15 s lần đầu)
+  loadRoster();
+  try {
+    ME = (await getJSON("/me")).user;  // tới được trang này = server đã xác nhận quyền quản trị
+    $("meName").textContent = ME;
     [D, DD, DS] = await Promise.all([getJSON("/admin/summary"), getJSON("/admin/data"), getJSON("/admin/students")]);
     $("loading").classList.add("d-none");
     $("content").classList.remove("d-none");
@@ -1308,18 +1508,6 @@ async function init() {
   }
 }
 
-// sáng / tối: dùng CHUNG khóa "theme" với index.html
-function setTheme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  $("themeToggle").checked = dark;
-}
-let saved = null;
-try { saved = localStorage.getItem("theme"); } catch (_) { /* trình duyệt chặn storage */ }
-setTheme(saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
-$("themeToggle").addEventListener("change", (e) => {
-  setTheme(e.target.checked);
-  try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
-});
 $("logoutBtn").addEventListener("click", async () => {
   await fetch("/logout", { method: "POST" }).catch(() => {});
   location.replace("/login.html");

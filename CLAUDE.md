@@ -34,7 +34,7 @@ chọn **mức C (AI viết) cho tất cả**; nay mọi file trong `src/` đã 
 - Đổi một biến mỗi run, chọn theo val, không nhìn test; chốt tiêu chí TRƯỚC khi có số.
 - **Hỏi trước khi tạo file mới.** Tải về > 100 MB thì dừng và hỏi.
 
-Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,sasrec,explain,api}.py` — **129 pass** (2026-12-18; E2E cần
+Test: `tests/test_{metrics,split_leakage,evaluate,rgcn,sasrec,explain,api}.py` — **134 pass** (2026-12-24; E2E cần
 Chromium, test dùng dữ liệu thật skip nếu thiếu `data/`).
 
 ## 4. Quy ước làm việc
@@ -271,6 +271,14 @@ LightGCN, + GCN homogeneous làm đối chứng.
 - **Lý do cho sinh viên (2026-12-18) — Implemented + Tested, CHƯA Validated** (methodology.md "Lý do cho sinh viên"):
   `recommender.reasons` ≤ 3 câu sự thật trên lịch sử (vị trí trong khóa · bạn học xem tiếp · cùng chủ đề từ P1), không
   thuật ngữ; sinh viên không thấy điểm/P1–P4/đồ thị, quản trị thấy thêm "Chi tiết (nghiên cứu)". Không làm khảo sát.
+- **Sinh viên mới do quản trị thêm (2026-12-24) — Implemented + Tested, CHƯA Validated** (methodology.md, căn cứ Kết quả A,
+  không đánh giá thêm): mục "Sinh viên mới" ở admin.html → tài khoản + ≥ 1 khóa, lưu `data/accounts.json` (gitignored),
+  KHÓA chứ không xóa. Node student mới + cạnh enrolled_in trong khung nhìn riêng (không train lại). Chưa xem gì + có đăng ký
+  → `popularity_enrolled` + "Học tiếp" = bài mở đầu (`course_start`); sau "Đã xem" → Course-order + R-GCN. Tests **131 pass**.
+- **Quản trị vận hành (2026-12-24) — Implemented + Tested:** admin.html tách menu Quản trị (Tài khoản · Sinh viên) / Nghiên cứu
+  (số liệu giữ nguyên). Tài khoản: khóa mọi sinh viên, đặt lại mật khẩu mọi tài khoản (overrides trong `data/accounts.json`,
+  `configs/auth.yaml` không sửa). Sinh viên: `/admin/roster` toàn bộ 4.845 + sinh viên mới (trước mốc, không trường cá nhân).
+  `/admin/followups` lưu đệm `artifacts/admin_followups.json` (gitignored, tính lại khi đầu vào đổi).
 
 ## 9. Tài liệu nền sâu hơn
 

@@ -28,6 +28,8 @@ concept_field_suffix: ["_计算机科学与技术"]  # (2) video có concept v�
 # ts luôn lưu Unix giây (UTC); chỉ ranh giới cửa sổ được đổi theo múi giờ này.
 # MOOCCubeX = người học Trung Quốc. Dữ liệu Việt Nam sau này: Asia/Ho_Chi_Minh.
 timezone: Asia/Shanghai
+# Múi giờ HIỂN THỊ trên web (chỉ đổi cách in giờ; ETL/split không dùng khóa này).
+display_timezone: Asia/Ho_Chi_Minh
 
 # Cửa sổ thời gian: học kỳ THU 2020 (đổi 2026-11-08, xem data_dictionary.md quyết định 5).
 # Xuân 01-06/2020 chỉ có 114 video CS (file đầy đủ) -> danh mục quá nhỏ; thu có 4.098 video.

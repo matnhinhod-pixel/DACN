@@ -3,6 +3,9 @@ data/raw/
 data/interim/
 data/processed/
 data/backup_*/
+# tài khoản do quản trị quản lý (mã băm mật khẩu) — src/serving/auth.py
+data/accounts.json
+data/accounts.tmp
 *.parquet
 *.pt
 *.pth
@@ -15,6 +18,9 @@ artifacts/*/embeddings.pt
 artifacts/*/per_user_*.parquet
 # log chạy nền (explain_run*.log) — không phải kết quả
 artifacts/*.log
+# đệm trang Quản trị /admin/followups — tự sinh lại từ artifacts (src/serving/api.py)
+artifacts/admin_followups.json
+artifacts/admin_followups.tmp
 # giữ lại metrics.json để đối chiếu nếu muốn (bỏ dấu # dòng dưới nếu muốn commit)
 # artifacts/
 

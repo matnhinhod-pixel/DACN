@@ -39,10 +39,6 @@
       /* 4 màu icon thống kê của Mazer = 4 loại đường giải thích */
       --p1: #9694ff; --p2: #57caeb; --p3: #5ddab4; --p4: #ff7976; --on-p: #1b2240;
     }
-    [data-theme="dark"] {
-      --bg: #151521; --card: #1e1e2d; --heading: #e6e8f5; --fg: #c2c2d9; --muted: #9a9ab8;
-      --border: #2e2e45; --soft: #2a2a3d; --link: #8e9ed8; --shadow: none;
-    }
     * { box-sizing: border-box; }
     body { background: var(--bg); color: var(--fg); font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
            font-size: 20px; margin: 0; }
@@ -57,9 +53,6 @@
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 27px; color: var(--heading); }
     .brand-logo { width: 34px; height: 34px; border-radius: .5rem; background: var(--primary); color: #fff;
                   display: grid; place-items: center; font-size: 21px; }
-    .theme-switch { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 0; }
-    .theme-switch svg { width: 16px; height: 16px; }
-    .theme-switch .form-check-input { margin: 0; cursor: pointer; }
     .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
     .nav-label { font-size: 20px; font-weight: 700; color: var(--heading); padding: 14px 4px 8px; }
     .nav-item { display: flex; align-items: center; gap: 12px; padding: .7rem 1rem; border-radius: .5rem;
@@ -73,6 +66,36 @@
     .user-box { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
                 border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; color: var(--heading); }
     .user-box + .side-box { margin-top: 0; }
+    /* ---------- tuyến học (thẻ "Học tiếp"): đường dọc, mỗi bài một trạm ---------- */
+    .route { position: relative; }
+    .route .stop, .route .rec.stop { position: relative; border: 0; border-radius: 0; margin: 0; padding: 12px 0 12px 48px; }
+    .route .stop::after { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 4px; background: var(--primary); opacity: .25; }
+    .route .stop:first-child::after { top: 24px; }
+    .route .stop:last-child::after { bottom: auto; height: 24px; }
+    .route .stop::before { content: ""; position: absolute; left: 6px; top: 15px; width: 22px; height: 22px; border-radius: 50%;
+                           background: var(--card); border: 4px solid var(--primary); z-index: 1; }
+    .route .stop.done::before { background: var(--primary); }
+    .route .stop.now::before { left: 2px; top: 25px; width: 30px; height: 30px; background: var(--primary); box-shadow: 0 0 0 7px var(--soft); }
+    .route .rec.stop.now { background: linear-gradient(var(--soft), var(--soft)) no-repeat right / calc(100% - 40px) 100%;
+                           border-radius: .75rem; padding: 18px 16px 18px 56px; }
+    .route .stop.now .title { font-size: 1.35rem; }
+    .route .stop.skip { padding-left: 88px; }
+    .route .stop.skip::before { left: 52px; border-color: #e0a100; border-radius: 4px; transform: rotate(45deg) scale(.8); }
+    .route .stop.skip .branch { position: absolute; left: 19px; top: 24px; width: 34px; height: 4px; background: #e0a100; }
+    .route .tag { font-weight: 800; font-size: 15px; text-transform: uppercase; color: var(--primary); }
+    .route .stop.skip .tag { color: #b07d00; }
+    /* rê chuột → thẻ / trạm nổi lên (trạm: chỉ nhấc phần chữ, đường tuyến đứng yên) */
+    .rec:not(.stop), .route .stop > .d-flex { transition: transform .18s, box-shadow .18s, border-color .18s; }
+    .rec:not(.stop):hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(25, 42, 70, .18); border-color: var(--primary); }
+    .route .stop > .d-flex { border-radius: .6rem; padding: 4px 10px; margin: -4px -10px; }
+    .route .stop > .d-flex:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(25, 42, 70, .16); background: var(--card); }
+    /* ô "Khóa đăng ký": giữ số khóa, mũi tên bên phải; select trong suốt phủ cả ô → bấm đâu cũng xổ danh sách */
+    .course-stat { position: relative; }
+    .course-stat:hover, .course-stat:focus-within { outline: 2px solid var(--primary); }
+    .course-arrow { margin-left: auto; font-size: 30px; line-height: 1; color: var(--primary); }
+    .course-select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 18px; }
+    .course-select:disabled { cursor: default; }
+    .course-picked { font-size: 15px; color: var(--primary); font-weight: 700; line-height: 1.25; margin-top: 2px; overflow-wrap: anywhere; }
     .role-student .admin-only { display: none !important; }
     .side-box { margin-top: auto; background: var(--soft); border-radius: var(--radius); padding: 14px; }
     .side-box h6 { font-size: 19px; margin: 0 0 4px; }
@@ -170,10 +193,20 @@
     .kind-P4_collaborative { background: var(--p4); }
     .zh { color: var(--muted); font-size: 17.5px; }
     .why-more summary { cursor: pointer; color: var(--link); font-size: 17.5px; font-weight: 700; padding: 6px 0 0; }
-    .why-more .why { margin-top: 4px; }
+    .why-more .why, .why-more .reasons { margin-top: 4px; }
     .reasons { list-style: none; padding: 0; margin: 12px 0 0; font-size: 19px; }
     .reasons li { padding: 6px 0 6px 22px; position: relative; border-top: 1px dashed var(--border); }
     .reasons li::before { content: "•"; position: absolute; left: 6px; color: var(--primary); font-weight: 800; }
+    .reasons li.chain { display: grid; grid-template-columns: minmax(0, 5fr) minmax(40px, 1fr) minmax(0, 5fr) minmax(40px, 1fr) minmax(0, 3fr); align-items: center; row-gap: 6px; padding: 10px 0; }
+    .reasons li.chain::before { content: none; }
+    .chain .chain-head { grid-column: 1 / -1; font-weight: 800; font-size: 17.5px; color: var(--heading); }
+    .chain .node { align-self: stretch; display: flex; flex-direction: column; justify-content: center; text-align: center; border: 2px solid var(--border); border-radius: .6rem; padding: 4px 12px; font-size: 17.5px; color: var(--heading); line-height: 1.3; }
+    .chain .node small { display: block; font-size: 14px; color: var(--muted); }
+    .chain .node.mid { border-color: var(--primary); border-radius: 2rem; background: var(--soft); }
+    .chain .node.end { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+    .chain .node.end small { color: #fff; opacity: .85; }
+    .chain .link { position: relative; height: 3px; margin: 0 8px; background: var(--primary); opacity: .45; }
+    .chain .link::after { content: ""; position: absolute; right: -2px; top: -5px; border: 7px solid transparent; border-right: 0; border-left: 10px solid var(--primary); }
     .research { margin-top: 10px; }
     .research > summary { font-size: 17.5px; color: var(--muted); cursor: pointer; }
     .scope { font-size: 16px; color: var(--muted); }
@@ -182,7 +215,6 @@
     .ctx-skipped { background: #fff3cd; color: #664d03; }
     .ctx-ahead { background: var(--soft); color: var(--heading); }
     .ctx-new { background: var(--soft); color: var(--muted); }
-    [data-theme="dark"] .ctx-skipped { background: #4d3d06; color: #ffe08a; }
     .watch-btn { border: 1px solid var(--border); background: var(--card); color: var(--heading); border-radius: .5rem;
                  padding: 3px 10px; font: inherit; font-size: 17.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
     .watch-btn:hover { background: var(--soft); }
@@ -226,11 +258,6 @@
 <aside class="sidebar" id="sidebar">
   <div class="side-head">
     <div class="brand"><div class="brand-logo">◆</div>EduGraph</div>
-    <label class="theme-switch form-switch" title="Sáng / tối">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-      <input class="form-check-input" type="checkbox" role="switch" id="themeToggle" aria-label="chế độ tối">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-    </label>
   </div>
 
   <div class="nav-label">Sinh viên</div>
@@ -282,7 +309,7 @@
     </button>
     <div>
       <h1>Gợi ý video học tiếp</h1>
-      <p>R-GCN trên đồ thị sinh viên – video – concept – khóa học</p>
+      <p class="admin-only">R-GCN trên đồ thị sinh viên – video – concept – khóa học</p>
     </div>
     <label class="search" title="Nhập mã sinh viên rồi Enter">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -307,7 +334,7 @@
         <div style="flex:1;min-width:0">
           <h2 id="hello">Xin chào 👋</h2>
           <h3>Hôm nay bạn muốn học gì tiếp?</h3>
-          <p>"Học tiếp" theo thứ tự khóa bạn đang học; "Có thể bạn bỏ lỡ" do R-GCN chọn từ lịch sử học và đồ thị
+          <p class="admin-only">"Học tiếp" theo thứ tự khóa bạn đang học; "Có thể bạn bỏ lỡ" do R-GCN chọn từ lịch sử học và đồ thị
             khóa học – concept, kèm lý do có thật trong lịch sử của bạn.</p>
           <a class="btn-primary-x" href="#nextCard">Xem gợi ý</a>
         </div>
@@ -329,9 +356,11 @@
           <div class="stats-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></div>
           <div><h6>Video đã xem</h6><div class="num" id="nHist">—</div></div>
         </div></div>
-        <div class="col-6 col-xxl-3"><div class="card-x stat h-100">
+        <div class="col-6 col-xxl-3"><div class="card-x stat h-100 course-stat">
           <div class="stats-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM20 19v2H6"/></svg></div>
-          <div><h6>Khóa đăng ký</h6><div class="num" id="nCourses">—</div></div>
+          <div class="flex-grow-1" style="min-width:0"><h6>Khóa đăng ký</h6><div class="num" id="nCourses">—</div><div class="course-picked" id="coursePicked"></div></div>
+          <span class="course-arrow" aria-hidden="true">▾</span>
+          <select id="myCourses" class="course-select" aria-label="chọn khóa để xem gợi ý" title="Bấm để chọn khóa" disabled><option>—</option></select>
         </div></div>
         <div class="col-6 col-xxl-3"><div class="card-x stat h-100">
           <div class="stats-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></div>
@@ -351,7 +380,7 @@
 
       <!-- 2. Có thể bạn bỏ lỡ (R-GCN, bỏ video đã có ở Học tiếp) -->
       <section class="card-x mb-4" id="recsCard">
-        <div class="card-title-x">Có thể bạn bỏ lỡ</div>
+        <div class="card-title-x" id="recsTitle">Có thể bạn bỏ lỡ</div>
         <div id="recs"><div class="muted">Chọn hoặc tìm một sinh viên…</div></div>
       </section>
 
@@ -414,7 +443,7 @@
         <div class="avatar xl" id="stuAvatar">SV</div>
         <h5 id="stuName">—</h5>
         <div class="xs muted mb-3" id="stuSub">—</div>
-        <select id="student" hidden disabled title="20 sinh viên demo (lấy đều)"><option>Đang tải…</option></select>
+        <select id="student" class="admin-only" disabled title="20 sinh viên demo (lấy đều)"><option>Đang tải…</option></select>
         <input type="checkbox" id="showZh" hidden> <!-- không còn nút; chỉ bật bằng ?zh=1 khi trình bày / E2E -->
         <hr style="border-color:var(--border);opacity:1">
         <div class="text-start">
@@ -430,7 +459,7 @@
         <div class="card-title-x">Đã xem trong phiên <button class="watch-btn" type="button" id="sessionReset" disabled>Đặt lại</button></div>
         <div class="xs" id="sessionInfo" style="color:var(--heading)"></div>
         <ol id="sessionList" class="hist list-unstyled mb-0"></ol>
-        <div class="xs muted mt-2">Bấm "✓ Đã xem" ở một video để giả định bạn vừa xem nó.</div>
+        <div class="xs muted mt-2">Bấm "✓ Đã xem" ở một video nếu bạn vừa xem nó.</div>
       </div>
 
       <div class="card-x mb-4" id="historyCard">
@@ -457,6 +486,7 @@ const KIND_COLOR = { P1_concept: "var(--p1)", P2_same_course: "var(--p2)", P3_en
                      P4_collaborative: "var(--p4)" };
 const LP_COLORS = ["var(--primary)", "var(--p2)", "var(--p1)"];
 const $ = (id) => document.getElementById(id);
+let selCourse = null;  // khóa đang chọn ở ô "Khóa đăng ký" (null = tất cả)
 let last = null;  // { rec, prof } — vẽ lại khi bật/tắt tên gốc, không gọi lại API
 
 function el(tag, cls, text) {
@@ -467,7 +497,7 @@ function el(tag, cls, text) {
 }
 const pct = (x) => `${(100 * x).toFixed(x === 0 || x === 1 ? 0 : 1)}%`;
 const initials = (sid) => sid.replace(/^U_/, "").slice(-2);
-// "2020-09-25T19:48+08:00" → "25/09/2020 19:48"
+// "2020-09-25T18:48+07:00" → "25/09/2020 18:48"
 const fmtTime = (iso) => {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d:\d\d))?/.exec(iso ?? "");
   return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}` : ""}` : (iso ?? "");
@@ -500,7 +530,8 @@ function renderStudent(p) {
   $("stuAvatar").textContent = initials(p.student_id);
   $("stuName").textContent = p.student_id;
   const active = new Set(p.history.map((h) => h.course_name)).size;
-  $("stuSub").textContent = `${p.n_history} video · ${active} khóa có video đã xem · mốc ${fmtTime(p.as_of.slice(0, 10))}`;
+  $("stuSub").replaceChildren(`${p.n_history + (last?.sess?.n ?? 0)} video · ${active} khóa có video đã xem`,
+                             el("span", "admin-only", ` · mốc ${fmtTime(p.as_of.slice(0, 10))}`));
 
   const asOf = Date.parse(p.as_of) / 1000;
   const within = (d) => p.history.filter((h) => h.ts >= asOf - d * 86400).length;
@@ -554,8 +585,7 @@ function renderTopics(p) {
 function renderStats(rec, p) {
   const n = rec.recommendations.length;
   const k = rec.recommendations.filter((r) => r.explained).length;
-  $("nHist").textContent = last?.sess?.n ? `${p.n_history} +${last.sess.n}` : p.n_history;
-  $("nCourses").textContent = p.enrolled_courses.length;
+  $("nHist").textContent = p.n_history + (last?.sess?.n ?? 0);
   $("nExpl").textContent = `${k}/${n}`;
   $("nConcepts").textContent = p.concepts_seen.length;
 
@@ -584,11 +614,28 @@ function renderStats(rec, p) {
 }
 
 // ---------- top-K ----------
+// combobox "Khóa đăng ký": chọn một khóa → "Học tiếp" + gợi ý chỉ trong khóa đó
+function renderMyCourses(courses) {
+  const mine = courses.filter((c) => c.enrolled);
+  const sel = $("myCourses");
+  const opt = (value, text) => { const o = el("option", "", text); o.value = value; return o; };
+  $("nCourses").textContent = mine.length;
+  const picked = mine.find((c) => c.course_id === selCourse);
+  $("coursePicked").textContent = picked ? zhName(picked, "name") : "";
+  sel.replaceChildren(opt("", mine.length ? `Tất cả (${mine.length} khóa)` : "Chưa đăng ký khóa nào"),
+    ...mine.map((c) => opt(c.course_id, `${zhName(c, "name")} · ${c.n_watched}/${c.n_videos}`)));
+  sel.value = selCourse ?? "";
+  sel.disabled = !mine.length;
+}
+
 function renderRecs(rec) {
   const box = $("recs");
   box.replaceChildren();
   $("warning").textContent = rec.warning ?? "";
   $("warning").classList.toggle("d-none", !rec.warning);
+  $("recsTitle").textContent = rec.strategy === "popularity_enrolled" ? "Được xem nhiều trong khóa bạn đăng ký"
+    : rec.strategy === "popularity" ? "Được xem nhiều nhất" : "Có thể bạn bỏ lỡ";
+  if (!rec.recommendations.length) box.append(el("div", "muted", "Không còn bài nào để gợi ý trong khóa này."));
   for (const r of rec.recommendations) {
     const card = el("div", "rec");
     card.dataset.videoId = r.video_id;  // E2E test so khớp theo id (không theo chữ hiển thị)
@@ -614,12 +661,57 @@ function renderRecs(rec) {
 }
 
 // lý do bằng lời cho SINH VIÊN (API `reasons`): dữ kiện từ lịch sử — vị trí trong khóa · bạn học · chủ đề
+// một lý do = đường nối 3 nút, chỉ từ dữ kiện API trả về; câu đầy đủ xem khi rê chuột
+function chainParts(x, c) {
+  if (x.kind === "topic") return [["Bạn đã xem", x.video], ["Cùng chủ đề", x.concept, "mid"]];
+  if (x.kind === "peers") return [["Xem chung, ví dụ", x.video], ["", `${x.n} bạn khác xem tiếp`, "mid"]];
+  if (x.kind === "position" && c?.course_id) {
+    const course = ["Khóa", c.course_name, "mid"];
+    if (c.kind === "skipped" || c.kind === "ahead") return [["Bạn đang ở", `bài ${c.position}/${c.n_videos}`], course];
+    return [["", c.enrolled ? "Bạn đã đăng ký" : "Bạn chưa học"], course];
+  }
+  return null;  // "được xem nhiều" không phải quan hệ → giữ câu chữ
+}
+
+function reasonItem(x, r) {
+  const parts = chainParts(x, r.context);
+  if (!parts) return el("li", "", x.text);
+  const c = r.context, at = x.kind === "position" && (c.kind === "skipped" || c.kind === "ahead");
+  const li = el("li", "chain");
+  li.title = x.text;
+  const heading = { position: "Vị trí trong khóa", peers: "Bạn học cùng", topic: "Chủ đề chung" }[x.kind];
+  li.append(el("div", "chain-head", `${r.reasons.indexOf(x) + 1}. ${heading}`));
+  [...parts, ["Gợi ý cho bạn", at ? `Bài ${c.rank_in_course}/${c.n_videos}` : "Bài này", "end"]].forEach(([label, value, cls], i) => {
+    if (i) li.append(el("span", "link"));
+    const node = el("span", `node ${cls ?? ""}`);
+    if (label) node.append(el("small", "", label));
+    node.append(el("span", "", value));
+    li.append(node);
+  });
+  return li;
+}
+
 function reasonList(r) {
-  const ul = el("ul", "reasons");
+  const box = el("div");
+  const list = (rows) => {
+    const ul = el("ul", "reasons");
+    for (const x of rows) ul.append(reasonItem(x, r));
+    return ul;
+  };
   const rs = r.reasons ?? [];
-  if (!rs.length) ul.append(el("li", "muted", "Chưa có lý do cụ thể từ lịch sử học của bạn."));
-  for (const x of rs) ul.append(el("li", "", x.text));
-  return ul;
+  if (!rs.length) {
+    const ul = el("ul", "reasons");
+    ul.append(el("li", "muted", "Chưa có lý do cụ thể từ lịch sử học của bạn."));
+    box.append(ul);
+    return box;
+  }
+  box.append(list(rs.slice(0, 1)));  // hiện một lý do, còn lại bấm mới mở
+  if (rs.length > 1) {
+    const more = el("details", "why-more");
+    more.append(el("summary", "", `Xem thêm ${rs.length - 1} lý do`), list(rs.slice(1)));
+    box.append(more);
+  }
+  return box;
 }
 
 // chi tiết nghiên cứu (đường P1–P4, số đường, phạm vi) — CHỈ quản trị thấy
@@ -678,14 +770,31 @@ function watchButton(videoId) {
 
 // nhãn vị trí của video "bỏ lỡ" so với chỗ bạn đang học
 function contextTag(c) {
+  if (c?.kind === "new" && c.enrolled) return el("span", "ctx ctx-new", `Khóa bạn đã đăng ký · «${zhName(c, "course_name")}»`);
   if (!c || c.kind === "new") return el("span", "ctx ctx-new", "Khóa bạn chưa học");
   const course = zhName(c, "course_name");
   return c.kind === "skipped"
-    ? el("span", "ctx ctx-skipped", `Bạn đã bỏ qua · video ${c.rank_in_course}/${c.n_videos} của «${course}», bạn đang ở ${c.position}`)
+    ? ""  // bài bỏ qua: không gắn nhãn vàng — vị trí đã có ở đường nối lý do
     : el("span", "ctx ctx-ahead", `Phía trước · video ${c.rank_in_course}/${c.n_videos} của «${course}», bạn đang ở ${c.position}`);
 }
 
-// ---------- Học tiếp (Course-order) ----------
+// ---------- Học tiếp (Course-order) — vẽ thành TUYẾN: bài vừa xem → (bài đã bỏ qua) → các bài tiếp theo ----------
+function routeStop(cls, tag, titleEl, sub, button) {
+  const stop = el("div", `stop ${cls}`);
+  const row = el("div", "d-flex gap-3 align-items-center");
+  const col = el("div", "flex-grow-1");
+  if (tag) col.append(el("div", "tag", tag));
+  col.append(titleEl);
+  if (sub) col.append(el("div", "xs muted", sub));
+  row.append(col);
+  if (button) row.append(button);
+  stop.append(row);
+  return stop;
+}
+
+// đề mục của trạm: số chương mục thật trong khóa (vd 9.3.1) + nhãn trạng thái
+const stepTag = (chapter, label) => [chapter && `Mục ${chapter}`, label].filter(Boolean).join(" · ");
+
 function renderNext(n) {
   const box = $("nextItems");
   if (!n.items.length) {
@@ -693,31 +802,35 @@ function renderNext(n) {
     box.replaceChildren(el("div", "muted", n.note ?? "Chưa có video học tiếp."));
     return;
   }
-  $("nextMeta").textContent = `khóa ${zhName(n, "course_name")} · đang ở video ${n.position}/${n.n_videos}`;
-  const partial = n.last_video_coverage != null && n.last_video_coverage < 0.5;  // ngưỡng 0,5 như RQ4
-  const note = partial ? [el("div", "ctx ctx-skipped mb-2",
-    `Bạn mới xem khoảng ${Math.round(n.last_video_coverage * 100)}% bài «${n.last_video.title}» — có thể xem nốt trước.`)] : [];
-  box.replaceChildren(...note, ...n.items.map((it) => {
-    const card = el("div", "rec");
-    card.dataset.nextId = it.video_id;  // E2E test
-    const head = el("div", "d-flex gap-3 align-items-start");
-    head.append(el("span", "rank", it.rank));
-    const col = el("div", "flex-grow-1");
-    col.append(named(it, "title", "div", "title"),
-               el("div", "xs muted", `video ${it.rank_in_course}/${n.n_videos} của khóa`));
-    head.append(col, watchButton(it.video_id));
-    const why = el("ul", "why");
-    const li = el("li");
-    li.append(el("span", "kind kind-next", "Thứ tự khóa"));
-    const lastTitle = $("showZh").checked && n.last_video.title_zh !== n.last_video.title
-      ? `${n.last_video.title} — ${n.last_video.title_zh}` : n.last_video.title;
-    li.append(el("div", "", it.gap === 1
-      ? `Video kế tiếp ngay sau «${lastTitle}» — video bạn xem gần nhất trong khóa.`
-      : `Cách «${lastTitle}» (video bạn xem gần nhất) ${it.gap} bước theo thứ tự khóa.`));
-    why.append(li);
-    card.append(head, why);
-    return card;
+  const start = n.method === "course_start";  // chưa xem gì: bài mở đầu các khóa đã đăng ký
+  const route = el("div", "route");
+  if (start) {
+    $("nextMeta").textContent = `bắt đầu ${n.n_courses} khóa bạn đã đăng ký`;
+  } else {
+    $("nextMeta").textContent = `khóa ${zhName(n, "course_name")} · đang ở video ${n.position}/${n.n_videos}`;
+    const cov = n.last_video_coverage;
+    const partial = cov != null && cov < 0.5;  // ngưỡng 0,5 như RQ4
+    route.append(routeStop("done", stepTag(n.last_video.chapter, "Vừa xem"), named(n.last_video, "title", "div", "title"),
+      partial ? `Mới xem khoảng ${Math.round(cov * 100)}% — có thể xem nốt trước.` : ""));
+    const skipped = (last?.rec.recommendations ?? [])
+      .filter((r) => r.context?.kind === "skipped" && r.context.course_name === n.course_name).slice(0, 2);
+    for (const r of skipped) {
+      const stop = routeStop("skip", stepTag(r.context.chapter, "Bạn đã bỏ qua"), named(r, "title", "div", "title"),
+                             `video ${r.context.rank_in_course}/${r.context.n_videos} của khóa`);
+      stop.prepend(el("span", "branch"));
+      route.append(stop);
+    }
+  }
+  route.append(...n.items.map((it, i) => {
+    const sub = start
+      ? `video ${it.rank_in_course}/${it.n_videos_course} của khóa «${zhName(it, "course_name")}»`
+      : `video ${it.rank_in_course}/${n.n_videos} của khóa`;
+    const stop = routeStop(i ? "rec" : "rec now", stepTag(it.chapter, i ? "" : (start ? "Bắt đầu từ đây" : "Tiếp theo")),
+                           named(it, "title", "div", "title"), sub, watchButton(it.video_id));
+    stop.dataset.nextId = it.video_id;  // E2E test
+    return stop;
   }));
+  box.replaceChildren(route);
 }
 
 // ---------- GĐ3: lộ trình theo mục tiêu (khóa + video đích) ----------
@@ -961,7 +1074,7 @@ function renderHistory(p) {
 // ---------- phiên demo: "Đã xem" → tính lại ngay ----------
 function renderSession(s, info) {
   $("sessionReset").disabled = !s.n;
-  $("sessionInfo").textContent = info ?? (s.n ? `${s.n}/${s.max} video giả định đã xem` : "Chưa đánh dấu video nào.");
+  $("sessionInfo").textContent = info ?? (s.n ? `${s.n}/${s.max} video đã xem` : "Chưa đánh dấu video nào.");
   $("sessionList").replaceChildren(...[...s.watched].reverse().map((v) => named(v, "title", "li", "")));
 }
 
@@ -974,8 +1087,7 @@ async function markWatched(videoId, btn) {
                           { method: "POST" });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${r.status}: ${body.detail ?? r.statusText}`);
-    await load(sid, { keepCourse: $("goalCourse").value,
-                      info: `Đã tính lại gợi ý sau ${(body.recompute_ms / 1000).toFixed(2)} giây (không train lại).` });
+    await load(sid, { keepCourse: $("goalCourse").value, keepList: true });  // giữ danh sách cũ trong lúc tính lại
   } catch (err) {
     showError(`Không đánh dấu được — ${err.message}`);
     if (btn) btn.disabled = false;
@@ -994,19 +1106,22 @@ function render() {
   const { rec, prof, next, sess } = last;
   renderStudent(prof); renderLearningPath(prof); renderTopics(prof);
   renderStats(rec, prof); renderNext(next); renderRecs(rec); renderGraph(rec); renderHistory(prof);
-  renderSession(sess, last.info); renderGoal();
+  renderSession(sess, last.info); renderGoal(); renderMyCourses(last.courses);
 }
 
 async function load(sid, opts = {}) {
   showError("");
-  if (!opts.info) $("recs").replaceChildren(el("div", "muted", "Đang tính gợi ý…"));
+  if (!opts.info && !opts.keepList) $("recs").replaceChildren(el("div", "muted", "Đang tính gợi ý…"));
   try {
     const q = encodeURIComponent(sid);
-    const [rec, prof, next, sess] = await Promise.all([getJSON(`/recommend?student_id=${q}&exclude_next=true`),
+    if (last && last.rec.student_id !== sid) selCourse = null;
+    const only = selCourse ? `&course_id=${encodeURIComponent(selCourse)}` : "";
+    const [rec, prof, next, sess, mine] = await Promise.all([getJSON(`/recommend?student_id=${q}&exclude_next=true${only}`),
                                                        getJSON(`/profile?student_id=${q}&limit=200`),
-                                                       getJSON(`/next?student_id=${q}`),
-                                                       getJSON(`/session?student_id=${q}`)]);
-    last = { rec, prof, next, sess, info: opts.info };
+                                                       getJSON(`/next?student_id=${q}${only}`),
+                                                       getJSON(`/session?student_id=${q}`),
+                                                       getJSON(`/courses?student_id=${q}`)]);
+    last = { rec, prof, next, sess, courses: mine.courses, info: opts.info };
     goal = null;
     render();
     document.body.dataset.loaded = sid;  // E2E test: biết trang đã vẽ xong cho sinh viên nào
@@ -1044,8 +1159,10 @@ async function init() {
     }
     const s = await getJSON("/students?limit=20");
     const sel = $("student");
-    sel.replaceChildren(...s.students.map((x) => {
-      const o = el("option", "", `${x.student_id} · ${x.n_history} video`);
+    // xếp theo số video TĂNG dần (bằng nhau → theo mã) — số thứ tự = tên đăng nhập 1–20 trong configs/auth.yaml
+    const list = [...s.students].sort((a, b) => a.n_history - b.n_history || (a.student_id < b.student_id ? -1 : 1));
+    sel.replaceChildren(...list.map((x, i) => {
+      const o = el("option", "", `${i + 1}. ${x.student_id} · ${x.n_history} video`);
       o.value = x.student_id;
       return o;
     }));
@@ -1060,18 +1177,10 @@ async function init() {
   }
 }
 
-// sáng / tối: nhớ lựa chọn (localStorage nếu được), mặc định theo hệ điều hành
-function setTheme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  $("themeToggle").checked = dark;
-  if (cy) cy.style(graphStyle());  // màu đồ thị lấy từ biến CSS → vẽ lại khi đổi sáng/tối
-}
-let saved = null;
-try { saved = localStorage.getItem("theme"); } catch (_) { /* trình duyệt chặn storage */ }
-setTheme(saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
-$("themeToggle").addEventListener("change", (e) => {
-  setTheme(e.target.checked);
-  try { localStorage.setItem("theme", e.target.checked ? "dark" : "light"); } catch (_) { }
+$("myCourses").addEventListener("change", (e) => {
+  if (!last) return;
+  selCourse = e.target.value || null;
+  load(last.rec.student_id, { keepCourse: $("goalCourse").value, keepList: true });
 });
 
 $("logoutBtn").addEventListener("click", async () => {

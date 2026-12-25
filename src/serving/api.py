@@ -13,6 +13,8 @@ W07 việc 3 (2026-11-25):
 - Sát thực tế (2026-12-06): /next ("Học tiếp" = Course-order) · /recommend?exclude_next=true ("Có thể bạn bỏ lỡ")
   · /session (GET / POST watch / DELETE): lượt xem giả định trong phiên → gợi ý tính lại ngay, không train lại.
 - Đăng nhập + phân quyền (2026-12-12, chỉ phục vụ demo): middleware `require_login` + /login /logout /me (src/serving/auth.py).
+- Quản lý tài khoản + sinh viên (2026-12-24): GET /admin/accounts · POST /admin/new_students · POST
+  /admin/accounts/{login}/lock · POST /admin/accounts/{login}/password · GET /admin/roster (toàn bộ sinh viên).
 """
 
 from __future__ import annotations
@@ -84,7 +86,10 @@ def me(request: Request):
 @lru_cache(maxsize=1)
 def get_recommender():
     from src.serving.recommender import ServingRecommender
-    return ServingRecommender()
+    r = ServingRecommender()
+    for acc in auth.load_new().values():  # sinh viên mới đã lưu (data/accounts.json) — kể cả tài khoản đã khóa
+        r.register_new(acc["student_id"], acc["course_ids"])
+    return r
 
 
 @lru_cache(maxsize=1)
@@ -97,7 +102,8 @@ def get_db():
 def get_tz() -> ZoneInfo:
     import yaml
     r = get_recommender()
-    return ZoneInfo(yaml.safe_load(open(r.root / "configs/data.yaml", encoding="utf-8"))["timezone"])
+    cfg = yaml.safe_load(open(r.root / "configs/data.yaml", encoding="utf-8"))
+    return ZoneInfo(cfg.get("display_timezone", cfg["timezone"]))  # chỉ hiển thị; ETL dùng "timezone"
 
 
 def local_time(ts: int) -> str:
@@ -126,35 +132,43 @@ def health():
     return {"status": "ok"}
 
 
+def check_course(r, course_id: str | None) -> None:
+    if course_id is not None and course_id not in r.course_idx:
+        raise HTTPException(404, f"không có khóa '{course_id}' trong dữ liệu")
+
+
 @app.get("/recommend")
-def recommend(student_id: str, k: int | None = Query(None, ge=1), exclude_next: bool = False):
+def recommend(student_id: str, k: int | None = Query(None, ge=1), exclude_next: bool = False,
+              course_id: str | None = None):
     """Top-K video + đường giải thích cho một sinh viên. exclude_next=true: bỏ video đã có trong /next (thẻ
     "Có thể bạn bỏ lỡ"); mặc định false = đúng top-K của khung đánh giá."""
     check_student(student_id)
     r = get_recommender()
     if k is not None and k > int(r.cfg["max_k"]):
         raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
-    out = r.top_k(student_id, k, exclude_next)
+    check_course(r, course_id)
+    out = r.top_k(student_id, k, exclude_next, course_id)
     out["as_of"] = local_time(r.cutoff)
     if out["strategy"] == "popularity":
         out["warning"] = ("Sinh viên chưa có lịch sử và chưa đăng ký khóa nào trước mốc → hiển thị video PHỔ BIẾN "
                           "nhất (Popularity), KHÔNG cá nhân hóa. Với nhóm này R-GCN chỉ trả một danh sách chung "
                           "và kém Popularity (docs/methodology.md, Kết quả A).")
-    elif not out["has_history"]:
-        out["warning"] = ("Sinh viên chưa có lịch sử xem trước mốc → R-GCN chỉ dựa trên khóa đã đăng ký, "
-                          "mức cá nhân hóa thấp.")
+    elif out["strategy"] == "popularity_enrolled":
+        out["warning"] = ("Bạn chưa xem video nào → gợi ý các bài được xem nhiều nhất trong khóa bạn đã đăng ký, "
+                          "chưa cá nhân hóa. Bấm \"✓ Đã xem\" ở một video để gợi ý dựa trên việc học của bạn.")
     return out
 
 
 @app.get("/next")
-def next_up(student_id: str, k: int | None = Query(None, ge=1)):
+def next_up(student_id: str, k: int | None = Query(None, ge=1), course_id: str | None = None):
     """"Học tiếp" = Course-order (baseline mạnh nhất đã đo, test R@10 0,199): video kế tiếp sau video xem gần nhất
     trong khóa. Lý do = chính quy tắc (đúng theo cách xây dựng)."""
     check_student(student_id)
     r = get_recommender()
     if k is not None and k > int(r.cfg["max_k"]):
         raise HTTPException(422, f"k phải trong [1, {r.cfg['max_k']}]")
-    out = r.next_up(student_id, k)
+    check_course(r, course_id)
+    out = r.next_up(student_id, k, course_id)
     out["as_of"] = local_time(r.cutoff)
     return out
 
@@ -193,7 +207,13 @@ def profile(student_id: str, limit: int = Query(20, ge=1, le=200)):
     hist = translated(translated(db.history(student_id, limit), "title"), "course_name")
     for h in hist:
         h["time"] = local_time(h["ts"])
-    courses = translated(db.enrolled_courses(student_id), "name")
+    s = r.index_of(student_id)
+    if r.is_new(s):  # sinh viên mới: không có trong DuckDB — khóa do quản trị gán, đăng ký ở mốc
+        courses = [{"course_id": r.course_ids[c], "name": r.names_zh["course"][c], "enroll_ts": r.cutoff - 1}
+                   for c in r.new_courses[s]]
+    else:
+        courses = db.enrolled_courses(student_id)
+    courses = translated(courses, "name")
     for c in courses:
         c["time"] = local_time(c["enroll_ts"])
     n = db.n_history(student_id)
@@ -239,8 +259,125 @@ def students_route(request: Request, limit: int = Query(20, ge=1, le=200)):
     me = request.state.user
     if me["role"] == "student":
         r = get_recommender()
-        out["students"] = [{"student_id": me["user"], "n_history": int(r.n_history[r.index_of(me["user"])])}]
+        out["students"] = [{"student_id": me["user"], "n_history": r.n_history_of(r.index_of(me["user"]))}]
     return out
+
+
+# ---- Quản lý tài khoản + sinh viên (2026-12-24): thêm sinh viên mới, KHÓA chứ không xóa, đặt lại mật khẩu ----
+class NewStudent(BaseModel):
+    username: str
+    password: str
+    course_ids: list[str]
+
+
+class Lock(BaseModel):
+    locked: bool
+
+
+class Password(BaseModel):
+    password: str
+
+
+def _account_row(acc: dict) -> dict:
+    """Bản ghi tài khoản (không mã băm) + tên khóa (sinh viên mới) + số lượt "Đã xem" trong phiên."""
+    r = get_recommender()
+    acc = dict(acc)
+    if acc.get("course_ids"):
+        acc["courses"] = [{"course_id": c, "name": r.names["course"][r.course_of(c)]} for c in acc["course_ids"]]
+    sid = acc.get("student_id")
+    acc["n_session"] = len(r.session.get(r.index_of(sid), [])) if sid and acc["role"] == "student" else 0
+    return acc
+
+
+def _course_list() -> list[dict]:
+    r = get_recommender()
+    return sorted(({"course_id": r.course_ids[c], "name": r.names["course"][c], "n_videos": len(vids)}
+                   for c, (vids, _) in r.course_seq.items()), key=lambda x: x["name"])
+
+
+@app.get("/admin/accounts")
+def admin_accounts():
+    """Mọi tài khoản (configs/auth.yaml + sinh viên mới) + 122 khóa để chọn khi thêm sinh viên mới."""
+    f = auth.ACCOUNTS_FILE
+    rows = [_account_row(auth.public_account(login)) for login in auth.accounts()]
+    rows.sort(key=lambda a: (a["role"] != "admin", a["source"] != "config",
+                             int(a["login"]) if a["login"].isdigit() else 0, a["login"]))
+    return {"accounts": rows, "courses": _course_list(),
+            "file": str(f.relative_to(auth.ROOT)) if f.is_relative_to(auth.ROOT) else str(f)}
+
+
+@app.post("/admin/new_students")
+def admin_add_new_student(body: NewStudent):
+    from src.serving.recommender import UnknownCourse
+    r = get_recommender()
+    try:
+        for c in body.course_ids:
+            r.course_of(c)  # kiểm khóa TRƯỚC khi ghi file
+        acc = auth.add_new_student(body.username, body.password, body.course_ids)
+    except UnknownCourse as e:
+        raise HTTPException(404, f"không có khóa '{e.args[0]}' trong dữ liệu") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    r.register_new(acc["student_id"], acc["course_ids"])
+    return _account_row(acc)
+
+
+@app.post("/admin/accounts/{login}/lock")
+def admin_lock_account(login: str, body: Lock):
+    try:
+        return _account_row(auth.set_locked(login, body.locked))
+    except KeyError:
+        raise HTTPException(404, f"không có tài khoản '{login}'") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@app.post("/admin/accounts/{login}/password")
+def admin_reset_password(login: str, body: Password):
+    try:
+        return _account_row(auth.reset_password(login, body.password))
+    except KeyError:
+        raise HTTPException(404, f"không có tài khoản '{login}'") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@lru_cache(maxsize=1)
+def _roster_base() -> list[dict]:
+    """Sinh viên của DỮ LIỆU trên graph phục vụ (trước mốc — không lộ "tương lai"): số video đã xem, số khóa đăng ký,
+    lần xem gần nhất. Chỉ mã + số liệu học tập, KHÔNG dùng trường cá nhân của user.json."""
+    import torch
+
+    from src.graph.schema import WATCHED
+    r = get_recommender()
+    n = r.n_base
+    w = r.graph[WATCHED]
+    last = torch.full((n,), -1, dtype=torch.long).scatter_reduce(
+        0, w.edge_index[0], w.edge_time.long(), reduce="amax", include_self=True)
+    return [{"student_id": r.student_ids[i], "n_history": int(r.n_history[i]), "n_enrolled": int(r.n_enrolled[i]),
+             "last_ts": int(last[i])} for i in range(n)]
+
+
+@app.get("/admin/roster")
+def admin_roster():
+    """Toàn bộ sinh viên (dữ liệu + sinh viên mới) cho mục Quản trị › Sinh viên. Cách gợi ý = recommender.strategy
+    (có tính lượt "Đã xem" trong phiên). Lọc / tìm / phân trang ở trình duyệt."""
+    r = get_recommender()
+    login_of = {a["student_id"]: (login, bool(a.get("locked"))) for login, a in auth.accounts().items()
+                if a.get("student_id")}
+    rows = [dict(x) for x in _roster_base()]
+    rows += [{"student_id": sid, "n_history": 0, "n_enrolled": len(r.new_courses[s]), "last_ts": -1}
+             for sid, s in r.new_idx.items()]
+    for x in rows:
+        s = r.index_of(x["student_id"])
+        if r.session.get(s):  # có lượt xem trong phiên → đọc từ khung nhìn riêng (dựng ~0,5 s nếu chưa có)
+            x["n_history"] = r.n_history_of(s)
+        x["n_session"] = len(r.session.get(s, []))
+        x["strategy"] = "rgcn" if x["n_history"] > 0 else ("popularity_enrolled" if x["n_enrolled"] > 0 else "popularity")
+        x["last_watch"] = local_time(x.pop("last_ts")) if x["last_ts"] >= 0 else None
+        x["new"] = r.is_new(s)
+        x["login"], x["locked"] = login_of.get(x["student_id"], (None, False))
+    return {"students": rows, "n_total": len(rows), "as_of": local_time(r.cutoff)}
 
 
 def students(limit: int = 20):
@@ -553,10 +690,54 @@ def admin_extensions_route():
         raise HTTPException(503, f"thiếu artifacts: {e}") from None
 
 
+FOLLOWUPS_CACHE = Path(__file__).resolve().parents[2] / "artifacts" / "admin_followups.json"  # gitignored
+
+
+def _followups_inputs() -> list[Path]:
+    """Mọi thứ kết quả followups phụ thuộc: split, Course-order, R-GCN 5 seed, config + code phân tích."""
+    import yaml
+
+    from src.eval.report import RUNS, run_dirs
+
+    root = FOLLOWUPS_CACHE.parents[1]
+    cfg = yaml.safe_load(open(root / "configs/model_rgcn.yaml", encoding="utf-8"))
+    files = [root / cfg["splits_dir"] / "split.pt", root / "artifacts/course_order/metrics.json",
+             root / "configs/model_rgcn.yaml", root / "src/eval/analysis.py"]
+    for d in run_dirs(RUNS["R-GCN"], list(cfg["seeds_for_report"])):
+        files += [d / "metrics.json", d / "model.pt"]
+    return files
+
+
+def _fingerprint(files: list[Path]) -> dict:
+    root = FOLLOWUPS_CACHE.parents[1]
+    return {str(f.relative_to(root)): [f.stat().st_mtime_ns, f.stat().st_size] for f in files}
+
+
 @lru_cache(maxsize=1)
 def admin_followups() -> dict:
+    """Kết quả followups, lưu đệm ở artifacts/admin_followups.json (2026-12-24): đầu vào không đổi (mtime + cỡ file)
+    → đọc file, mở trang ngay; khác / thiếu → tính lại (~3–4 phút) rồi ghi đè (file tạm + os.replace)."""
+    import os
+
+    from fastapi.encoders import jsonable_encoder
+
+    fp = _fingerprint(_followups_inputs())
+    try:
+        saved = json.loads(FOLLOWUPS_CACHE.read_text(encoding="utf-8"))
+        if saved.get("inputs") == fp:
+            return saved["data"]
+    except (FileNotFoundError, json.JSONDecodeError, AttributeError):
+        pass
+    data = jsonable_encoder(_followups_compute())  # cùng dạng JSON dù tính mới hay đọc file
+    tmp = FOLLOWUPS_CACHE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"inputs": fp, "data": data}, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, FOLLOWUPS_CACHE)
+    return data
+
+
+def _followups_compute() -> dict:
     """Thử thêm sau RQ3 (2026-12-11, kết quả ÂM): xếp lại có học (LTR) + bài đã bỏ qua — CHÍNH hàm của
-    analysis.py --ltr / --skipped (LTR ~3 phút lần đầu: CV chọn C trên val + chấm test MỘT lần như artifact)."""
+    analysis.py --ltr / --skipped (LTR ~3 phút: CV chọn C trên val + chấm test MỘT lần như artifact)."""
     import numpy as np
     import yaml
 
@@ -597,7 +778,8 @@ def admin_followups() -> dict:
 
 @app.get("/admin/followups")
 def admin_followups_route():
-    """Thử thêm sau RQ3: xếp lại có học + bài đã bỏ qua. Tính lại từ artifacts, ~3–4 phút lần đầu."""
+    """Thử thêm sau RQ3: xếp lại có học + bài đã bỏ qua. Đọc artifacts/admin_followups.json; chưa có / đầu vào
+    đổi → tính lại từ artifacts (~3–4 phút)."""
     try:
         return admin_followups()
     except FileNotFoundError as e:
